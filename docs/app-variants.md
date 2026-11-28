@@ -9,12 +9,13 @@ prueba a la vez, sin desinstalar nada.
 | Nombre | `onevid` | `onevid Dev` |
 | Android package | `tech.hackw.onevid` | `tech.hackw.onevid.dev` |
 | iOS bundle id | `tech.hackw.onevid` | `tech.hackw.onevid.dev` |
-| Icono | `onevid-icon.png` | `onevid-icon-dev.png` (marco azul) |
+| Icono | `onevid-icon.png` | `onevid-icon.png` (mismo logo) |
+| Splash | `onevid-logo.png` (logo suelto) | `onevid-icon.png` (icono original) |
 | Perfil EAS para usuarios | `production` | `preview` (release + internal) |
 | Canal de OTA | `production` | `preview` |
 | `APP_VARIANT` | `production` | `development` |
 
-La identidad (nombre, package/bundle id, icono) se hornea en el build nativo:
+La identidad (nombre, package/bundle id, icono, splash) se hornea en el build nativo:
 no se puede cambiar con `expo start`, solo reconstruyendo.
 
 ## Cómo funciona

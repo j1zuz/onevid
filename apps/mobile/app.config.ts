@@ -57,36 +57,41 @@ const DEV_NAME = 'Onevid';
 // conserva su versión de `app.json` y no se toca por una release de pruebas.
 const DEV_VERSION = devVersion.version;
 
-// `null` = producción usa los iconos de `app.json` sin tocarlos.
-const ICON: Record<AppVariant, string | null> = {
-  development: './assets/images/onevid-icon-dev.png',
-  production: null,
-};
-
-// Capa del icono adaptativo de Android. La etiqueta "Beta" del icono original
-// vive en la esquina superior izquierda, que el launcher recorta (zona segura:
-// círculo central de 72/108), así que nunca se veía. Esta versión lleva el
-// cartel y el emblema dentro de la zona segura; el fondo negro lo pone
-// `adaptiveIcon.backgroundColor`.
-const ADAPTIVE_FOREGROUND: Record<AppVariant, string | null> = {
-  development: './assets/images/onevid-icon-dev-foreground.png',
-  production: null,
-};
+// Ambas variantes usan los iconos de `app.json` (el logo original, sin el
+// cartel "Beta"); los assets `onevid-icon-dev*.png` siguen en el repo por si
+// se quiere volver a distinguir la variante Dev en el launcher.
+//
+// Splash: Producción mantiene el logo suelto (sin tarjeta) de `app.json`; el
+// build Dev usa el icono original para que coincida con el icono de la app.
+const DEV_SPLASH = {
+  image: './assets/images/onevid-icon.png',
+  imageWidth: 200,
+} as const;
 
 export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
   const name = variant === 'development' ? DEV_NAME : (config.name ?? BASE_NAME);
   const appId = `${APP_ID_PREFIX}${ID_SUFFIX[variant]}`;
-  const icon = ICON[variant] ?? undefined;
-  const adaptiveForeground = ADAPTIVE_FOREGROUND[variant] ?? undefined;
 
   // `expo-dev-client` se declara aquí (y no en app.json) porque la opción
   // depende de la variante: solo el build de desarrollo debe responder al
   // scheme `exp+onevid` que genera el CLI. Si Producción también lo registrara,
   // el QR de `expo start` podría abrir la app de la tienda en vez del Dev.
-  const plugins = (config.plugins ?? []).filter((plugin) => {
-    const pluginName = Array.isArray(plugin) ? plugin[0] : plugin;
-    return pluginName !== 'expo-dev-client';
-  });
+  const plugins = (config.plugins ?? [])
+    .filter((plugin) => {
+      const pluginName = Array.isArray(plugin) ? plugin[0] : plugin;
+      return pluginName !== 'expo-dev-client';
+    })
+    .map((plugin): string | [string, Record<string, unknown>] => {
+      const pluginName = Array.isArray(plugin) ? plugin[0] : plugin;
+      if (variant !== 'development' || pluginName !== 'expo-splash-screen') {
+        return plugin as string | [string, Record<string, unknown>];
+      }
+      const options =
+        Array.isArray(plugin) && typeof plugin[1] === 'object' && plugin[1]
+          ? plugin[1]
+          : {};
+      return ['expo-splash-screen', { ...options, ...DEV_SPLASH }];
+    });
 
   const version =
     variant === 'development' ? DEV_VERSION : (config.version ?? '1.0.0');
@@ -97,11 +102,9 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
     runtimeVersion: nativeRuntimeVersion(projectRoot, version),
     slug: config.slug ?? BASE_NAME,
     name,
-    ...(icon ? { icon } : {}),
     ios: {
       ...config.ios,
       bundleIdentifier: appId,
-      ...(icon ? { icon } : {}),
     },
     android: {
       ...config.android,
@@ -114,15 +117,6 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
               ...(config.android?.permissions ?? []),
               'android.permission.REQUEST_INSTALL_PACKAGES',
             ],
-          }
-        : {}),
-      ...(icon
-        ? {
-            icon,
-            adaptiveIcon: {
-              ...config.android?.adaptiveIcon,
-              foregroundImage: adaptiveForeground ?? icon,
-            },
           }
         : {}),
     },
