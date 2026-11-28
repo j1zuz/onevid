@@ -76,5 +76,8 @@
   "o": "또는",
   "Configuración web": "웹 설정",
   "Abre la configuración completa en el navegador.": "브라우저에서 전체 설정을 엽니다.",
-  "No se pudo abrir el navegador": "브라우저를 열 수 없습니다"
+  "No se pudo abrir el navegador": "브라우저를 열 수 없습니다",
+  "Saltar intro": "인트로 건너뛰기",
+  "Saltar resumen": "요약 건너뛰기",
+  "Saltar créditos": "크레딧 건너뛰기"
 }

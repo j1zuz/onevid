@@ -186,5 +186,8 @@
   "Temporada {{season}} · Episodio {{episode}}": "Сезон {{season}} · Эпизод {{episode}}",
   "No se pudo eliminar la descarga.": "Не удалось удалить загрузку.",
   "Nueva actualización disponible": "Доступно новое обновление",
-  "Actualizar": "Обновить"
+  "Actualizar": "Обновить",
+  "Saltar intro": "Пропустить интро",
+  "Saltar resumen": "Пропустить пересказ",
+  "Saltar créditos": "Пропустить титры"
 }

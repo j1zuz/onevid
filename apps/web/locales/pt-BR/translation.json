@@ -186,5 +186,8 @@
   "Temporada {{season}} · Episodio {{episode}}": "Temporada {{season}} · Episódio {{episode}}",
   "No se pudo eliminar la descarga.": "Não foi possível excluir o download.",
   "Nueva actualización disponible": "Nova atualização disponível",
-  "Actualizar": "Atualizar"
+  "Actualizar": "Atualizar",
+  "Saltar intro": "Pular intro",
+  "Saltar resumen": "Pular resumo",
+  "Saltar créditos": "Pular créditos"
 }

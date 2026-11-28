@@ -76,5 +76,8 @@
   "o": "ou",
   "Configuración web": "Paramètres web",
   "Abre la configuración completa en el navegador.": "Ouvrez la configuration complète dans votre navigateur.",
-  "No se pudo abrir el navegador": "Impossible d'ouvrir le navigateur"
+  "No se pudo abrir el navegador": "Impossible d'ouvrir le navigateur",
+  "Saltar intro": "Passer l'intro",
+  "Saltar resumen": "Passer le résumé",
+  "Saltar créditos": "Passer le générique"
 }

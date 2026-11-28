@@ -70,6 +70,7 @@ import {
   NextEpisodeButton,
   type NextEpisodeRef,
 } from '@/components/next-episode-button';
+import { SkipIntroButton } from '@/components/skip-intro-button';
 import {
   SourcesList,
   sourcesQueryOptions,
@@ -79,11 +80,20 @@ import { WatchProvidersNotice } from '@/components/watch-providers';
 import { WatchPartyChatPanel } from '@/components/watch-party-chat-panel';
 import { WatchTogetherSheet } from '@/components/watch-together-sheet';
 import { useWatchPartyChat, type RemoteSync } from '@/hooks/use-watch-party-chat';
+import { useIntroSegments } from '@/hooks/use-intro-segments';
 import { tvFocusRing } from '@/hooks/use-tv-focus';
 import { useNextEpisode } from '@/hooks/use-next-episode';
 import { useWatchProgress } from '@/hooks/use-watch-progress';
 import { track } from '@/lib/analytics';
 import { apiFetch } from '@/lib/api';
+import {
+  findActiveSkipInterval,
+  getOutroInterval,
+  getSkipTargetMs,
+  intervalKey,
+  nextEpisodeLeadWithOutro,
+  type SkipInterval,
+} from '@/lib/skip-intervals';
 import {
   joinWatchRoom,
   type WatchJoinData,
@@ -636,6 +646,15 @@ export default function PlayerScreen() {
     canChangeEpisode,
   );
 
+  // Segmentos de IntroDB: solo series con id TMDB/IMDb. El resto (addons con
+  // id propio, locales, directo) sigue con el seek manual de siempre.
+  const introIntervals = useIntroSegments({
+    id: mediaId,
+    season: season ? Number(season) : 0,
+    episode: episode ? Number(episode) : 0,
+    enabled: !isLive && mediaType === 'series',
+  });
+
   const queryClient = useQueryClient();
   useEffect(
     () => () => {
@@ -1039,6 +1058,7 @@ export default function PlayerScreen() {
           }}
           nextEpisode={nextEpisode}
           onPlayNextEpisode={playNextEpisode}
+          skipIntervals={introIntervals}
           watchTogether={
             !isLive
               ? {
@@ -1222,6 +1242,10 @@ function SourcePicker({
  * embebido arriba de la guía de Live TV, igual que la web: mismo reproductor en
  * los dos sitios, sin duplicar UI ni audio.
  */
+// Referencia estable para cuando el player no recibe segmentos (Live TV,
+// archivos locales): evita que el efecto de skip se re-ejecute en cada render.
+const EMPTY_SKIP_INTERVALS: SkipInterval[] = [];
+
 export function Player({
   embedded = false,
   url,
@@ -1254,6 +1278,7 @@ export function Player({
   fullscreen,
   nextEpisode,
   onPlayNextEpisode,
+  skipIntervals = EMPTY_SKIP_INTERVALS,
   watchTogether,
   watchRoom,
   onChatOpenChange,
@@ -1311,6 +1336,8 @@ export function Player({
   /** Episodio que sigue al actual, o null si es el último de la serie. */
   nextEpisode?: NextEpisodeRef | null;
   onPlayNextEpisode?: (next: NextEpisodeRef) => Promise<void> | void;
+  /** Segmentos de IntroDB para el botón "Saltar intro" y el timing del siguiente. */
+  skipIntervals?: SkipInterval[];
   /**
    * "Ver juntos" en la TV. Si viene informado se muestra el botón en la barra
    * superior: crea una watch party con el título actual y enseña un QR para que
@@ -1448,6 +1475,33 @@ export function Player({
   const [subtitleId, setSubtitleId] = useState<number | null>(null);
   const [menu, setMenu] = useState<'audio' | 'subtitle' | null>(null);
   const [controlsVisible, setControlsVisible] = useState(true);
+  // Segmento activo (intro/recap/outro) y supresión tras el seek para que el
+  // botón no reaparezca mientras VLC aún reporta la posición anterior.
+  const [activeSkipInterval, setActiveSkipInterval] =
+    useState<SkipInterval | null>(null);
+  const skipSuppressionRef = useRef<{ key: string; until: number } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (live || skipIntervals.length === 0) {
+      setActiveSkipInterval(null);
+      return;
+    }
+    let active = findActiveSkipInterval(skipIntervals, time);
+    const suppression = skipSuppressionRef.current;
+    if (
+      suppression &&
+      Date.now() < suppression.until &&
+      active &&
+      intervalKey(active) === suppression.key
+    ) {
+      active = null;
+    }
+    setActiveSkipInterval((previous) =>
+      intervalKey(previous) === intervalKey(active) ? previous : active,
+    );
+  }, [time, skipIntervals, live]);
 
   // ---- Ver juntos (watch party) ----
   // Host: crea la sala y publica su posición. Invitado: entra con `watch=<id>`
@@ -1854,6 +1908,49 @@ export function Player({
     scheduleHide();
   }, [scheduleHide]);
 
+  const skipActiveInterval = useCallback(() => {
+    if (!activeSkipInterval) {
+      return;
+    }
+    const targetMs = getSkipTargetMs(
+      activeSkipInterval,
+      skipIntervals,
+      durationRef.current || duration,
+    );
+    if (targetMs == null || !Number.isFinite(targetMs)) {
+      return;
+    }
+    const fromMs = timeRef.current;
+    playerRef.current?.seek(targetMs, 'time');
+    timeRef.current = targetMs;
+    setTime(targetMs);
+    skipSuppressionRef.current = {
+      key: intervalKey(activeSkipInterval),
+      until: Date.now() + 4_000,
+    };
+    setActiveSkipInterval(null);
+    hostPublishRef.current?.('seek');
+    showControls();
+    track('player_skip_segment', {
+      mediaType,
+      mediaId,
+      segment_type: activeSkipInterval.type,
+      provider: activeSkipInterval.provider,
+      from_ms: Math.round(fromMs),
+      to_ms: Math.round(targetMs),
+      ...(activeSkipInterval.confidence !== undefined
+        ? { confidence: activeSkipInterval.confidence }
+        : {}),
+    });
+  }, [
+    activeSkipInterval,
+    duration,
+    mediaId,
+    mediaType,
+    showControls,
+    skipIntervals,
+  ]);
+
   // En TV no hay toque para revelar los controles: cualquier evento del mando
   // los muestra y reinicia el auto-ocultado. No-op fuera de TV.
   useTVEventHandler((evt) => {
@@ -1972,6 +2069,13 @@ export function Player({
   };
 
   const progress = scrubbing ? scrubTime : time;
+  // Si IntroDB conoce el inicio de los créditos, adelanta el botón de siguiente
+  // episodio hasta ese punto (sin retrasar el umbral actual de 75 s/15 %).
+  const nextEpisodeLead = nextEpisodeLeadWithOutro(
+    duration,
+    getOutroInterval(skipIntervals),
+    nextEpisodeLeadMs(duration),
+  );
   // Mientras carga mostramos el arte (logo). En error NO ocultamos el player:
   // dejamos sus controles normales (incluido "cambiar fuente") y mostramos el
   // error en el centro, seleccionable para copiarlo.
@@ -2334,6 +2438,19 @@ export function Player({
         />
       ) : null}
 
+      {/* Segmento de IntroDB (intro/recap/outro): botón abajo a la izquierda,
+          hermano de la vista nativa. Se oculta en la watch party para los
+          invitados (solo el host manda seeks). */}
+      {activeSkipInterval &&
+      firstFrame &&
+      !errorMsg &&
+      (!watchJoin || watchJoin.isHost) ? (
+        <SkipIntroButton
+          interval={activeSkipInterval}
+          onSkip={skipActiveInterval}
+        />
+      ) : null}
+
       {/* Siguiente episodio: aparece cerca del final y solo con imagen ya en
           pantalla, para no taparle la carátula de carga al usuario. Va aquí,
           dentro de Player, porque `time`/`duration` ya viven en este componente
@@ -2344,7 +2461,7 @@ export function Player({
       firstFrame &&
       !errorMsg &&
       duration > 0 &&
-      duration - time <= nextEpisodeLeadMs(duration) ? (
+      duration - time <= nextEpisodeLead ? (
         <NextEpisodeButton next={nextEpisode} onPlay={onPlayNextEpisode} />
       ) : null}
 

@@ -131,6 +131,7 @@ async function PlayerContent({
       key={id}
       contentBackground={meta?.background}
       contentId={baseId}
+      contentImdbId={meta?.imdbId}
       contentLogo={meta?.logo}
       contentPoster={meta?.poster}
       contentTitle={meta?.name ?? ""}

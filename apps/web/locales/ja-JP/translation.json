@@ -186,5 +186,8 @@
   "Temporada {{season}} · Episodio {{episode}}": "シーズン {{season}} · エピソード {{episode}}",
   "No se pudo eliminar la descarga.": "ダウンロードを削除できませんでした。",
   "Nueva actualización disponible": "新しいアップデートがあります",
-  "Actualizar": "更新"
+  "Actualizar": "更新",
+  "Saltar intro": "イントロをスキップ",
+  "Saltar resumen": "あらすじをスキップ",
+  "Saltar créditos": "クレジットをスキップ"
 }

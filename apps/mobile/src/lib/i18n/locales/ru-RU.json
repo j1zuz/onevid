@@ -76,5 +76,8 @@
   "o": "или",
   "Configuración web": "Веб-настройки",
   "Abre la configuración completa en el navegador.": "Откройте полные настройки в браузере.",
-  "No se pudo abrir el navegador": "Не удалось открыть браузер"
+  "No se pudo abrir el navegador": "Не удалось открыть браузер",
+  "Saltar intro": "Пропустить интро",
+  "Saltar resumen": "Пропустить пересказ",
+  "Saltar créditos": "Пропустить титры"
 }

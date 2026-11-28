@@ -283,5 +283,8 @@
   "Temporada {{season}} · Episodio {{episode}}": "Temporada {{season}} · Episodio {{episode}}",
   "No se pudo eliminar la descarga.": "No se pudo eliminar la descarga.",
   "Nueva actualización disponible": "Nueva actualización disponible",
-  "Actualizar": "Actualizar"
+  "Actualizar": "Actualizar",
+  "Saltar intro": "Saltar intro",
+  "Saltar resumen": "Saltar resumen",
+  "Saltar créditos": "Saltar créditos"
 }

@@ -186,5 +186,8 @@
   "Temporada {{season}} · Episodio {{episode}}": "Saison {{season}} · Épisode {{episode}}",
   "No se pudo eliminar la descarga.": "Impossible de supprimer le téléchargement.",
   "Nueva actualización disponible": "Nouvelle mise à jour disponible",
-  "Actualizar": "Mettre à jour"
+  "Actualizar": "Mettre à jour",
+  "Saltar intro": "Passer l'intro",
+  "Saltar resumen": "Passer le résumé",
+  "Saltar créditos": "Passer le générique"
 }
