@@ -76,5 +76,8 @@
   "o": "atau",
   "Configuración web": "Pengaturan web",
   "Abre la configuración completa en el navegador.": "Buka pengaturan lengkap di browser.",
-  "No se pudo abrir el navegador": "Tidak dapat membuka browser"
+  "No se pudo abrir el navegador": "Tidak dapat membuka browser",
+  "Saltar intro": "Lewati intro",
+  "Saltar resumen": "Lewati ringkasan",
+  "Saltar créditos": "Lewati kredit"
 }

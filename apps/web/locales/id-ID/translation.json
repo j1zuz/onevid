@@ -186,5 +186,8 @@
   "Temporada {{season}} · Episodio {{episode}}": "Musim {{season}} · Episode {{episode}}",
   "No se pudo eliminar la descarga.": "Unduhan tidak dapat dihapus.",
   "Nueva actualización disponible": "Pembaruan tersedia",
-  "Actualizar": "Perbarui"
+  "Actualizar": "Perbarui",
+  "Saltar intro": "Lewati intro",
+  "Saltar resumen": "Lewati ringkasan",
+  "Saltar créditos": "Lewati kredit"
 }

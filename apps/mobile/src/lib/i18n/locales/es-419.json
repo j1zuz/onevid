@@ -124,5 +124,8 @@
   "Abrimos la descarga en el navegador.": "Abrimos la descarga en el navegador.",
   "Configuración web": "Configuración web",
   "Abre la configuración completa en el navegador.": "Abre la configuración completa en el navegador.",
-  "No se pudo abrir el navegador": "No se pudo abrir el navegador"
+  "No se pudo abrir el navegador": "No se pudo abrir el navegador",
+  "Saltar intro": "Saltar intro",
+  "Saltar resumen": "Saltar resumen",
+  "Saltar créditos": "Saltar créditos"
 }

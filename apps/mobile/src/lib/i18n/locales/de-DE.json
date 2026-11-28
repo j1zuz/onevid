@@ -76,5 +76,8 @@
   "o": "oder",
   "Configuración web": "Web-Einstellungen",
   "Abre la configuración completa en el navegador.": "Öffne die vollständigen Einstellungen im Browser.",
-  "No se pudo abrir el navegador": "Browser konnte nicht geöffnet werden"
+  "No se pudo abrir el navegador": "Browser konnte nicht geöffnet werden",
+  "Saltar intro": "Intro überspringen",
+  "Saltar resumen": "Zusammenfassung überspringen",
+  "Saltar créditos": "Abspann überspringen"
 }

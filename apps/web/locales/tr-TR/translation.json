@@ -186,5 +186,8 @@
   "Temporada {{season}} · Episodio {{episode}}": "Sezon {{season}} · Bölüm {{episode}}",
   "No se pudo eliminar la descarga.": "İndirme silinemedi.",
   "Nueva actualización disponible": "Yeni güncelleme mevcut",
-  "Actualizar": "Güncelle"
+  "Actualizar": "Güncelle",
+  "Saltar intro": "İntroyu atla",
+  "Saltar resumen": "Özeti atla",
+  "Saltar créditos": "Jeneriği atla"
 }

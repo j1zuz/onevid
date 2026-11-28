@@ -186,5 +186,8 @@
   "Temporada {{season}} · Episodio {{episode}}": "Seizoen {{season}} · Aflevering {{episode}}",
   "No se pudo eliminar la descarga.": "De download kon niet worden verwijderd.",
   "Nueva actualización disponible": "Nieuwe update beschikbaar",
-  "Actualizar": "Bijwerken"
+  "Actualizar": "Bijwerken",
+  "Saltar intro": "Intro overslaan",
+  "Saltar resumen": "Samenvatting overslaan",
+  "Saltar créditos": "Aftiteling overslaan"
 }

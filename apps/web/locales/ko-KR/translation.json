@@ -186,5 +186,8 @@
   "Temporada {{season}} · Episodio {{episode}}": "시즌 {{season}} · 에피소드 {{episode}}",
   "No se pudo eliminar la descarga.": "다운로드를 삭제할 수 없습니다.",
   "Nueva actualización disponible": "새 업데이트가 있습니다",
-  "Actualizar": "업데이트"
+  "Actualizar": "업데이트",
+  "Saltar intro": "인트로 건너뛰기",
+  "Saltar resumen": "요약 건너뛰기",
+  "Saltar créditos": "크레딧 건너뛰기"
 }

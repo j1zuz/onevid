@@ -186,5 +186,8 @@
   "Temporada {{season}} · Episodio {{episode}}": "सीज़न {{season}} · एपिसोड {{episode}}",
   "No se pudo eliminar la descarga.": "डाउनलोड हटाया नहीं जा सका।",
   "Nueva actualización disponible": "नया अपडेट उपलब्ध है",
-  "Actualizar": "अपडेट करें"
+  "Actualizar": "अपडेट करें",
+  "Saltar intro": "इंट्रो छोड़ें",
+  "Saltar resumen": "रीकैप छोड़ें",
+  "Saltar créditos": "क्रेडिट छोड़ें"
 }

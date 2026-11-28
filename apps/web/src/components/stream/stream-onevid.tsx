@@ -24,6 +24,7 @@ import {
   type NextEpisodeRef,
   StreamNextEpisode,
 } from "@/components/stream/stream-next-episode";
+import { StreamSkipIntro } from "@/components/stream/stream-skip-intro";
 import { StreamEpisodePicker } from "@/components/stream/stream-episode-picker";
 import { PlayerDownloadButton } from "@/components/stream/player-download-button";
 import { StreamSourcePicker } from "@/components/stream/stream-source-picker";
@@ -33,6 +34,7 @@ import {
   VideoJsStreamPlayer,
 } from "@/components/stream/video-js-stream-player";
 import { WatchPartyRoom } from "@/components/watch/watch-party-room";
+import { useIntroSegments } from "@/hooks/use-intro-segments";
 import { useIsTv } from "@/hooks/use-is-tv";
 import { useMediaSourceSupport } from "@/hooks/use-media-source-support";
 import { trackLabel, useMediaTracks } from "@/hooks/use-media-tracks";
@@ -44,6 +46,14 @@ import {
 } from "@/hooks/use-mediabunny";
 import { useNextEpisode } from "@/hooks/use-next-episode";
 import { useWatchProgress } from "@/hooks/use-video-progress";
+import {
+  findActiveSkipInterval,
+  getOutroInterval,
+  getSkipTargetMs,
+  intervalKey,
+  nextEpisodeLeadWithOutro,
+  type SkipInterval,
+} from "@/lib/skip-intervals";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 import { tmdbImage } from "@/lib/tmdb";
 import { getTmdbLogo } from "@/lib/tmdb-logo-client";
@@ -230,6 +240,8 @@ function LoadingArt({ logo }: { logo?: string }) {
 interface StreamOnevidProps {
   contentBackground?: string;
   contentId: string;
+  /** IMDb id del título, si la página ya lo resolvió (ahorra una llamada a TMDB). */
+  contentImdbId?: string;
   contentLogo?: string;
   contentPoster?: string;
   contentTitle: string;
@@ -263,6 +275,7 @@ interface StreamOnevidProps {
 
 export function StreamOnevid({
   contentId,
+  contentImdbId,
   contentType,
   contentTitle,
   contentPoster: _contentPoster,
@@ -1084,22 +1097,115 @@ export function StreamOnevid({
     episode,
     isSeries && !isAddon && !watchRoom
   );
+  // Segmentos de IntroDB (intro/recap/outro). Solo series del catálogo: los
+  // addons con id propio y los magnets no tienen IMDb/TMDB detrás.
+  const introIntervals = useIntroSegments({
+    id: contentId,
+    type: contentType,
+    season,
+    episode,
+    imdbId: contentImdbId,
+    enabled: isSeries && !isAddon && !isDirect && season > 0 && episode > 0,
+  });
   // Booleano y no el tiempo restante: el `timeupdate` llega ~4 veces por
   // segundo y guardar los segundos aquí re-renderizaría el player entero en
   // cada tick. Así solo hay render al cruzar el umbral.
   const [nearEnd, setNearEnd] = useState(false);
+  const [activeSkipInterval, setActiveSkipInterval] =
+    useState<SkipInterval | null>(null);
+  // Evita que el botón reaparezca mientras el <video> aún reporta la posición
+  // anterior al seek de "saltar" (pasa sobre todo con MediaBunny/MSE).
+  const skipSuppressionRef = useRef<{ key: string; until: number } | null>(
+    null
+  );
   const handleTimeUpdate = useCallback(
     (currentSec: number, durationSec: number) => {
       latestProgressRef.current = currentSec;
       onTimeUpdate(currentSec, durationSec);
-      const remaining = durationSec - currentSec;
-      setNearEnd(
-        durationSec > 0 && remaining > 0 && remaining <= nextEpisodeLead(durationSec)
+
+      const durationMs = durationSec * 1_000;
+      const currentMs = currentSec * 1_000;
+      const fallbackLeadMs = nextEpisodeLead(durationSec) * 1_000;
+      const leadMs = nextEpisodeLeadWithOutro(
+        durationMs,
+        getOutroInterval(introIntervals),
+        fallbackLeadMs
+      );
+      const remaining = durationMs - currentMs;
+      setNearEnd(durationSec > 0 && remaining > 0 && remaining <= leadMs);
+
+      let active = findActiveSkipInterval(introIntervals, currentMs);
+      const suppression = skipSuppressionRef.current;
+      if (
+        suppression &&
+        Date.now() < suppression.until &&
+        active &&
+        intervalKey(active) === suppression.key
+      ) {
+        active = null;
+      }
+      setActiveSkipInterval((previous) =>
+        intervalKey(previous) === intervalKey(active) ? previous : active
       );
     },
     // `onTimeUpdate` viene de useWatchProgress y es estable (useCallback).
-    [onTimeUpdate]
+    // `introIntervals` solo cambia cuando llega la respuesta de IntroDB.
+    [onTimeUpdate, introIntervals]
   );
+
+  const handleSkipInterval = useCallback(() => {
+    const video = playerRefs.video;
+    if (!video || !activeSkipInterval) {
+      return;
+    }
+    const durationMs = Number.isFinite(video.duration)
+      ? video.duration * 1_000
+      : 0;
+    const targetMs = getSkipTargetMs(
+      activeSkipInterval,
+      introIntervals,
+      durationMs
+    );
+    if (targetMs === null || !Number.isFinite(targetMs)) {
+      return;
+    }
+    const fromMs = Number.isFinite(video.currentTime)
+      ? video.currentTime * 1_000
+      : 0;
+
+    skipSuppressionRef.current = {
+      key: intervalKey(activeSkipInterval),
+      until: Date.now() + 4_000,
+    };
+    video.currentTime = targetMs / 1_000;
+    setActiveSkipInterval(null);
+
+    try {
+      posthog.capture("player_skip_segment", {
+        content_id: contentId,
+        content_type: contentType,
+        season,
+        episode,
+        segment_type: activeSkipInterval.type,
+        provider: activeSkipInterval.provider,
+        from_ms: Math.round(fromMs),
+        to_ms: Math.round(targetMs),
+        ...(activeSkipInterval.confidence !== undefined
+          ? { confidence: activeSkipInterval.confidence }
+          : {}),
+      });
+    } catch {
+      // La analítica nunca debe romper la reproducción.
+    }
+  }, [
+    activeSkipInterval,
+    contentId,
+    contentType,
+    episode,
+    introIntervals,
+    playerRefs.video,
+    season,
+  ]);
   const handlePlayNext = useCallback(
     (next: NextEpisodeRef, source: StreamWithAddon) => {
       // El player de destino lee su medio de `sessionStorage` (misma clave que
@@ -1780,6 +1886,12 @@ export function StreamOnevid({
             />
             <div className="absolute inset-0 bg-black/45" />
           </div>
+        ) : null}
+        {hasPlayed && (!watchRoom || watchRoom.isHost) && activeSkipInterval ? (
+          <StreamSkipIntro
+            interval={activeSkipInterval}
+            onSkip={handleSkipInterval}
+          />
         ) : null}
         {!watchRoom && nearEnd && nextEpisode && (
           <StreamNextEpisode next={nextEpisode} onPlay={handlePlayNext} />

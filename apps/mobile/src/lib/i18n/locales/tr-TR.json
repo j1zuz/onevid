@@ -76,5 +76,8 @@
   "o": "veya",
   "Configuración web": "Web ayarları",
   "Abre la configuración completa en el navegador.": "Tam ayarları tarayıcıda açın.",
-  "No se pudo abrir el navegador": "Tarayıcı açılamadı"
+  "No se pudo abrir el navegador": "Tarayıcı açılamadı",
+  "Saltar intro": "İntroyu atla",
+  "Saltar resumen": "Özeti atla",
+  "Saltar créditos": "Jeneriği atla"
 }

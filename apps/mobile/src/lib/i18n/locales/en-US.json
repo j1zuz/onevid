@@ -170,5 +170,8 @@
   "Servidor (https://…)": "Server (https://…)",
   "URL de la lista M3U": "M3U playlist URL",
   "Nombre (opcional)": "Name (optional)",
-  "Si Descubrir aparece vacío, restaura las filas predeterminadas.": "If Discover is empty, restore the default rows."
+  "Si Descubrir aparece vacío, restaura las filas predeterminadas.": "If Discover is empty, restore the default rows.",
+  "Saltar intro": "Skip intro",
+  "Saltar resumen": "Skip recap",
+  "Saltar créditos": "Skip credits"
 }

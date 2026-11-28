@@ -186,5 +186,8 @@
   "Temporada {{season}} · Episodio {{episode}}": "Staffel {{season}} · Folge {{episode}}",
   "No se pudo eliminar la descarga.": "Der Download konnte nicht gelöscht werden.",
   "Nueva actualización disponible": "Neue Aktualisierung verfügbar",
-  "Actualizar": "Aktualisieren"
+  "Actualizar": "Aktualisieren",
+  "Saltar intro": "Intro überspringen",
+  "Saltar resumen": "Zusammenfassung überspringen",
+  "Saltar créditos": "Abspann überspringen"
 }

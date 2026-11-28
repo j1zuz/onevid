@@ -76,5 +76,8 @@
   "o": "या",
   "Configuración web": "वेब सेटिंग्स",
   "Abre la configuración completa en el navegador.": "ब्राउज़र में पूरी सेटिंग्स खोलें।",
-  "No se pudo abrir el navegador": "ब्राउज़र नहीं खोल सका"
+  "No se pudo abrir el navegador": "ब्राउज़र नहीं खोल सका",
+  "Saltar intro": "इंट्रो छोड़ें",
+  "Saltar resumen": "रीकैप छोड़ें",
+  "Saltar créditos": "क्रेडिट छोड़ें"
 }

@@ -76,5 +76,8 @@
   "o": "または",
   "Configuración web": "ウェブ設定",
   "Abre la configuración completa en el navegador.": "ブラウザで完全な設定を開きます。",
-  "No se pudo abrir el navegador": "ブラウザを開けませんでした"
+  "No se pudo abrir el navegador": "ブラウザを開けませんでした",
+  "Saltar intro": "イントロをスキップ",
+  "Saltar resumen": "あらすじをスキップ",
+  "Saltar créditos": "クレジットをスキップ"
 }
