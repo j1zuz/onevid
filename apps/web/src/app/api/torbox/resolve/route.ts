@@ -218,6 +218,10 @@ export async function GET(request: Request) {
   // Si no se puede resolver, se conserva la original para no romper el play.
   const directUrl =
     (await resolveDebridRedirect(stream.url).catch(() => null)) ?? stream.url;
+  // El reproductor pide el nombre del archivo por este modo y reproduce despues
+  // por `redirect=final`: dejar cacheado el destino convierte esa segunda
+  // peticion en un 302 inmediato, sin volver a recorrer la biblioteca del debrid.
+  finalUrlCache.set(cacheKey, directUrl, finalUrlTtlMs(directUrl));
   return Response.json({
     url: directUrl,
     fileName: stream.fileName,

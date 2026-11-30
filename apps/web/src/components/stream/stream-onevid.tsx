@@ -378,15 +378,24 @@ export function StreamOnevid({
   // Extract filename from source URL for MediaBunny detection.
   const sourceUrl =
     typeof selectedSource?.url === "string" ? selectedSource.url : null;
-  const sourceFilename = sourceUrl
-    ? (() => {
-        try {
-          return new URL(sourceUrl).pathname.split("/").pop() || "";
-        } catch {
-          return "";
-        }
-      })()
-    : "";
+  // Una fuente puede declarar el nombre real del archivo: los endpoints de
+  // debrid (`/api/…/resolve`) no lo llevan en la URL y sin él se transcodifica
+  // cualquier mp4/H.264 en el navegador.
+  const declaredFilename =
+    typeof selectedSource?.fileName === "string"
+      ? selectedSource.fileName.trim()
+      : "";
+  const sourceFilename =
+    declaredFilename ||
+    (sourceUrl
+      ? (() => {
+          try {
+            return new URL(sourceUrl).pathname.split("/").pop() || "";
+          } catch {
+            return "";
+          }
+        })()
+      : "");
   const sourceCodecHint =
     typeof selectedSource?.title === "string" ? selectedSource.title : "";
   // Los magnets (pegados o de un addon) se reproducen a través de nuestro

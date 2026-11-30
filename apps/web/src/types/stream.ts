@@ -17,6 +17,13 @@ export interface StreamSource {
   behaviors?: string[];
   description?: string;
   extra?: Record<string, unknown>;
+  /**
+   * Nombre real del archivo cuando la `url` no lo dice (p. ej. nuestro endpoint
+   * de debrid, que termina en `/resolve` sin extensión). Lo usa el reproductor
+   * para decidir entre `<video>` nativo y transcodificar: sin extensión
+   * cualquier fuente se mandaba a MediaBunny aunque fuera mp4/H.264.
+   */
+  fileName?: string;
   name?: string;
   /** Calidad deducida del texto del addon; la resuelve el servidor. */
   quality?: QualityTier;

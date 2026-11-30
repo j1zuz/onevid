@@ -77,7 +77,7 @@ abrirla.
 ## Android TV
 
 El perfil `preview-tv` compila el APK de TV con la misma variante development
-(icono beta incluido). Se publica en el mismo release:
+(mismo icono y splash que el móvil Dev). Se publica en el mismo release:
 
 ```bash
 cd apps/mobile

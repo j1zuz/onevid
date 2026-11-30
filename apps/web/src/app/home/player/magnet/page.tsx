@@ -95,12 +95,19 @@ export default async function MagnetPlayerPage({
     }
   }
 
+  // El player pide primero el nombre real del archivo (`redirect=0`, JSON) para
+  // no transcodificar un mp4 que el navegador reproduce nativo, y después
+  // reproduce con `redirect=final` (el servidor sigue la cadena al CDN).
+  const resolvePath = debridResolvePath(provider);
+  const magnetParam = encodeURIComponent(magnetValue);
+
   return (
     <MagnetPlayer
       contentId={hash}
       displayName={displayName}
       error={accessProblem}
-      resolveUrl={`${debridResolvePath(provider)}?magnet=${encodeURIComponent(magnetValue)}&redirect=final`}
+      probeUrl={`${resolvePath}?magnet=${magnetParam}&redirect=0`}
+      resolveUrl={`${resolvePath}?magnet=${magnetParam}&redirect=final`}
     />
   );
 }
