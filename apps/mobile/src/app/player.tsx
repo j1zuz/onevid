@@ -2438,7 +2438,7 @@ export function Player({
         />
       ) : null}
 
-      {/* Segmento de IntroDB (intro/recap/outro): botón abajo a la izquierda,
+      {/* Segmento de IntroDB (intro/recap/outro): botón abajo a la derecha,
           hermano de la vista nativa. Se oculta en la watch party para los
           invitados (solo el host manda seeks). */}
       {activeSkipInterval &&
