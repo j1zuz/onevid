@@ -1,0 +1,210 @@
+# Plan: protocolo y SDK propios "Onevid" para addons
+
+## 1. Contexto
+
+**Problema.** onevid no instala ningún paquete SDK de terceros, pero su servidor depende del protocolo de Stremio (HTTP) para catálogos, fuentes y subtítulos. Ese protocolo obliga a onevid a adivinar datos: la calidad se deduce con regex del título, el tipo de fuente se deduce del prefijo `magnet:`, y no hay campo para "en caché", `infoHash` o cabeceras.
+
+**Decisiones del dueño (confirmadas).**
+1. Crear un protocolo propio de addons más un SDK para autores.
+2. El nombre es **Onevid** (no "OneVLP v1"). Identificador de protocolo: `onevid`, **sin número**. La versión va en un campo separado y opcional del manifest, `protocolVersion` (número, valor por defecto 1). El SDK lo escribe por el autor.
+3. El SDK se publica en npm con el nombre `@onevid/sdk`.
+4. Los protocolos que ya funcionan siguen funcionando sin cambios para los addons instalados: Stremio y el protocolo antiguo propio ("legacy": `GET /manifest` + `GET /streams?tmdbID=...`).
+5. Este plan se guarda como Markdown en el repo, con lista de control, para que otro agente pueda continuar.
+
+**Resultado esperado.** Un autor instala `@onevid/sdk`, escribe un addon con datos tipados y lo instala en onevid. El servidor de onevid habla tres protocolos (Onevid, Stremio, legacy) y entrega a web y móvil la misma respuesta de hoy.
+
+**Base técnica.** El borrador `docs/onevlp.md` es el contrato inicial. Se renombra y se corrige (sección 4).
+
+## 2. Hechos verificados del código (no volver a investigar)
+
+- Todo el tráfico de addons sale del servidor de `apps/web` por `safeFetch` (`apps/web/src/utils/ssrf-guard.ts:139`). Firma: `(url, init?, {timeoutMs=10_000, maxBodyBytes=1MiB, maxRedirects=5})`. Soporta POST. Siempre guarda el cuerpo en memoria (no hay streaming). Los 307/308 reenvían método y cuerpo. `http:` está permitido.
+- Instalar/listar: `apps/web/src/app/api/onevid-addons/route.ts` (`fetchManifest`, `parseManifestCatalogs`). Borrar: `.../onevid-addons/[id]/route.ts`.
+- Fuentes: `apps/web/src/app/api/stream/sources/route.ts` (`fetchAddonStreams` legacy, `fetchAddonStremioStreams`, `fetchAddonStremioStreamsByRawId`, `parseStremioStreams`, `rewriteMagnetUrl`). Calidad y orden: `apps/web/src/lib/stream-quality.ts` (`parseQualityTier`, `sortSourcesByQuality`).
+- Forma de respuesta: `AggregatedStreamResponse` en `apps/web/src/types/stream.ts`. La consumen la web y la app móvil (binarios antiguos en uso; copia manual de tipos en `apps/mobile/src/components/sources-list.tsx`). **Solo se permiten campos nuevos opcionales.**
+- Subtítulos: `apps/web/src/app/api/stream/subtitles/route.ts` (solo Stremio; la URL va directa a `<track>`, necesita CORS y WebVTT).
+- Catálogos: `apps/web/src/lib/addon-catalog.ts` (solo Stremio; caché LRU con clave por `baseUrl`). Ids propios de addon: `apps/web/src/lib/addon-media.ts` (`addon~uuid~base64`).
+- Tabla `one_vid_addon`: `apps/web/src/lib/auth-schema.ts:183-211`. Otros consumidores de la tabla: `app/api/stream/resolve/route.ts:48-60`, `app/api/onevid-catalog/route.ts`, `app/api/onevid-feed/sections/route.ts`, `lib/onevid-feed-sections.ts`, `lib/onevid-feed.ts`, `app/home/page.tsx`, `app/home/account/page.tsx`, `components/stepper-onevid.tsx`, `app/api/onevid-setup-complete/route.ts`.
+- Migraciones: scripts bun idempotentes. Patrón a copiar: `apps/web/scripts/apply-debrid-schema.ts` + `apps/web/drizzle/debrid-providers.sql` (`ADD COLUMN IF NOT EXISTS`) + script `db:*` en `apps/web/package.json`. Las columnas también se declaran en `auth-schema.ts`.
+- Paquetes del monorepo: `packages/ui` exporta TypeScript sin compilar; `apps/web/next.config.ts:11` lo lista en `transpilePackages` (vinext lo respeta). El `tsconfig.json` raíz extiende `expo/tsconfig.base`: el SDK necesita su propio tsconfig.
+- Pruebas: `bun test`, archivos `*.test.ts` junto al código (ejemplo: `apps/web/src/lib/debrid.test.ts`). No hay pruebas del código de addons.
+- PostHog en servidor: `posthogServerCapture({distinctId, event, properties})` en `apps/web/src/lib/posthog-server.ts`. No lanza errores. Hoy no hay eventos en rutas de addons.
+- Secretos: `apps/web/src/lib/secret-box.ts` (`encryptSecret`, `decryptSecret`).
+- npm: `@onevid/sdk`, `onevid-sdk`, `onevid`, `create-onevid-addon` no tienen paquetes publicados (consulta del 2026-12-01). No se pudo confirmar si el prefijo `onevid` está libre.
+- **Nombre decidido: `@onevid/sdk`.** El usuario npm del dueño es `j1zuz`. El dueño crea la organización `onevid` en npmjs.com (menú del avatar → "Add Organization" → plan gratis). Si npm rechaza el nombre, se usa `@j1zuz/onevid-sdk` (no necesita organización) y se cambia el nombre en `packages/sdk/package.json`, `transpilePackages`, imports y documentación.
+- Rarezas actuales que **no** se deben "arreglar" en este trabajo:
+  - El endpoint legacy `/streams` se llama para todos los addons, sin leer `supports_streams` (`sources/route.ts:466-468`).
+  - Los streams de Stremio que solo traen `infoHash` se descartan.
+  - Los perfiles infantiles bloquean ids `addon~` y todos los catálogos de addons.
+
+**A verificar por el ejecutor antes de usarlo** (afirmaciones no comprobadas por mí): `zod` no está declarado en `apps/web` (dependencia fantasma); `maxDuration`/`runtime` no tienen efecto en vinext; límites de subrequests de Workers.
+
+## 3. Arquitectura
+
+### 3.1 Paquete `packages/sdk` → npm `@onevid/sdk`
+
+Un solo paquete, solo ESM, con sub-rutas:
+
+| Sub-ruta | Contenido | Usuario |
+|---|---|---|
+| `@onevid/sdk` | `PROTOCOL` (`"onevid"`), `PROTOCOL_VERSION` (`1`), tipos (`Manifest`, `MediaRef`, `Stream`, `StreamsRequest`, `StreamsResponse`, `CatalogPage`, `SubtitleTrack`, `OnevidError`), esquemas zod, `parseManifest` (estricto), `parseStreamsResponse` y `parseCatalogPage` (tolerantes: devuelven `{items, errors, dropped}`) | todos |
+| `@onevid/sdk/server` | `createAddon(manifest, handlers)` → `(Request) => Promise<Response>`; `OnevidAddonError` | autores de addons |
+| `@onevid/sdk/client` | `createClient({baseUrl, fetch, token?})` con `manifest()`, `streams()`, `catalog()`, `subtitles()`; `detectProtocol` | servidor de onevid |
+| `@onevid/sdk/testing` | `runConformance(fetch, baseUrl)` + bin `onevid-check` (fase 6) | autores |
+
+Árbol:
+
+```
+packages/sdk/
+  package.json  tsconfig.json  tsdown.config.ts  README.md  LICENSE
+  scripts/build.ts          # genera dist/ + dist/package.json + schema/
+  schema/*.json             # generado con z.toJSONSchema(), en git
+  src/index.ts  src/schemas.ts  src/parse.ts  src/errors.ts
+  src/server/index.ts
+  src/client/index.ts
+  src/testing/index.ts  src/testing/cli.ts
+  examples/hello-addon/     # no se publica
+  test/*.test.ts
+```
+
+Decisiones y motivo:
+- **`createAddon` devuelve un handler estándar Web.** Así funciona en Cloudflare Workers, Bun, Deno y Node. Además, las pruebas conectan cliente y servidor en memoria: `fetch = (u, i) => handler(new Request(u, i))`. No se necesita red.
+- **`fetch` inyectable en el cliente.** El servidor de onevid pasa `(u, i) => safeFetch(u, i, opts)`. El SDK no conoce el guardia SSRF.
+- **zod `^4` como dependencia real del SDK.** Regla de tolerancia: se valida el sobre con `z.array(z.unknown())`, luego `safeParse` por elemento; un elemento inválido se descarta, no la respuesta. Enums opcionales desconocidos → `undefined`. `playback.kind` desconocido → se descarta ese stream.
+- **Solo ESM.** CJS doble puede crear dos instancias de los esquemas.
+- **Dentro del monorepo se consume el código fuente** (`exports` → `./src/*.ts`, `@onevid/sdk` en `transpilePackages`). Para npm, `scripts/build.ts` usa tsdown y escribe un `dist/package.json` propio. Se publica desde `dist/`.
+- **Los adaptadores Stremio y legacy NO van en el paquete público.** Son código del host. Viven en `apps/web/src/lib/addons/`.
+- **`apps/mobile` no depende del SDK.** Motivo: no tocar el fingerprint OTA.
+
+### 3.2 Servidor de onevid (`apps/web/src/lib/addons/`)
+
+```
+legacy.ts     # URL + parser del protocolo antiguo
+stremio.ts    # URLs + parsers de stream/catalog/subtitles de Stremio
+onevid.ts     # uso de @onevid/sdk/client + mapper a NormalizedSource
+manifest.ts   # detección de protocolo e instalación
+dispatch.ts   # decide qué protocolo usar por addon y agrega resultados
+normalize.ts  # NormalizedSource -> StreamWithAddon (forma actual)
+*.test.ts
+```
+
+- Modelo interno `NormalizedSource` = datos tipados de Onevid + `origin` (`onevid|stremio|legacy`) + textos originales (`title`, `name`, `behaviors`). Un solo mapper produce el `AggregatedStreamResponse` actual.
+- Regla de despacho: si `supports_onevid` es verdadero, se usa **solo** Onevid para ese addon. Si no, el camino actual sin cambios (incluida la llamada legacy para todos).
+- Las rutas quedan delgadas: sesión, límite de peticiones, perfil infantil, y llamada a `lib/addons`.
+
+### 3.3 Base de datos
+
+Fase 2: `supports_onevid boolean NOT NULL DEFAULT false`, `capabilities jsonb`.
+Fase 5: `auth_token text` (cifrado con `secret-box`), `manifest_checked_at timestamp`.
+Regla: ejecutar el SQL **antes** del despliegue, porque los `select` usan listas de columnas explícitas.
+
+## 4. Cambios al borrador de protocolo
+
+`git mv docs/onevlp.md docs/onevid-protocol.md` y aplicar:
+1. Nombre "Onevid"; `protocol: "onevid"` y `protocolVersion` opcional (número; si falta, vale 1). Un manifest con `protocolVersion` mayor que el que conoce el host se rechaza con un mensaje claro. El campo `protocol` desaparece de los cuerpos de petición (`POST /v1/streams`). Las rutas mantienen el prefijo `/v1/`: evita el choque con `/manifest` del protocolo antiguo, y el autor no lo escribe porque el SDK crea las rutas. El protocolo antiguo se llama "legacy" en docs y código nuevo.
+2. `Stream` recibe `title` y `description` opcionales (texto para mostrar). Motivo: `StreamSource.title` es obligatorio en la respuesta actual.
+3. `ids` en ítems de catálogo es opcional. Sin ids, el host codifica `addon~uuid~base64(item.id)`. Con `ids.tmdb` o `ids.imdb`, usa el id normal.
+4. Los niveles L1–L4 pasan a ser **insignias por capacidad** (catálogos, streams, subtítulos, etc.). Motivo: un addon solo de streams no puede pasar L1.
+5. Sección "Límites del host en la primera entrega": se descartan los streams con `playback.headers` no vacío; solo pasan subtítulos `vtt`; `cached` desempata dentro del mismo escalón de calidad y no cambia el orden elegido por el usuario; `video.resolution` se ajusta a los seis escalones existentes; HTTPS obligatorio; POST sin redirecciones.
+
+## 5. Fases (cada una se puede entregar sola)
+
+Rama: `posthog/onevid-sdk` desde `dev`. Un commit local al final de cada fase, con los trailers del proyecto. Push y PR solo cuando el dueño lo pida.
+
+### Fase H — Documento de relevo (primer paso de la ejecución)
+- [x] Crear `docs/sdk/PLAN.md` con este plan completo, las casillas de las fases y la sección "Registro de progreso" (sección 9).
+- [ ] Preguntar al dueño si ya creó la organización `onevid` en npm. Anotar el resultado y el nombre final del paquete en `docs/sdk/PLAN.md`. Esto no bloquea las fases 0 a 5.
+- [x] Commit.
+
+### Fase 0 — Pruebas de caracterización (sin cambio de comportamiento)
+Objetivo: fijar el comportamiento actual de Stremio y legacy antes de mover código.
+- [ ] Crear `apps/web/src/lib/addons/{legacy,stremio,manifest,dispatch,normalize}.ts`. Mover las funciones puras desde `onevid-addons/route.ts`, `stream/sources/route.ts` y `stream/subtitles/route.ts`. Inyectar `fetch`.
+- [ ] Pruebas con fixtures: manifest legacy, manifest Stremio (`resources` como string y como objeto), ambos, solo catálogos, manifest inválido (cada mensaje de error); streams legacy; streams Stremio (`url`, `externalUrl`, sin url); reescritura de magnet con y sin debrid; camino de id propio `addon~`; regla "basta un protocolo con éxito"; llamada legacy para todos los addons; orden final por calidad.
+- [ ] Las rutas usan los módulos nuevos.
+- Hecho cuando: `bun test` pasa y las respuestas de las rutas son idénticas en los fixtures.
+- No debe cambiar: textos de error, orden de fuentes, despacho de `sources/route.ts:466-468`.
+
+### Fase 1 — Núcleo del SDK (sin publicar)
+Objetivo: un addon de ejemplo y un cliente que hablan entre ellos.
+- [ ] `git mv` del borrador y cambios de la sección 4.
+- [ ] Crear `packages/sdk` (árbol de 3.1) con raíz, `/server` y `/client`. Endpoints: `GET /v1/manifest`, `POST /v1/streams` (solo JSON), `GET /v1/catalog/{type}/{id}` con cursor, `POST /v1/subtitles`. Errores tipados de la especificación.
+- [ ] `packages/sdk/examples/hello-addon` (datos fijos, sin fuentes reales).
+- [ ] `scripts/build.ts` con tsdown; generar `schema/*.json`.
+- [ ] Pruebas: parseo tolerante, enums desconocidos, manifest estricto, cliente↔servidor en memoria, prueba de deriva de `schema/*.json`.
+- [ ] Añadir `@onevid/sdk` a `apps/web/package.json` (`workspace:*`) y a `transpilePackages`.
+- Hecho cuando: `bun test` pasa en `packages/sdk`; `npm pack --dry-run` sobre `dist/` no muestra `src/` ni `workspace:`.
+- Las fases 0 y 1 no dependen una de la otra.
+
+### Fase 2 — Base de datos e instalación
+Objetivo: guardar lo que declara un addon Onevid.
+- [ ] `apps/web/drizzle/addon-protocol.sql`, `apps/web/scripts/apply-addon-protocol-schema.ts`, script `db:addon-protocol`, columnas en `auth-schema.ts`.
+- [ ] `manifest.ts`: probar `/v1/manifest` en paralelo con `/manifest` y `/manifest.json`. Si el manifest Onevid es válido, gana. HTTPS obligatorio para Onevid.
+- [ ] `supportsOnevid` (opcional) en las respuestas de `onevid-addons` y en `stepper-onevid.tsx` (etiqueta de protocolo).
+- [ ] Eventos `onevid_addon_installed` (`protocols[]`, `capability_names[]`, `catalog_count`) y `onevid_addon_install_failed` (`reason` como enum).
+- Hecho cuando: el addon de ejemplo se instala y un addon Stremio existente produce la misma fila que antes.
+- **El dueño ejecuta `bun run db:addon-protocol`** antes del despliegue.
+
+### Fase 3 — Streams nativos (JSON)
+Objetivo: los addons Onevid entregan fuentes en la respuesta actual.
+- [ ] `safeFetch`: opción de redirecciones; usar `maxRedirects: 0` en POST de Onevid.
+- [ ] `onevid.ts` + `dispatch.ts`: regla de 3.2. Mapper: `title` (o `file.name`), `fileName`, `quality` ajustada (si falta `video.resolution`, usar `parseQualityTier`), reescritura debrid para `kind: magnet`, descartar `kind` desconocido y streams con cabeceras.
+- [ ] Orden: `sortSourcesByQuality` y después `cached` como desempate dentro del escalón.
+- [ ] Evento `onevid_stream_sources_resolved`, uno por petición: `media_type`, `addons_by_protocol`, `sources_by_protocol`, `failed_by_protocol`, `error_codes[]`, `dropped_invalid`, `duration_ms`, `first_source_protocol`. Sin URLs, sin títulos, sin ids de contenido.
+- Hecho cuando: las pruebas de fase 0 siguen en verde y pasa una prueba con addons mixtos (Onevid + Stremio + legacy).
+- No debe cambiar: la forma de `AggregatedStreamResponse`.
+
+### Fase 4 — Catálogos y subtítulos nativos
+- [ ] `addon-catalog.ts`: rama Onevid con cursor; clave de caché por id de fila del addon (no por `baseUrl`); regla de ids de la sección 4.
+- [ ] `stream/subtitles/route.ts`: rama Onevid (`POST /v1/subtitles`), solo `vtt`.
+- [ ] Mantener las dos reglas de perfiles infantiles.
+- [ ] `onevid-catalog`, `onevid-feed/sections`, `onevid-feed-sections.ts` aceptan catálogos de addons Onevid.
+
+### Fase 5 — Extensiones (cada punto es una entrega separada)
+- [ ] NDJSON: modo `stream` en `safeFetch` (cuenta bytes, mantiene el temporizador) + `deadlineMs`.
+- [ ] Batch y `prefetch` del episodio siguiente.
+- [ ] Token Bearer del addon: columna `auth_token`, lectura estricta (solo prefijo `v2:`), el cliente solo recibe `hasToken`, interfaz para pegar el token.
+- [ ] Refresco de manifest (`manifest_checked_at`, `cache.manifestTtlSeconds`).
+- [ ] Proxy de subtítulos SRT→VTT; soporte de `playback.headers`; insignia "en caché" en web y móvil.
+- [ ] Live TV y eventos de la especificación.
+
+### Fase 6 — Herramientas de autor y publicación en npm
+- [ ] `/testing` + bin `onevid-check <url>` (informe por capacidad).
+- [ ] Documentación de autor: `packages/sdk/README.md` y `docs/sdk/` (inicio rápido, referencia, guía "de Stremio a Onevid").
+- [ ] Plantilla para Cloudflare Workers; después `create-onevid-addon`.
+- [ ] Publicación: versión `0.1.0`, licencia Apache-2.0, `npm publish --access public` desde `packages/sdk/dist`. **El dueño (usuario npm `j1zuz`, dueño de la organización `onevid`) inicia sesión en npm y aprueba cada publicación.** El agente no publica sin esa aprobación explícita.
+
+## 6. Medición del éxito (PostHog, proyecto 219666)
+
+- Adopción: número de `onevid_addon_installed` con `protocols` que contiene `onevid`.
+- Calidad: tasa de error por protocolo (`failed_by_protocol` / `addons_by_protocol`) y `dropped_invalid`.
+- No regresión: la tasa de peticiones con cero fuentes para Stremio y legacy no sube después de la fase 0 y la fase 3.
+- No se usa feature flag. Motivo: el camino nuevo solo se activa para addons con `supports_onevid`, y la fase 0 está protegida por pruebas.
+
+## 7. Protocolo de relevo entre agentes
+
+`docs/sdk/PLAN.md` es la fuente de verdad. Reglas:
+1. Leer `docs/sdk/PLAN.md` completo y `git log --oneline -15` antes de trabajar.
+2. Marcar cada casilla en el mismo commit que contiene el trabajo.
+3. No hacer commit con pruebas en rojo.
+4. Al parar, escribir una línea en "Registro de progreso" (sección 9): fecha, fase, último commit, paso siguiente exacto, problemas abiertos.
+5. Si un paso queda a medias, marcarlo `EN CURSO` con los archivos tocados.
+6. Leer la documentación local antes de escribir código de Next (`apps/web/node_modules/next/dist/docs/`), como exige `apps/web/AGENTS.md`.
+
+## 8. Verificación
+
+El agente ejecuta:
+- `bun test` en `packages/sdk` y en `apps/web`.
+- Comprobación de tipos: `bunx tsc --noEmit -p packages/sdk` y la de `apps/web`.
+- `npm pack --dry-run` en `packages/sdk/dist` (fases 1 y 6).
+
+El dueño ejecuta (preferencia registrada: él corre servidor, navegador y base de datos):
+- `bun run db:addon-protocol` contra la base de datos.
+- Servidor de desarrollo y prueba manual: instalar un addon Stremio existente (mismo resultado que hoy), instalar `hello-addon` desplegado en una URL HTTPS pública (el guardia SSRF bloquea localhost), reproducir un título con addons mixtos, abrir un catálogo y cargar subtítulos.
+- Prueba en la app móvil actual sin actualizarla: la lista de fuentes y la reproducción funcionan igual.
+
+Después del despliegue: revisar en PostHog los tres eventos nuevos y la tasa de error por protocolo.
+
+## 9. Registro de progreso
+
+Formato: fecha — fase — último commit — paso siguiente exacto — problemas abiertos.
+
+- 2026-12-01 — Fase H — (este commit) — Paso siguiente: Fase 0, crear `apps/web/src/lib/addons/` y las pruebas de caracterización. — Abierto: el dueño aún no confirmó la creación de la organización `onevid` en npm (nombre final previsto: `@onevid/sdk`; alternativa `@j1zuz/onevid-sdk`). Verificado: `sortSourcesByQuality` es estable (`apps/web/src/lib/stream-quality.ts`).
