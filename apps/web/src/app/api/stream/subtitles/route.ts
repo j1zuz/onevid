@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { parseAddonStreamId } from "@/lib/addon-media";
+import { fetchStremioSubtitles, type SubtitleTrack } from "@/lib/addons/stremio";
 import { auth } from "@/lib/auth";
 import { activeProfileIsKids } from "@/lib/onevid-profile";
 import { oneVidAddon } from "@/lib/auth-schema";
@@ -36,15 +37,6 @@ interface ParsedRef {
   episode?: number;
 }
 
-/** Una pista de subtítulos lista para consumir como `<track>`. */
-export interface SubtitleTrack {
-  id: string;
-  /** Código de idioma tal cual lo declara el addon ("spa", "es", "eng"…). */
-  lang: string;
-  /** URL del addon, tal cual. La consume el `<track>` directamente. */
-  url: string;
-}
-
 /** Mismo formato de id que stream/sources: TMDB numérico o IMDb, con sufijo. */
 function parseRef(id: string, type: StreamType): ParsedRef | null {
   if (type === "series") {
@@ -68,88 +60,6 @@ function parseRef(id: string, type: StreamType): ParsedRef | null {
     return { imdbId: id };
   }
   return NUMERIC_ID_RE.test(id) ? { tmdbId: id } : null;
-}
-
-/**
- * Convención Stremio para subtítulos: `/subtitles/:type/:id.json`. Requiere el
- * IMDb id, igual que el recurso `stream` del mismo protocolo.
- */
-function buildSubtitlesUrl(
-  baseUrl: string,
-  type: StreamType,
-  imdbId: string,
-  ref: ParsedRef
-): string {
-  const streamId =
-    ref.season !== undefined && ref.episode !== undefined
-      ? `${encodeURIComponent(imdbId)}:${ref.season}:${ref.episode}`
-      : encodeURIComponent(imdbId);
-  return `${baseUrl}/subtitles/${type}/${streamId}.json`;
-}
-
-interface StremioSubtitle {
-  id?: unknown;
-  lang?: unknown;
-  url?: unknown;
-}
-
-/**
- * Consulta el recurso `subtitles` de un addon. No comprobamos antes si lo
- * declara en su manifest: la tabla `one_vid_addon` no guarda ese dato y un
- * addon que no lo implementa responde 404, que aquí es simplemente "sin
- * subtítulos". Es el mismo trato tolerante que ya reciben los streams.
- */
-async function fetchAddonSubtitles(
-  baseUrl: string,
-  type: StreamType,
-  imdbId: string,
-  ref: ParsedRef
-): Promise<SubtitleTrack[]> {
-  try {
-    const res = await safeFetch(buildSubtitlesUrl(baseUrl, type, imdbId, ref), {
-      method: "GET",
-      headers: { accept: "application/json" },
-    });
-    if (!res.ok) {
-      return [];
-    }
-    const data = (await res.json()) as { subtitles?: StremioSubtitle[] };
-    const raw = Array.isArray(data.subtitles) ? data.subtitles : [];
-
-    const tracks: SubtitleTrack[] = [];
-    for (const item of raw) {
-      if (!item || typeof item !== "object") {
-        continue;
-      }
-      const url = typeof item.url === "string" ? item.url.trim() : "";
-      const lang = typeof item.lang === "string" ? item.lang.trim() : "";
-      if (!(url && lang)) {
-        continue;
-      }
-      // La URL va directa al `<track src>`; un addon no debe poder colar
-      // `javascript:`, `data:` ni esquemas raros en el reproductor.
-      try {
-        const parsed = new URL(url);
-        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-          continue;
-        }
-      } catch {
-        continue;
-      }
-      // La URL va directa al `<track>`, sin pasar por un proxy propio. A
-      // cambio, la pista solo carga si el servidor del addon refleja CORS y
-      // sirve WebVTT: un SRT o una respuesta sin `Access-Control-Allow-Origin`
-      // deja el `<track>` vacío y el navegador lo reporta como `error` en él.
-      tracks.push({
-        id: typeof item.id === "string" && item.id ? item.id : url,
-        lang,
-        url,
-      });
-    }
-    return tracks;
-  } catch {
-    return [];
-  }
 }
 
 export async function POST(request: Request) {
@@ -199,7 +109,8 @@ export async function POST(request: Request) {
       if (!addon) {
         return Response.json({ subtitles: [] });
       }
-      const tracks = await fetchAddonSubtitles(
+      const tracks = await fetchStremioSubtitles(
+        safeFetch,
         addon.baseUrl,
         type,
         addonRef.rawId,
@@ -241,7 +152,13 @@ export async function POST(request: Request) {
 
     const results = await Promise.allSettled(
       addons.map((addon) =>
-        fetchAddonSubtitles(addon.baseUrl, type, imdbId as string, ref)
+        fetchStremioSubtitles(
+          safeFetch,
+          addon.baseUrl,
+          type,
+          imdbId as string,
+          ref
+        )
       )
     );
 

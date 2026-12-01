@@ -1,0 +1,20 @@
+import type { StreamSource } from "@/types/stream";
+
+/**
+ * `fetch` inyectable. Las rutas pasan `safeFetch` (anti-SSRF) y las pruebas un
+ * doble en memoria: ningún módulo de `lib/addons` toca la red por su cuenta.
+ */
+export type AddonFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+export interface AddonStreamsResult {
+  error?: string;
+  streams: StreamSource[];
+  success: boolean;
+}
+
+/** Referencia ya parseada de lo que se quiere reproducir. */
+export interface ParsedStreamRef {
+  episode?: number;
+  season?: number;
+  tmdbId: string;
+}

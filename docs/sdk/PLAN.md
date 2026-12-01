@@ -117,10 +117,11 @@ Rama: `posthog/onevid-sdk` desde `dev`. Un commit local al final de cada fase, c
 
 ### Fase 0 — Pruebas de caracterización (sin cambio de comportamiento)
 Objetivo: fijar el comportamiento actual de Stremio y legacy antes de mover código.
-- [ ] Crear `apps/web/src/lib/addons/{legacy,stremio,manifest,dispatch,normalize}.ts`. Mover las funciones puras desde `onevid-addons/route.ts`, `stream/sources/route.ts` y `stream/subtitles/route.ts`. Inyectar `fetch`.
-- [ ] Pruebas con fixtures: manifest legacy, manifest Stremio (`resources` como string y como objeto), ambos, solo catálogos, manifest inválido (cada mensaje de error); streams legacy; streams Stremio (`url`, `externalUrl`, sin url); reescritura de magnet con y sin debrid; camino de id propio `addon~`; regla "basta un protocolo con éxito"; llamada legacy para todos los addons; orden final por calidad.
-- [ ] Las rutas usan los módulos nuevos.
+- [x] Crear `apps/web/src/lib/addons/{legacy,stremio,manifest,dispatch,normalize}.ts`. Mover las funciones puras desde `onevid-addons/route.ts`, `stream/sources/route.ts` y `stream/subtitles/route.ts`. Inyectar `fetch`.
+- [x] Pruebas con fixtures: manifest legacy, manifest Stremio (`resources` como string y como objeto), ambos, solo catálogos, manifest inválido (cada mensaje de error); streams legacy; streams Stremio (`url`, `externalUrl`, sin url); reescritura de magnet con y sin debrid; camino de id propio `addon~`; regla "basta un protocolo con éxito"; llamada legacy para todos los addons; orden final por calidad.
+- [x] Las rutas usan los módulos nuevos.
 - Hecho cuando: `bun test` pasa y las respuestas de las rutas son idénticas en los fixtures.
+- Nota: `bun test` en `apps/web` ya tenía 58 pruebas en rojo antes de esta fase (Live TV: necesitan base de datos y red). No son de este trabajo. La orden de control para addons es `bun test src/lib/addons`.
 - No debe cambiar: textos de error, orden de fuentes, despacho de `sources/route.ts:466-468`.
 
 ### Fase 1 — Núcleo del SDK (sin publicar)
@@ -208,3 +209,4 @@ Después del despliegue: revisar en PostHog los tres eventos nuevos y la tasa de
 Formato: fecha — fase — último commit — paso siguiente exacto — problemas abiertos.
 
 - 2026-12-01 — Fase H — (este commit) — Paso siguiente: Fase 0, crear `apps/web/src/lib/addons/` y las pruebas de caracterización. — Abierto: el dueño aún no confirmó la creación de la organización `onevid` en npm (nombre final previsto: `@onevid/sdk`; alternativa `@j1zuz/onevid-sdk`). Verificado: `sortSourcesByQuality` es estable (`apps/web/src/lib/stream-quality.ts`).
+- 2026-12-01 — Fase 0 — (este commit) — Paso siguiente: Fase 1, `git mv docs/onevlp.md docs/onevid-protocol.md`, aplicar la sección 4 y crear `packages/sdk`. — Hecho: `apps/web/src/lib/addons/` (`types`, `normalize`, `legacy`, `stremio`, `manifest`, `dispatch`, `test-helpers`), 60 pruebas en verde, `tsc --noEmit` sin errores, las tres rutas usan los módulos. Abierto: organización `onevid` en npm sin confirmar; `bun test` completo tiene 58 fallos anteriores de Live TV.
