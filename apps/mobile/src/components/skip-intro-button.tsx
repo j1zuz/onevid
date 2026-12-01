@@ -25,8 +25,8 @@ function labelKey(type: SkipIntervalType): string {
  *
  * Va como hermano de `<LibVlcPlayerView>`, nunca como prop de la vista nativa:
  * cualquier prop nueva allí puede destruir y recrear el player. Abajo a la
- * izquierda para no chocar con el botón de siguiente episodio (abajo a la
- * derecha), y enfocable con el D-pad.
+ * derecha, apilado encima del botón de siguiente episodio (que va más abajo),
+ * y enfocable con el D-pad.
  */
 export function SkipIntroButton({
   interval,
@@ -59,9 +59,9 @@ export function SkipIntroButton({
 const styles = StyleSheet.create({
   wrap: {
     position: 'absolute',
-    left: 16,
-    bottom: 96,
-    alignItems: 'flex-start',
+    right: 16,
+    bottom: 144,
+    alignItems: 'flex-end',
     zIndex: 25,
   },
   button: {

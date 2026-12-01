@@ -23,9 +23,10 @@ function labelFor(type: SkipIntervalType): string {
 /**
  * Botón flotante para saltar un segmento (intro/recap/créditos).
  *
- * Vive abajo a la izquierda para no chocar con el botón de siguiente episodio,
- * que está abajo a la derecha. Es enfocable con D-pad (TV) y desaparece solo
- * cuando el segmento termina o el usuario salta.
+ * Vive abajo a la derecha, apilado encima del botón de siguiente episodio
+ * (que va más abajo), para que ambos queden en el mismo lado y no se tapen.
+ * Es enfocable con D-pad (TV) y desaparece solo cuando el segmento termina o
+ * el usuario salta.
  */
 export function StreamSkipIntro({
   interval,
@@ -42,7 +43,7 @@ export function StreamSkipIntro({
   }
 
   return (
-    <div className="absolute bottom-20 left-4 z-40">
+    <div className="absolute right-4 bottom-32 z-40">
       <button
         className="flex items-center gap-2 rounded-lg bg-white/90 px-4 py-2.5 font-medium text-black text-sm shadow-lg transition-colors hover:bg-white"
         data-dpad-focusable
