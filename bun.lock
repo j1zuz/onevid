@@ -98,6 +98,7 @@
         "@mediabunny/ac3": "^1.66.0",
         "@mediabunny/dts": "^1.66.0",
         "@mediabunny/truehd": "^1.66.0",
+        "@onevid/sdk": "workspace:*",
         "@react-email/components": "1.0.12",
         "@react-email/render": "2.2.0",
         "@videojs/hlsjs-video": "^10.2.0",
@@ -149,6 +150,18 @@
         "react-email": "5.2.10",
         "typescript": "catalog:",
         "vite": "8.3.6",
+      },
+    },
+    "packages/sdk": {
+      "name": "@onevid/sdk",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/node": "26.6.6",
+        "typescript": "catalog:",
+        "zod": "3.25.76",
+      },
+      "peerDependencies": {
+        "zod": "^3.25.0 || ^4.0.0",
       },
     },
     "packages/ui": {
@@ -744,6 +757,8 @@
     "@noxcturnal/noxcturnal-win32-arm64-msvc": ["@noxcturnal/noxcturnal-win32-arm64-msvc@0.1.11", "", { "os": "win32", "cpu": "arm64" }, "sha512-Q0Q0ll/qPzakp/GBmVDB/XthqyCkfM2CE5gZ78t9Ix/bkZDe5O0G7OyNkXRsGu49VcorxoGbBgSyF6CK+OaYlQ=="],
 
     "@noxcturnal/noxcturnal-win32-x64-msvc": ["@noxcturnal/noxcturnal-win32-x64-msvc@0.1.11", "", { "os": "win32", "cpu": "x64" }, "sha512-as4HUwZkQegCcGoFzaLzlZbBqdx8BGgFhAoQsTsdJCUbNTxVH0f3R/AcRLOUJ6odfko0E2SSuJc70FI0zQ/IDg=="],
+
+    "@onevid/sdk": ["@onevid/sdk@workspace:packages/sdk"],
 
     "@opentelemetry/api": ["@opentelemetry/api@1.9.1", "", {}, "sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q=="],
 

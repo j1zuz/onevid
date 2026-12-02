@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
     agentUpgrade: "security",
   },
   reactCompiler: true,
-  transpilePackages: ["@workspace/ui"],
+  transpilePackages: ["@workspace/ui", "@onevid/sdk"],
   async rewrites() {
     return [
       {

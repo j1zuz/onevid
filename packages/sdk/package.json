@@ -1,0 +1,28 @@
+{
+  "name": "@onevid/sdk",
+  "version": "0.1.0",
+  "description": "SDK del protocolo de addons Onevid: tipos, validación, servidor y cliente.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server/index.ts",
+    "./client": "./src/client/index.ts"
+  },
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "schema": "bun scripts/generate-schema.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "zod": "^3.25.0 || ^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "catalog:",
+    "zod": "3.25.76"
+  }
+}

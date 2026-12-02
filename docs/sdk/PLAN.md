@@ -36,7 +36,9 @@
   - Los streams de Stremio que solo traen `infoHash` se descartan.
   - Los perfiles infantiles bloquean ids `addon~` y todos los catálogos de addons.
 
-**A verificar por el ejecutor antes de usarlo** (afirmaciones no comprobadas por mí): `zod` no está declarado en `apps/web` (dependencia fantasma); `maxDuration`/`runtime` no tienen efecto en vinext; límites de subrequests de Workers.
+Verificado en la fase 1: `zod` no está declarado en `apps/web` (dependencia fantasma, la usa `src/lib/device-session-cookie.ts`); la versión de la raíz es 3.25.76.
+
+**A verificar por el ejecutor antes de usarlo** (afirmaciones no comprobadas por mí): `maxDuration`/`runtime` no tienen efecto en vinext; límites de subrequests de Workers.
 
 ## 3. Arquitectura
 
@@ -55,8 +57,9 @@ Un solo paquete, solo ESM, con sub-rutas:
 
 ```
 packages/sdk/
-  package.json  tsconfig.json  tsdown.config.ts  README.md  LICENSE
-  scripts/build.ts          # genera dist/ + dist/package.json + schema/
+  package.json  tsconfig.json  tsconfig.build.json  README.md  LICENSE
+  scripts/build.ts          # genera dist/ + dist/package.json
+  scripts/generate-schema.ts
   schema/*.json             # generado con z.toJSONSchema(), en git
   src/index.ts  src/schemas.ts  src/parse.ts  src/errors.ts
   src/server/index.ts
@@ -69,9 +72,9 @@ packages/sdk/
 Decisiones y motivo:
 - **`createAddon` devuelve un handler estándar Web.** Así funciona en Cloudflare Workers, Bun, Deno y Node. Además, las pruebas conectan cliente y servidor en memoria: `fetch = (u, i) => handler(new Request(u, i))`. No se necesita red.
 - **`fetch` inyectable en el cliente.** El servidor de onevid pasa `(u, i) => safeFetch(u, i, opts)`. El SDK no conoce el guardia SSRF.
-- **zod `^4` como dependencia real del SDK.** Regla de tolerancia: se valida el sobre con `z.array(z.unknown())`, luego `safeParse` por elemento; un elemento inválido se descarta, no la respuesta. Enums opcionales desconocidos → `undefined`. `playback.kind` desconocido → se descarta ese stream.
+- **zod como `peerDependency` (`^3.25.0 || ^4.0.0`), importado desde `zod/v4`.** Motivo: el zod que queda en la raíz del monorepo es 3.25.76 y `apps/web` lo usa sin declararlo; una dependencia `^4` cambiaría esa versión. `zod/v4` existe en zod 3.25 y en zod 4, con la misma API. Regla de tolerancia: se valida el sobre con `z.array(z.unknown())`, luego `safeParse` por elemento; un elemento inválido se descarta, no la respuesta. Enums opcionales desconocidos → `undefined`. `playback.kind` desconocido → se descarta ese stream.
 - **Solo ESM.** CJS doble puede crear dos instancias de los esquemas.
-- **Dentro del monorepo se consume el código fuente** (`exports` → `./src/*.ts`, `@onevid/sdk` en `transpilePackages`). Para npm, `scripts/build.ts` usa tsdown y escribe un `dist/package.json` propio. Se publica desde `dist/`.
+- **Dentro del monorepo se consume el código fuente** (`exports` → `./src/*.ts`, `@onevid/sdk` en `transpilePackages`). Para npm, `scripts/build.ts` usa `tsc` (un archivo de salida por archivo fuente, sin empaquetar), añade `.js` a los imports relativos, escribe un `dist/package.json` propio y comprueba que `dist/` exporta lo mismo que `src/`. Se publica desde `dist/`. No se usa `bun build --splitting`: en Bun 1.4.0 genera una entrada raíz rota (exporta nombres que no importa).
 - **Los adaptadores Stremio y legacy NO van en el paquete público.** Son código del host. Viven en `apps/web/src/lib/addons/`.
 - **`apps/mobile` no depende del SDK.** Motivo: no tocar el fingerprint OTA.
 
@@ -126,12 +129,12 @@ Objetivo: fijar el comportamiento actual de Stremio y legacy antes de mover cód
 
 ### Fase 1 — Núcleo del SDK (sin publicar)
 Objetivo: un addon de ejemplo y un cliente que hablan entre ellos.
-- [ ] `git mv` del borrador y cambios de la sección 4.
-- [ ] Crear `packages/sdk` (árbol de 3.1) con raíz, `/server` y `/client`. Endpoints: `GET /v1/manifest`, `POST /v1/streams` (solo JSON), `GET /v1/catalog/{type}/{id}` con cursor, `POST /v1/subtitles`. Errores tipados de la especificación.
-- [ ] `packages/sdk/examples/hello-addon` (datos fijos, sin fuentes reales).
-- [ ] `scripts/build.ts` con tsdown; generar `schema/*.json`.
-- [ ] Pruebas: parseo tolerante, enums desconocidos, manifest estricto, cliente↔servidor en memoria, prueba de deriva de `schema/*.json`.
-- [ ] Añadir `@onevid/sdk` a `apps/web/package.json` (`workspace:*`) y a `transpilePackages`.
+- [x] `git mv` del borrador y cambios de la sección 4.
+- [x] Crear `packages/sdk` (árbol de 3.1) con raíz, `/server` y `/client`. Endpoints: `GET /v1/manifest`, `POST /v1/streams` (solo JSON), `GET /v1/catalog/{type}/{id}` con cursor, `POST /v1/subtitles`. Errores tipados de la especificación.
+- [x] `packages/sdk/examples/hello-addon` (datos fijos: películas abiertas de la Blender Foundation).
+- [x] `scripts/build.ts` con `tsc` (ver 3.1); generar `schema/*.json` con `bun run schema`.
+- [x] Pruebas: parseo tolerante, enums desconocidos, manifest estricto, cliente↔servidor en memoria, prueba de deriva de `schema/*.json`.
+- [x] Añadir `@onevid/sdk` a `apps/web/package.json` (`workspace:*`) y a `transpilePackages`.
 - Hecho cuando: `bun test` pasa en `packages/sdk`; `npm pack --dry-run` sobre `dist/` no muestra `src/` ni `workspace:`.
 - Las fases 0 y 1 no dependen una de la otra.
 
@@ -210,3 +213,4 @@ Formato: fecha — fase — último commit — paso siguiente exacto — problem
 
 - 2026-12-01 — Fase H — (este commit) — Paso siguiente: Fase 0, crear `apps/web/src/lib/addons/` y las pruebas de caracterización. — Abierto: el dueño aún no confirmó la creación de la organización `onevid` en npm (nombre final previsto: `@onevid/sdk`; alternativa `@j1zuz/onevid-sdk`). Verificado: `sortSourcesByQuality` es estable (`apps/web/src/lib/stream-quality.ts`).
 - 2026-12-01 — Fase 0 — (este commit) — Paso siguiente: Fase 1, `git mv docs/onevlp.md docs/onevid-protocol.md`, aplicar la sección 4 y crear `packages/sdk`. — Hecho: `apps/web/src/lib/addons/` (`types`, `normalize`, `legacy`, `stremio`, `manifest`, `dispatch`, `test-helpers`), 60 pruebas en verde, `tsc --noEmit` sin errores, las tres rutas usan los módulos. Abierto: organización `onevid` en npm sin confirmar; `bun test` completo tiene 58 fallos anteriores de Live TV.
+- 2026-12-02 — Fase 1 — (este commit) — Paso siguiente: Fase 2, `apps/web/drizzle/addon-protocol.sql` + script `db:addon-protocol` + columnas en `auth-schema.ts`, y después la detección de `/v1/manifest` en `apps/web/src/lib/addons/manifest.ts`. — Hecho: `packages/sdk` completo (raíz, `/server`, `/client`, ejemplo, `schema/*.json`, README corto), 67 pruebas en verde, `tsc --noEmit` sin errores en `packages/sdk` y `apps/web`, `bun run build` + `npm pack --dry-run` en `dist/` (24 archivos, sin `src/` ni `workspace:`), prueba de humo de `dist/` en Node 26. Cambios frente al plan original: zod como `peerDependency` y build con `tsc` (motivos en 3.1). `apps/web` aún no importa el SDK; solo lo declara. Abierto: organización `onevid` en npm sin confirmar; `/testing` y `onevid-check` quedan para la fase 6.

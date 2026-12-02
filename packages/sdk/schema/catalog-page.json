@@ -1,0 +1,95 @@
+{
+  "title": "Onevid catalog page",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series",
+              "live"
+            ]
+          },
+          "ids": {
+            "type": "object",
+            "properties": {
+              "imdb": {
+                "type": "string",
+                "pattern": "^tt\\d+$"
+              },
+              "tmdb": {
+                "type": "string",
+                "pattern": "^\\d+$"
+              },
+              "tvdb": {
+                "type": "string",
+                "pattern": "^\\d+$"
+              }
+            }
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "year": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "poster": {
+            "type": "string"
+          },
+          "background": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "runtimeMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "name"
+        ]
+      }
+    },
+    "nextCursor": {
+      "type": "string",
+      "minLength": 1
+    },
+    "total": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "items"
+  ]
+}

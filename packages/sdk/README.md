@@ -1,0 +1,104 @@
+# @onevid/sdk
+
+SDK del protocolo de addons **Onevid**. Con este paquete escribes un addon con
+datos tipados: el SDK pone las rutas, la validación, los lotes y los errores.
+
+La especificación completa está en
+[`docs/onevid-protocol.md`](https://github.com/j1zuz/onevid/blob/main/docs/onevid-protocol.md).
+
+## Instalación
+
+```sh
+npm install @onevid/sdk zod
+```
+
+El paquete es solo ESM. Necesita `zod` 3.25 o superior.
+
+## Un addon mínimo
+
+```ts
+import { createAddon, OnevidAddonError } from "@onevid/sdk/server";
+
+const addon = createAddon(
+  {
+    id: "com.example.hello",
+    name: "Hello",
+    version: "1.0.0",
+    description: "Mi primer addon de Onevid",
+  },
+  {
+    async streams(item) {
+      if (item.ids.imdb !== "tt1727587") {
+        throw new OnevidAddonError("NOT_FOUND");
+      }
+      return [
+        {
+          id: "sintel-1080p",
+          title: "Sintel · 1080p",
+          playback: {
+            kind: "http",
+            uri: "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv",
+          },
+          video: { resolution: "1080", codec: "h264" },
+        },
+      ];
+    },
+  }
+);
+
+export default { fetch: addon };
+```
+
+`createAddon` devuelve un handler estándar Web: `(Request) => Promise<Response>`.
+Funciona en Cloudflare Workers, Bun, Deno y Node 20 o superior.
+
+El SDK escribe el manifest por ti. Las capacidades salen de los handlers que
+defines:
+
+| Handler | Ruta | Capacidad |
+|---|---|---|
+| `streams(item, context)` | `POST /v1/streams` | `streams` |
+| `catalog(query, context)` | `GET /v1/catalog/{type}/{id}` | `catalogs` |
+| `subtitles(item, context)` | `POST /v1/subtitles` | `subtitles` |
+| — | `GET /v1/manifest` | siempre |
+
+Reglas útiles:
+
+- `streams` y `subtitles` se llaman una vez por ítem. El SDK reparte el lote y
+  junta los resultados.
+- Un `OnevidAddonError` afecta solo a su ítem. Los demás ítems siguen.
+- Un dato inválido que devuelve un handler se descarta y llega a `onError`.
+- Para pedir un token, declara `auth: { type: "bearer", required: true }` y
+  valida el token en el handler `authorize`.
+
+Hay un ejemplo completo con catálogo y subtítulos en
+[`examples/hello-addon`](https://github.com/j1zuz/onevid/tree/main/packages/sdk/examples/hello-addon).
+
+## Leer un addon (lado del host)
+
+```ts
+import { createClient } from "@onevid/sdk/client";
+
+const client = createClient({ baseUrl: "https://addon.example.com" });
+
+const manifest = await client.manifest();
+const { streams, errors, dropped } = await client.streams({
+  items: [{ type: "movie", ids: { imdb: "tt1727587" } }],
+});
+```
+
+El cliente es tolerante: un stream inválido se descarta y se cuenta en
+`dropped`; los demás siguen. Puedes pasar tu propio `fetch` en las opciones.
+
+## Sub-rutas
+
+| Import | Contenido |
+|---|---|
+| `@onevid/sdk` | Tipos, esquemas zod y funciones `parse*` |
+| `@onevid/sdk/server` | `createAddon`, `OnevidAddonError` |
+| `@onevid/sdk/client` | `createClient`, `OnevidRequestError` |
+| `@onevid/sdk/schema/*.json` | JSON Schema de cada mensaje |
+
+## Licencia
+
+Apache-2.0

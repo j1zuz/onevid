@@ -1,0 +1,592 @@
+// @ts-expect-error -- Bun provides this runner at runtime; this repo does not install Bun type declarations.
+import { describe, expect, test } from "bun:test";
+import { handler as helloAddon } from "../examples/hello-addon/addon";
+import { OnevidProtocolError, type Stream } from "../src";
+import {
+  type ClientFetch,
+  createClient,
+  normalizeBaseUrl,
+  OnevidRequestError,
+} from "../src/client";
+import {
+  type AddonDefinition,
+  type AddonHandlers,
+  createAddon,
+  OnevidAddonError,
+} from "../src/server";
+
+const BASE = "https://addon.example.com";
+const MAGNET = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+
+const DEFINITION: AddonDefinition = {
+  id: "com.example.demo",
+  name: "Demo",
+  version: "1.0.0",
+  description: "Addon de prueba",
+};
+
+const SINTEL = { type: "movie", ids: { imdb: "tt1727587" } } as const;
+const TEARS = { type: "movie", ids: { tmdb: "133701" } } as const;
+const UNKNOWN = { type: "movie", ids: { imdb: "tt0000001" } } as const;
+
+function magnetStream(id: string): Stream {
+  return { id, playback: { kind: "magnet", uri: MAGNET } };
+}
+
+/** Conecta cliente y servidor en memoria. No hay red. */
+function connect(
+  addon: (request: Request) => Promise<Response>,
+  options: { baseUrl?: string; token?: string } = {}
+) {
+  const requests: Request[] = [];
+  const fetch: ClientFetch = (url, init) => {
+    const request = new Request(url, init);
+    requests.push(request);
+    return addon(request);
+  };
+  const client = createClient({
+    baseUrl: options.baseUrl ?? BASE,
+    fetch,
+    token: options.token,
+  });
+  return { client, fetch, requests };
+}
+
+/** Addon con handlers propios. Guarda los errores inesperados en `problems`. */
+function demoAddon(
+  handlers: AddonHandlers,
+  definition: Partial<AddonDefinition> = {}
+) {
+  const problems: unknown[] = [];
+  const addon = createAddon(
+    { ...DEFINITION, ...definition },
+    { onError: (error) => problems.push(error), ...handlers }
+  );
+  return { ...connect(addon), addon, problems };
+}
+
+async function requestError(work: Promise<unknown>) {
+  const error = await work.then(
+    () => undefined,
+    (reason: unknown) => reason
+  );
+  if (!(error instanceof OnevidRequestError)) {
+    throw new Error("The call did not fail with OnevidRequestError");
+  }
+  return error;
+}
+
+describe("hello-addon ↔ cliente", () => {
+  const { client } = connect(helloAddon);
+
+  test("el manifest declara las capacidades que tienen handler", async () => {
+    expect(await client.manifest()).toEqual({
+      protocol: "onevid",
+      protocolVersion: 1,
+      id: "tech.hackw.onevid.hello",
+      name: "Hello Onevid",
+      version: "0.1.0",
+      description: "Addon de ejemplo del SDK de Onevid con películas abiertas",
+      capabilities: {
+        streams: { batch: true, maxItems: 10 },
+        catalogs: { maxPageSize: 100, pagination: "cursor" },
+        subtitles: true,
+      },
+      catalogs: [
+        { type: "movie", id: "open-movies", name: "Películas abiertas" },
+      ],
+    });
+  });
+
+  test("streams: cada stream lleva su ítem y el id del addon", async () => {
+    const result = await client.streams({ items: [SINTEL] });
+    expect(result.dropped).toBe(0);
+    expect(result.errors).toEqual([]);
+    expect(result.streams).toHaveLength(1);
+    expect(result.streams[0]).toMatchObject({
+      id: "sintel-1080p",
+      item: 0,
+      source: { addon: "tech.hackw.onevid.hello", provider: "blender" },
+      playback: { kind: "http" },
+      video: { resolution: "1080", codec: "h264" },
+    });
+    expect(result.stats?.tookMs).toBeGreaterThanOrEqual(0);
+  });
+
+  test("lote: un ítem sin resultado no rompe los demás", async () => {
+    const result = await client.streams({ items: [TEARS, UNKNOWN, SINTEL] });
+    expect(result.streams.map((stream) => [stream.item, stream.id])).toEqual([
+      [0, "tears-of-steel-720p"],
+      [2, "sintel-1080p"],
+    ]);
+    expect(result.errors).toEqual([
+      {
+        code: "NOT_FOUND",
+        item: 1,
+        message: "This addon has no such title",
+        retryable: false,
+      },
+    ]);
+  });
+
+  test("catálogo: pagina con cursor hasta el final", async () => {
+    const first = await client.catalog({
+      type: "movie",
+      id: "open-movies",
+      limit: 1,
+    });
+    expect(first.items.map((item) => item.id)).toEqual(["sintel"]);
+    expect(first.nextCursor).toBe("1");
+    expect(first.total).toBe(2);
+
+    const second = await client.catalog({
+      type: "movie",
+      id: "open-movies",
+      limit: 1,
+      cursor: first.nextCursor,
+    });
+    expect(second.items.map((item) => item.id)).toEqual(["tears-of-steel"]);
+    expect(second.nextCursor).toBeUndefined();
+  });
+
+  test("catálogo desconocido: 404 con error tipado", async () => {
+    const error = await requestError(
+      client.catalog({ type: "series", id: "open-movies" })
+    );
+    expect(error.status).toBe(404);
+    expect(error.error?.code).toBe("NOT_FOUND");
+  });
+
+  test("subtítulos: filtra por idioma", async () => {
+    const all = await client.subtitles({ items: [SINTEL] });
+    expect(all.tracks).toEqual([
+      {
+        item: 0,
+        id: "sintel-fr",
+        lang: "fr",
+        format: "srt",
+        uri: "https://download.blender.org/durian/subs/sintel_fr.srt",
+        label: "Français",
+      },
+    ]);
+    const spanish = await client.subtitles({
+      items: [SINTEL],
+      languages: ["es"],
+    });
+    expect(spanish.tracks).toEqual([]);
+  });
+});
+
+describe("createAddon: definición", () => {
+  test("necesita al menos un handler", () => {
+    expect(() => createAddon(DEFINITION, {})).toThrow(
+      "createAddon needs at least one handler"
+    );
+  });
+
+  test("`catalogs` y el handler de catálogo van juntos", () => {
+    expect(() =>
+      createAddon(DEFINITION, { catalog: () => ({ items: [] }) })
+    ).toThrow("The catalog handler needs at least one entry in `catalogs`");
+    expect(() =>
+      createAddon(
+        { ...DEFINITION, catalogs: [{ type: "movie", id: "top", name: "Top" }] },
+        { streams: () => [] }
+      )
+    ).toThrow("there is no catalog handler");
+  });
+
+  test("una definición inválida dice qué campo falla", () => {
+    const attempt = () =>
+      createAddon({ ...DEFINITION, id: " " }, { streams: () => [] });
+    expect(attempt).toThrow(OnevidProtocolError);
+    expect(attempt).toThrow("definition.id");
+  });
+
+  test("`maxItems` y `maxPageSize` llegan al manifest", () => {
+    const addon = createAddon(
+      {
+        ...DEFINITION,
+        maxItems: 3,
+        maxPageSize: 20,
+        catalogs: [{ type: "movie", id: "top", name: "Top" }],
+      },
+      { catalog: () => ({ items: [] }), streams: () => [] }
+    );
+    expect(addon.manifest.capabilities).toEqual({
+      streams: { batch: true, maxItems: 3 },
+      catalogs: { maxPageSize: 20, pagination: "cursor" },
+    });
+    expect("maxItems" in addon.manifest).toBe(false);
+  });
+});
+
+describe("createAddon: streams", () => {
+  test("el handler recibe el ítem validado, el índice y las opciones", async () => {
+    const seen: unknown[] = [];
+    const { client } = demoAddon({
+      streams(item, { client: info, deadlineMs, index, prefs }) {
+        seen.push({ deadlineMs, index, info, item, prefs });
+        return [];
+      },
+    });
+    await client.streams({
+      items: [{ type: "series", ids: { tmdb: "1399" }, season: 1, episode: 5 }],
+      prefs: { maxResolution: "1080", languages: ["es"] },
+      deadlineMs: 8000,
+      client: { name: "onevid", platform: "web" },
+    });
+    expect(seen).toEqual([
+      {
+        deadlineMs: 8000,
+        index: 0,
+        info: { name: "onevid", platform: "web" },
+        item: { type: "series", ids: { tmdb: "1399" }, season: 1, episode: 5 },
+        prefs: { maxResolution: "1080", languages: ["es"] },
+      },
+    ]);
+  });
+
+  test("acepta `{ streams, errors }` para fallos parciales", async () => {
+    const { client } = demoAddon({
+      streams: () => ({
+        streams: [magnetStream("a")],
+        errors: [{ code: "PROVIDER_TIMEOUT", provider: "demo" }],
+      }),
+    });
+    const result = await client.streams({ items: [SINTEL, TEARS] });
+    expect(result.streams.map((stream) => stream.item)).toEqual([0, 1]);
+    expect(result.errors).toEqual([
+      { code: "PROVIDER_TIMEOUT", provider: "demo", item: 0 },
+      { code: "PROVIDER_TIMEOUT", provider: "demo", item: 1 },
+    ]);
+  });
+
+  test("un ítem inválido da `BAD_REQUEST` solo para ese ítem", async () => {
+    const { fetch } = demoAddon({ streams: () => [magnetStream("a")] });
+    const response = await fetch(`${BASE}/v1/streams`, {
+      body: JSON.stringify({ items: [{ type: "movie", ids: {} }, SINTEL] }),
+      method: "POST",
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.streams.map((stream: Stream) => stream.item)).toEqual([1]);
+    expect(body.errors).toEqual([
+      {
+        code: "BAD_REQUEST",
+        item: 0,
+        message: "items[0].ids: At least one id is required",
+        retryable: false,
+      },
+    ]);
+  });
+
+  test("un stream inválido del handler se descarta y se avisa al autor", async () => {
+    const { client, problems } = demoAddon({
+      streams: () => [
+        magnetStream("a"),
+        { id: "b", playback: { kind: "http", uri: MAGNET } },
+      ],
+    });
+    const result = await client.streams({ items: [SINTEL] });
+    expect(result.streams.map((stream) => stream.id)).toEqual(["a"]);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toMatchObject({ code: "INTERNAL", item: 0 });
+    expect(result.errors[0].message).toContain("stream[1].playback.uri");
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toBeInstanceOf(OnevidProtocolError);
+  });
+
+  test("un error inesperado no muestra su texto al cliente", async () => {
+    const { client, problems } = demoAddon({
+      streams() {
+        throw new Error("clave secreta 123");
+      },
+    });
+    const result = await client.streams({ items: [SINTEL] });
+    expect(result.errors).toEqual([
+      {
+        code: "INTERNAL",
+        item: 0,
+        message: "Unexpected addon error",
+        retryable: false,
+      },
+    ]);
+    expect(problems).toHaveLength(1);
+  });
+
+  test("`OnevidAddonError` conserva proveedor y tiempo de espera", async () => {
+    const { client, problems } = demoAddon({
+      streams() {
+        throw new OnevidAddonError("RATE_LIMITED", "Espera", {
+          provider: "demo",
+          retryAfterMs: 5000,
+        });
+      },
+    });
+    const result = await client.streams({ items: [SINTEL] });
+    expect(result.errors).toEqual([
+      {
+        code: "RATE_LIMITED",
+        item: 0,
+        message: "Espera",
+        provider: "demo",
+        retryable: true,
+        retryAfterMs: 5000,
+      },
+    ]);
+    expect(problems).toEqual([]);
+  });
+
+  test("`deadlineMs`: un ítem lento da `DEADLINE_EXCEEDED` y el rápido llega", async () => {
+    const { client } = demoAddon({
+      async streams(_item, { index }) {
+        if (index === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+        return [magnetStream(`s${index}`)];
+      },
+    });
+    const result = await client.streams({
+      items: [SINTEL, TEARS],
+      deadlineMs: 50,
+    });
+    expect(result.streams.map((stream) => stream.id)).toEqual(["s1"]);
+    expect(result.errors).toMatchObject([
+      { code: "DEADLINE_EXCEEDED", item: 0, retryable: true },
+    ]);
+  });
+
+  test("pedidos mal formados: 400 con error tipado", async () => {
+    const { client, fetch } = demoAddon(
+      { streams: () => [] },
+      { maxItems: 2 }
+    );
+    const tooMany = await requestError(
+      client.streams({ items: [SINTEL, TEARS, UNKNOWN] })
+    );
+    expect(tooMany.status).toBe(400);
+    expect(tooMany.error).toMatchObject({
+      code: "BAD_REQUEST",
+      message: "`items` has more than 2 entries",
+    });
+
+    for (const body of ["{", "[]", JSON.stringify({ items: [] })]) {
+      const response = await fetch(`${BASE}/v1/streams`, {
+        body,
+        method: "POST",
+      });
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe("BAD_REQUEST");
+    }
+  });
+});
+
+describe("createAddon: catálogos", () => {
+  const catalogs = [
+    {
+      type: "series" as const,
+      id: "top",
+      name: "Top",
+      filters: [{ id: "genre", name: "Género" }],
+    },
+  ];
+
+  test("el handler recibe solo los filtros declarados y un límite acotado", async () => {
+    const queries: unknown[] = [];
+    const { client } = demoAddon(
+      {
+        catalog(query) {
+          queries.push(query);
+          return { items: [] };
+        },
+      },
+      { catalogs, maxPageSize: 20 }
+    );
+    await client.catalog({
+      type: "series",
+      id: "top",
+      limit: 500,
+      filters: { genre: "Drama", year: "2024" },
+    });
+    await client.catalog({ type: "series", id: "top" });
+    expect(queries).toEqual([
+      {
+        cursor: undefined,
+        filters: { genre: "Drama" },
+        id: "top",
+        limit: 20,
+        type: "series",
+      },
+      { cursor: undefined, filters: {}, id: "top", limit: 20, type: "series" },
+    ]);
+  });
+
+  test("una página inválida del handler da `INTERNAL`", async () => {
+    const { client, problems } = demoAddon(
+      {
+        catalog: () => ({
+          items: [{ id: "a", type: "series", name: "" }],
+        }),
+      },
+      { catalogs }
+    );
+    const error = await requestError(
+      client.catalog({ type: "series", id: "top" })
+    );
+    expect(error.status).toBe(500);
+    expect(error.error?.code).toBe("INTERNAL");
+    expect(problems).toHaveLength(1);
+  });
+});
+
+describe("createAddon: token", () => {
+  const auth = { type: "bearer" as const, required: true };
+
+  test("con `auth.required`, un pedido sin token da 401; el manifest es público", async () => {
+    const { addon } = demoAddon({ streams: () => [] }, { auth });
+    const anonymous = connect(addon).client;
+    expect((await anonymous.manifest()).auth).toEqual(auth);
+    const error = await requestError(anonymous.streams({ items: [SINTEL] }));
+    expect(error.status).toBe(401);
+    expect(error.error?.code).toBe("AUTH_REQUIRED");
+  });
+
+  test("el cliente envía el token y `authorize` decide", async () => {
+    const tokens: Array<string | undefined> = [];
+    const { addon } = demoAddon(
+      {
+        authorize({ token }) {
+          tokens.push(token);
+          return token === "bueno";
+        },
+        streams: () => [magnetStream("a")],
+      },
+      { auth }
+    );
+    const good = connect(addon, { token: "bueno" });
+    expect((await good.client.streams({ items: [SINTEL] })).streams).toHaveLength(
+      1
+    );
+    expect(good.requests[0].headers.get("authorization")).toBe("Bearer bueno");
+
+    const bad = connect(addon, { token: "malo" });
+    const error = await requestError(bad.client.streams({ items: [SINTEL] }));
+    expect(error.status).toBe(401);
+    expect(error.error?.message).toBe("The token is not valid");
+    expect(tokens).toEqual(["bueno", "malo"]);
+  });
+});
+
+describe("createAddon: rutas", () => {
+  const { addon, fetch } = demoAddon({ streams: () => [] });
+
+  test("el addon puede vivir bajo un prefijo", async () => {
+    const { client, requests } = connect(addon, {
+      baseUrl: `${BASE}/addons/demo/`,
+    });
+    expect((await client.manifest()).id).toBe("com.example.demo");
+    expect(requests[0].url).toBe(`${BASE}/addons/demo/v1/manifest`);
+  });
+
+  test("ruta desconocida y recurso sin handler: 404", async () => {
+    for (const [path, method] of [
+      ["/manifest", "GET"],
+      ["/v1/otra", "GET"],
+      ["/v1/manifest/extra", "GET"],
+      ["/v1/subtitles", "POST"],
+      ["/v1/catalog/movie/top", "GET"],
+    ]) {
+      const response = await fetch(`${BASE}${path}`, { method });
+      expect(response.status).toBe(404);
+      expect((await response.json()).error.code).toBe("NOT_FOUND");
+    }
+  });
+
+  test("método incorrecto: 405 con cabecera `allow`", async () => {
+    const response = await fetch(`${BASE}/v1/streams`);
+    expect(response.status).toBe(405);
+    expect(response.headers.get("allow")).toBe("POST, OPTIONS");
+    expect((await response.json()).error.code).toBe("BAD_REQUEST");
+  });
+
+  test("CORS: responde a `OPTIONS` y abre todas las respuestas", async () => {
+    const preflight = await fetch(`${BASE}/v1/streams`, { method: "OPTIONS" });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-methods")).toBe(
+      "GET, POST, OPTIONS"
+    );
+    const manifest = await fetch(`${BASE}/v1/manifest`);
+    expect(manifest.headers.get("access-control-allow-origin")).toBe("*");
+    expect(manifest.headers.get("content-type")).toBe(
+      "application/json; charset=utf-8"
+    );
+  });
+});
+
+describe("cliente", () => {
+  test("`normalizeBaseUrl` acepta la URL del manifest y barras finales", () => {
+    expect(normalizeBaseUrl(` ${BASE}/ `)).toBe(BASE);
+    expect(normalizeBaseUrl(`${BASE}/v1/manifest`)).toBe(BASE);
+    expect(normalizeBaseUrl(`${BASE}/demo//v1/manifest/`)).toBe(`${BASE}/demo`);
+  });
+
+  test("usa `GET` sin cuerpo y `POST` con JSON", async () => {
+    const { client, requests } = connect(helloAddon);
+    await client.manifest();
+    await client.streams({ items: [SINTEL] });
+    expect(requests.map((request) => request.method)).toEqual(["GET", "POST"]);
+    expect(requests[0].headers.get("content-type")).toBeNull();
+    expect(requests[1].headers.get("content-type")).toBe("application/json");
+    expect(requests[1].url).toBe(`${BASE}/v1/streams`);
+  });
+
+  test("codifica el id del catálogo y envía cursor, límite y filtros", async () => {
+    const urls: string[] = [];
+    const client = createClient({
+      baseUrl: BASE,
+      fetch: async (url) => {
+        urls.push(url);
+        return Response.json({ items: [] });
+      },
+    });
+    await client.catalog({
+      type: "movie",
+      id: "top/semana",
+      cursor: "a b",
+      limit: 10,
+      filters: { genre: "Drama" },
+    });
+    expect(urls).toEqual([
+      `${BASE}/v1/catalog/movie/top%2Fsemana?genre=Drama&cursor=a+b&limit=10`,
+    ]);
+  });
+
+  test("error HTTP sin cuerpo tipado: `OnevidRequestError` con el código HTTP", async () => {
+    const client = createClient({
+      baseUrl: BASE,
+      fetch: async () => new Response("<html>502</html>", { status: 502 }),
+    });
+    const error = await requestError(client.manifest());
+    expect(error.status).toBe(502);
+    expect(error.error).toBeUndefined();
+    expect(error.message).toBe("HTTP 502");
+  });
+
+  test("respuesta 200 que no es JSON: `OnevidProtocolError`", async () => {
+    const client = createClient({
+      baseUrl: BASE,
+      fetch: async () => new Response("<html>ok</html>"),
+    });
+    await expect(client.manifest()).rejects.toThrow("The response is not JSON");
+  });
+
+  test("un manifest de otro protocolo se rechaza", async () => {
+    const client = createClient({
+      baseUrl: BASE,
+      fetch: async () =>
+        Response.json({ id: "x", name: "Stremio", resources: ["stream"] }),
+    });
+    await expect(client.manifest()).rejects.toThrow(OnevidProtocolError);
+  });
+});

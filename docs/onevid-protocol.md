@@ -1,9 +1,13 @@
-# OneVLP v1
+# Onevid
 
 Protocolo nativo de addons de OneVid.
 
-Estado: **borrador**. Nada de esto está implementado todavía; este documento es el
-contrato a discutir antes de escribir código.
+Estado: **en implementación**. El SDK vive en `packages/sdk` (`@onevid/sdk`) y el
+plan de trabajo en `docs/sdk/PLAN.md`. Este documento es el contrato.
+
+Nombres: el protocolo se llama **Onevid**. El protocolo propio anterior
+(`GET /manifest` + `GET /streams?tmdbID=…`) se llama **legacy** y sigue
+funcionando sin cambios, igual que el de Stremio.
 
 ## Por qué existe
 
@@ -17,7 +21,7 @@ El protocolo de Stremio funciona, pero obliga al cliente a **adivinar**:
 - no hay batch: un episodio por request, sin prefetch;
 - la configuración viaja en la URL en base64, así que reconfigurar es reinstalar.
 
-OneVLP existe para que el cliente **no parsee nada**. Cada dato que hoy se adivina
+Onevid existe para que el cliente **no parsee nada**. Cada dato que hoy se adivina
 es un campo tipado.
 
 ## Principios
@@ -42,7 +46,10 @@ es un campo tipado.
 - HTTPS obligatorio. Sin excepciones, tampoco para `manifest`.
 - `Content-Type: application/json` (o `application/x-ndjson` en streaming).
 - Rutas versionadas por prefijo: `/v1/...`.
-- El addon declara `protocol: "onevlp/1"` en su manifest.
+- El addon declara `protocol: "onevid"` en su manifest. La versión va aparte, en
+  `protocolVersion` (número, opcional; si falta vale `1`).
+- El prefijo `/v1/` se mantiene: evita el choque con `/manifest` del protocolo
+  legacy. El autor no lo escribe, porque el SDK crea las rutas.
 
 ### Endpoints
 
@@ -68,7 +75,8 @@ GET /v1/manifest
 
 ```json
 {
-  "protocol": "onevlp/1",
+  "protocol": "onevid",
+  "protocolVersion": 1,
   "id": "community.onevid",
   "name": "OneVid Community",
   "version": "1.0.0",
@@ -112,10 +120,14 @@ GET /v1/manifest
 
 Reglas:
 
+- Obligatorios: `protocol`, `id`, `name`, `version`, `description` y
+  `capabilities` con al menos una capacidad.
+- `protocolVersion` mayor que la que conoce el host: el host rechaza el manifest
+  con un mensaje claro. No intenta adivinar.
 - `id` es estable y único (formato sugerido: `dominio.addon`).
 - `version` es semver. Cambiarla invalida la caché del cliente.
 - `capabilities` es la fuente de verdad. Si un endpoint no aparece, el cliente no
-  lo llama.
+  lo llama. `streams` y `catalogs` aceptan un objeto de opciones o `true`.
 - `auth.required: false` significa que el addon funciona sin token; con token da
   más (por ejemplo, `availability` propia).
 - `catalogs[].filters` declara los filtros de forma máquina-legible, así que el
@@ -145,6 +157,8 @@ Un solo objeto para todos los endpoints. Nunca un string compuesto.
 - `type`: `movie` | `series` | `live`.
 - `ids`: al menos uno. `imdb` es el preferido porque no cambia nunca; `tmdb` y
   `tvdb` permiten al addon evitar una resolución extra.
+- `ids.addon` es el id propio que este addon emitió en su catálogo. El host lo
+  usa solo cuando el ítem del catálogo no trae `imdb` ni `tmdb`.
 - `season` y `episode` solo existen si `type` es `series`.
 - Sin `season`/`episode` en una serie significa "el título completo" (packs,
   temporada completa).
@@ -165,7 +179,6 @@ Content-Type: application/json
 
 ```json
 {
-  "protocol": "onevlp/1",
   "items": [
     { "type": "series", "ids": { "imdb": "tt0944947" }, "season": 1, "episode": 5 },
     { "type": "series", "ids": { "imdb": "tt0944947" }, "season": 1, "episode": 6 }
@@ -209,6 +222,9 @@ Si el addon no soporta `streaming`, responde un JSON normal:
 { "streams": [ /* Stream[] */ ], "errors": [ /* Error[] */ ], "stats": { "tookMs": 842 } }
 ```
 
+En la respuesta JSON, cada stream y cada error llevan `item` (índice dentro de
+`items` del pedido). Es opcional; si falta vale `0`.
+
 El primer resultado llega en cuanto existe. No se espera al provider más lento.
 
 ### El objeto Stream
@@ -216,6 +232,8 @@ El primer resultado llega en cuanto existe. No se espera al provider más lento.
 ```json
 {
   "id": "b3f1c2a4",
+  "title": "Dune: Parte Dos · 2160p REMUX",
+  "description": "Dolby Vision · TrueHD 7.1 · 57 GB",
   "source": {
     "addon": "community.onevid",
     "provider": "elitetorrent",
@@ -261,12 +279,17 @@ El primer resultado llega en cuanto existe. No se espera al provider más lento.
 }
 ```
 
-**Obligatorio:** `id`, `source.addon`, `playback.kind`, `playback.uri`.
+**Obligatorio:** `id`, `playback.kind`, `playback.uri`.
 Todo lo demás es opcional. Un stream mínimo válido:
 
 ```json
-{ "id": "x", "source": { "addon": "a.b" }, "playback": { "kind": "magnet", "uri": "magnet:?xt=..." } }
+{ "id": "x", "playback": { "kind": "magnet", "uri": "magnet:?xt=..." } }
 ```
+
+- `source.addon` es opcional: el host ya sabe a qué addon llamó. El SDK lo
+  rellena con el `id` del manifest.
+- `title` y `description` son texto **solo para mostrar**. El host no los parsea.
+  Si falta `title`, el host muestra `file.name`.
 
 #### `playback.kind`
 
@@ -302,7 +325,7 @@ cookies del usuario ni `Authorization` a terceros.
 | `uncached` | Hay que descargarlo |
 | `unknown` | No verificado (es lo que devuelve el adaptador Stremio) |
 
-Es la razón de ser de OneVLP: el cliente puede ordenar `cached` primero sin
+Es la razón de ser de Onevid: el cliente puede ordenar `cached` primero sin
 adivinar, y mostrar "sin verificar" cuando el addon no lo sabe.
 
 #### `score`
@@ -330,6 +353,8 @@ decide.
 | `NOT_FOUND` | No hay resultados, y eso es definitivo |
 | `RATE_LIMITED` | El addon se autolimita, con `retryAfterMs` |
 | `AUTH_REQUIRED` | Falta token o expiró |
+| `BAD_REQUEST` | El pedido no cumple el protocolo |
+| `MAINTENANCE` | El addon está apagado por un tiempo |
 | `DEADLINE_EXCEEDED` | Se acabó el tiempo con resultados parciales |
 | `INTERNAL` | Error inesperado |
 
@@ -369,9 +394,10 @@ GET /v1/catalog/{type}/{id}?cursor=...&limit=...&genre=Acción
 - Paginación por cursor, no por `skip`. Stremio finge paginar con `skip` y casi
   ningún addon lo implementa bien.
 - `nextCursor: null` significa fin.
-- Los `ids` son **obligatorios** para películas y series: sin `imdb` o `tmdb` el
-  cliente no puede hidratar metadatos ni pedir streams. Es la causa número uno
-  de catálogos rotos en Stremio.
+- Los `ids` son **recomendados**, no obligatorios. Con `ids.tmdb` o `ids.imdb` el
+  host hidrata metadatos y pide streams a todos los addons. Sin ellos, el host
+  trata el ítem como propio del addon: solo ese addon recibe el pedido de
+  streams, con `ids.addon` igual al `id` del ítem.
 - La imagen es una URL absoluta HTTPS. El cliente no construye rutas.
 - Si el addon devuelve `ids`, el cliente puede enriquecer con TMDB y **el addon
   no necesita saber de pósters**. Ventaja concreta de estar integrado.
@@ -518,25 +544,51 @@ tolerancia a lo desconocido, cada cambio es un reinstall.
 
 ---
 
-## 10. Niveles de conformidad
+## 10. Insignias de conformidad
 
-Para que "cumple OneVLP" signifique algo y se pueda verificar:
+Para que "cumple Onevid" signifique algo y se pueda verificar. No hay una
+escalera de niveles: un addon solo de streams es tan válido como uno solo de
+catálogos. Cada capacidad declarada se verifica por separado y da una insignia.
 
-| Nivel | Requiere |
+| Insignia | Requiere |
 |---|---|
-| **L1 — Catálogos** | `manifest` + `/v1/catalog` con paginación |
-| **L2 — Streams** | L1 + `/v1/streams` con `playback` tipado |
-| **L3 — Extendido** | L2 + batch + `availability` + `behavior` |
-| **L4 — Completo** | L3 + subtítulos + Live TV + eventos |
+| **Manifest** | `/v1/manifest` válido (obligatoria para todas las demás) |
+| **Catálogos** | `/v1/catalog` con paginación por cursor |
+| **Streams** | `/v1/streams` con `playback` tipado |
+| **Disponibilidad** | Streams + `availability` |
+| **Subtítulos** | `/v1/subtitles` |
+| **Live TV** | `/v1/live/channels` y `/v1/live/epg` |
+| **Eventos** | `/v1/events` |
 
-La suite de conformidad hace requests reales y valida contra el JSON Schema. Un
-addon sin nivel verificado no aparece en la tienda.
+La suite de conformidad hace requests reales y valida contra el JSON Schema
+(`packages/sdk/schema/`). Un addon sin la insignia **Manifest** no aparece en la
+tienda.
+
+---
+
+## 10 bis. Límites del host en la primera entrega
+
+El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
+
+- Se descartan los streams con `playback.headers` no vacío. El reproductor aún no
+  puede enviar cabeceras propias.
+- Solo pasan los subtítulos con `format: "vtt"`. Los demás se ocultan.
+- `availability` con `cached` desempata **dentro** del mismo escalón de calidad.
+  No cambia el orden de calidad que eligió el usuario.
+- `video.resolution` se ajusta a los seis escalones del host (`2160`, `1440`,
+  `1080`, `720`, `480`, desconocido). Si falta, el host deduce la calidad del
+  texto, como en los otros protocolos.
+- HTTPS obligatorio para addons Onevid.
+- Los `POST` no siguen redirecciones.
+- Un addon Onevid se consulta solo por este protocolo, aunque también publique
+  rutas de Stremio o legacy.
+- Aún no se usan: NDJSON, batch con `prefetch`, token Bearer, Live TV y eventos.
 
 ---
 
 ## 11. Mapa a OneVid hoy
 
-| OneVLP | Modelo interno actual | Cambio |
+| Onevid | Modelo interno actual | Cambio |
 |---|---|---|
 | `playback.kind` | `url.startsWith("magnet:")` | Campo explícito |
 | `video.resolution` | `parseQualityTier()` con regex | Se usa tal cual |
@@ -552,7 +604,7 @@ trabajo es mover los datos de `title`/`behaviors` a campos propios.
 
 ---
 
-## 12. Lo que el addon gana (por qué escribir para OneVLP)
+## 12. Lo que el addon gana (por qué escribir para Onevid)
 
 El protocolo solo no convence a nadie. Esto sí:
 
