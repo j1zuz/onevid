@@ -140,12 +140,20 @@ Objetivo: un addon de ejemplo y un cliente que hablan entre ellos.
 
 ### Fase 2 — Base de datos e instalación
 Objetivo: guardar lo que declara un addon Onevid.
-- [ ] `apps/web/drizzle/addon-protocol.sql`, `apps/web/scripts/apply-addon-protocol-schema.ts`, script `db:addon-protocol`, columnas en `auth-schema.ts`.
-- [ ] `manifest.ts`: probar `/v1/manifest` en paralelo con `/manifest` y `/manifest.json`. Si el manifest Onevid es válido, gana. HTTPS obligatorio para Onevid.
-- [ ] `supportsOnevid` (opcional) en las respuestas de `onevid-addons` y en `stepper-onevid.tsx` (etiqueta de protocolo).
-- [ ] Eventos `onevid_addon_installed` (`protocols[]`, `capability_names[]`, `catalog_count`) y `onevid_addon_install_failed` (`reason` como enum).
+- [x] `apps/web/drizzle/addon-protocol.sql`, `apps/web/scripts/apply-addon-protocol-schema.ts`, script `db:addon-protocol`, columnas en `auth-schema.ts`.
+- [x] `manifest.ts`: probar `/v1/manifest` en paralelo con `/manifest` y `/manifest.json`. Si el manifest Onevid es válido, gana. HTTPS obligatorio para Onevid.
+- [x] `supportsOnevid` (opcional) en las respuestas de `onevid-addons` y en `stepper-onevid.tsx` (etiqueta de protocolo).
+- [x] Eventos `onevid_addon_installed` (`protocols[]`, `capability_names[]`, `catalog_count`) y `onevid_addon_install_failed` (`reason` como enum).
 - Hecho cuando: el addon de ejemplo se instala y un addon Stremio existente produce la misma fila que antes.
-- **El dueño ejecuta `bun run db:addon-protocol`** antes del despliegue.
+- **El dueño ejecuta `bun run db:addon-protocol`** antes del despliegue. Pendiente: el agente no ejecuta migraciones.
+- Decisiones de esta fase:
+  - `fetchManifest` devuelve `InstalledManifest` (= `ManifestResult` + `supportsOnevid` + `capabilities`). `parseAddonManifest` no cambió.
+  - Orden de decisión: manifest Onevid válido por HTTPS → gana. Si no, el resultado Stremio/legacy. Si no hay, el error Onevid (`onevid_requires_https`, `onevid_version_unsupported`, `onevid_manifest_invalid`). Si no, el error antiguo.
+  - Un addon Onevid se guarda con `supportsStreams: false` y `supportsStremioStreams: false`. Su `baseUrl` no lleva `/v1` (el usuario puede pegar `…/v1/manifest`). `normalizeBaseUrl` no cambió.
+  - Solo se guardan catálogos `movie` y `series`, y solo si el addon declara la capacidad `catalogs`.
+  - Los errores de manifest son `AddonManifestError` con `reason`. Los textos antiguos no cambiaron.
+  - Motivos de `onevid_addon_install_failed`: los de `AddonManifestErrorReason` más `invalid_url`, `limit_reached`, `db_error`.
+- Límites hasta las fases siguientes: un addon Onevid se instala, pero no da fuentes hasta la fase 3 (el host le llama a `/streams` legacy y recibe 404). Sus catálogos aparecen en el editor de filas, pero no cargan hasta la fase 4.
 
 ### Fase 3 — Streams nativos (JSON)
 Objetivo: los addons Onevid entregan fuentes en la respuesta actual.
@@ -214,3 +222,4 @@ Formato: fecha — fase — último commit — paso siguiente exacto — problem
 - 2026-12-01 — Fase H — (este commit) — Paso siguiente: Fase 0, crear `apps/web/src/lib/addons/` y las pruebas de caracterización. — Abierto: el dueño aún no confirmó la creación de la organización `onevid` en npm (nombre final previsto: `@onevid/sdk`; alternativa `@j1zuz/onevid-sdk`). Verificado: `sortSourcesByQuality` es estable (`apps/web/src/lib/stream-quality.ts`).
 - 2026-12-01 — Fase 0 — (este commit) — Paso siguiente: Fase 1, `git mv docs/onevlp.md docs/onevid-protocol.md`, aplicar la sección 4 y crear `packages/sdk`. — Hecho: `apps/web/src/lib/addons/` (`types`, `normalize`, `legacy`, `stremio`, `manifest`, `dispatch`, `test-helpers`), 60 pruebas en verde, `tsc --noEmit` sin errores, las tres rutas usan los módulos. Abierto: organización `onevid` en npm sin confirmar; `bun test` completo tiene 58 fallos anteriores de Live TV.
 - 2026-12-02 — Fase 1 — (este commit) — Paso siguiente: Fase 2, `apps/web/drizzle/addon-protocol.sql` + script `db:addon-protocol` + columnas en `auth-schema.ts`, y después la detección de `/v1/manifest` en `apps/web/src/lib/addons/manifest.ts`. — Hecho: `packages/sdk` completo (raíz, `/server`, `/client`, ejemplo, `schema/*.json`, README corto), 67 pruebas en verde, `tsc --noEmit` sin errores en `packages/sdk` y `apps/web`, `bun run build` + `npm pack --dry-run` en `dist/` (24 archivos, sin `src/` ni `workspace:`), prueba de humo de `dist/` en Node 26. Cambios frente al plan original: zod como `peerDependency` y build con `tsc` (motivos en 3.1). `apps/web` aún no importa el SDK; solo lo declara. Abierto: organización `onevid` en npm sin confirmar; `/testing` y `onevid-check` quedan para la fase 6.
+- 2026-12-02 — Fase 2 — (este commit) — Paso siguiente: Fase 3, opción de redirecciones en `safeFetch` (`apps/web/src/utils/ssrf-guard.ts`), después `apps/web/src/lib/addons/onevid.ts` y la regla de despacho en `dispatch.ts`. — Hecho: SQL + script `db:addon-protocol` + columnas `supportsOnevid` y `capabilities`; detección de `/v1/manifest` en paralelo; etiqueta "Onevid" en la lista de complementos; dos eventos de instalación. `bun test src/lib/addons` → 76 en verde; `tsc --noEmit` en `apps/web` sin errores. Abierto: el dueño debe ejecutar `bun run db:addon-protocol` en `apps/web` antes de abrir la app con esta rama (los `select` ya piden la columna nueva); la instalación no se probó en el navegador; organización `onevid` en npm sin confirmar.

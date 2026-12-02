@@ -1,3 +1,4 @@
+import type { Manifest } from "@onevid/sdk";
 import type { StreamSource } from "@/types/stream";
 
 /**
@@ -5,6 +6,9 @@ import type { StreamSource } from "@/types/stream";
  * doble en memoria: ningún módulo de `lib/addons` toca la red por su cuenta.
  */
 export type AddonFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+/** `capabilities` de un manifest Onevid ya validado. */
+export type OnevidCapabilities = Manifest["capabilities"];
 
 export interface AddonStreamsResult {
   error?: string;

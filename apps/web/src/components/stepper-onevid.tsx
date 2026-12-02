@@ -50,6 +50,8 @@ export interface OneVidAddonSummary {
   manifestId: string;
   manifestName: string;
   manifestVersion: string | null;
+  /** El addon usa el protocolo Onevid. Ausente en respuestas antiguas. */
+  supportsOnevid?: boolean;
   supportsStreams: boolean;
 }
 
@@ -449,14 +451,24 @@ export function SetupStepper({
                       key={addon.id}
                     >
                       <div className="flex min-w-0 flex-col">
-                        <span className="truncate font-medium text-xs">
-                          {addon.manifestName}
-                          {addon.manifestVersion && (
-                            <span className="ml-1 text-muted-foreground">
-                              v{addon.manifestVersion}
-                            </span>
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate font-medium text-xs">
+                            {addon.manifestName}
+                            {addon.manifestVersion && (
+                              <span className="ml-1 text-muted-foreground">
+                                v{addon.manifestVersion}
+                              </span>
+                            )}
+                          </span>
+                          {addon.supportsOnevid && (
+                            <Badge
+                              className="h-4 px-1.5 text-[0.6rem]"
+                              variant="secondary"
+                            >
+                              Onevid
+                            </Badge>
                           )}
-                        </span>
+                        </div>
                         <span className="truncate text-[0.65rem] text-muted-foreground">
                           {addon.baseUrl}
                         </span>

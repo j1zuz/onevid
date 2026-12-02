@@ -100,6 +100,7 @@ export default async function AccountPage({
         manifestName: oneVidAddon.manifestName,
         manifestVersion: oneVidAddon.manifestVersion,
         supportsStreams: oneVidAddon.supportsStreams,
+        supportsOnevid: oneVidAddon.supportsOnevid,
         catalogs: oneVidAddon.catalogs,
       })
       .from(oneVidAddon)

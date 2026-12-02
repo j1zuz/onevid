@@ -1,13 +1,17 @@
 import { count, desc, eq } from "drizzle-orm";
 import { headers } from "next/headers";
+import { type CapabilityName, hasCapability } from "@onevid/sdk";
 import {
+  AddonManifestError,
+  type AddonManifestErrorReason,
   fetchManifest,
-  type ManifestResult,
+  type InstalledManifest,
   normalizeBaseUrl,
 } from "@/lib/addons/manifest";
 import { auth } from "@/lib/auth";
 import { oneVidAddon } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
+import { posthogServerCapture } from "@/lib/posthog-server";
 import { checkRateLimitDb } from "@/lib/rate-limit-db";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { isSafeFetchUrl, safeFetch } from "@/utils/ssrf-guard";
@@ -16,8 +20,72 @@ export const runtime = "nodejs";
 
 const MAX_ADDONS_PER_USER = 20;
 
+const CAPABILITY_NAMES: CapabilityName[] = [
+  "catalogs",
+  "events",
+  "live",
+  "streams",
+  "subtitles",
+];
+
+type InstallFailureReason =
+  | AddonManifestErrorReason
+  | "db_error"
+  | "invalid_url"
+  | "limit_reached";
+
 interface CreatePayload {
   baseUrl?: unknown;
+}
+
+// Los eventos no llevan la URL ni el nombre del addon: solo el protocolo, las
+// capacidades y un motivo de fallo de una lista fija.
+function captureInstallFailed(userId: string, reason: InstallFailureReason) {
+  posthogServerCapture({
+    event: "onevid_addon_install_failed",
+    distinctId: userId,
+    properties: { reason },
+  }).catch(() => {
+    /* ignore */
+  });
+}
+
+function captureInstalled(userId: string, metadata: InstalledManifest) {
+  const { capabilities } = metadata;
+  const protocols: string[] = [];
+  const capabilityNames: string[] = [];
+  if (capabilities) {
+    protocols.push("onevid");
+    capabilityNames.push(
+      ...CAPABILITY_NAMES.filter((name) => hasCapability({ capabilities }, name))
+    );
+  } else {
+    // Los catálogos de estos addons siempre usan el formato Stremio.
+    if (metadata.supportsStreams) {
+      protocols.push("legacy");
+    }
+    if (metadata.supportsStremioStreams || metadata.catalogs.length > 0) {
+      protocols.push("stremio");
+    }
+    if (metadata.catalogs.length > 0) {
+      capabilityNames.push("catalogs");
+    }
+    if (metadata.supportsStreams || metadata.supportsStremioStreams) {
+      capabilityNames.push("streams");
+    }
+  }
+
+  posthogServerCapture({
+    event: "onevid_addon_installed",
+    distinctId: userId,
+    properties: {
+      capability_names: capabilityNames,
+      catalog_count: metadata.catalogs.length,
+      protocols,
+    },
+  }).catch(() => {
+    /* ignore */
+  });
 }
 
 function buildId(): string {
@@ -43,6 +111,7 @@ export async function GET() {
       manifestDescription: oneVidAddon.manifestDescription,
       supportsStreams: oneVidAddon.supportsStreams,
       supportsStremioStreams: oneVidAddon.supportsStremioStreams,
+      supportsOnevid: oneVidAddon.supportsOnevid,
       catalogs: oneVidAddon.catalogs,
       createdAt: oneVidAddon.createdAt,
     })
@@ -80,6 +149,7 @@ export async function POST(request: Request) {
   const baseUrl = normalizeBaseUrl(rawBaseUrl);
 
   if (!baseUrl) {
+    captureInstallFailed(session.user.id, "invalid_url");
     return Response.json(
       { error: "`baseUrl` es obligatorio" },
       { status: 400 }
@@ -88,6 +158,7 @@ export async function POST(request: Request) {
 
   const safety = isSafeFetchUrl(baseUrl);
   if (!safety.ok) {
+    captureInstallFailed(session.user.id, "invalid_url");
     return Response.json({ error: safety.reason }, { status: 400 });
   }
 
@@ -97,16 +168,23 @@ export async function POST(request: Request) {
     .where(eq(oneVidAddon.userId, session.user.id));
 
   if (existingCount >= MAX_ADDONS_PER_USER) {
+    captureInstallFailed(session.user.id, "limit_reached");
     return Response.json(
       { error: `Límite de ${MAX_ADDONS_PER_USER} complementos alcanzado` },
       { status: 400 }
     );
   }
 
-  let metadata: ManifestResult;
+  let metadata: InstalledManifest;
   try {
     metadata = await fetchManifest(safeFetch, baseUrl);
   } catch (error) {
+    // Un error que no es del manifest viene de la red (tiempo agotado,
+    // destino bloqueado, respuesta demasiado grande).
+    captureInstallFailed(
+      session.user.id,
+      error instanceof AddonManifestError ? error.reason : "manifest_unreachable"
+    );
     const message =
       error instanceof Error
         ? error.message
@@ -128,6 +206,8 @@ export async function POST(request: Request) {
       manifestDescription: metadata.manifestDescription,
       supportsStreams: metadata.supportsStreams,
       supportsStremioStreams: metadata.supportsStremioStreams,
+      supportsOnevid: metadata.supportsOnevid,
+      capabilities: metadata.capabilities,
       catalogs: metadata.catalogs,
       createdAt: now,
       updatedAt: now,
@@ -139,11 +219,14 @@ export async function POST(request: Request) {
     // "Error al añadir el complemento" sin ninguna pista de la causa real.
     // El detalle queda en el log del servidor: nunca se devuelve al cliente.
     console.error("Addon insert failed:", error);
+    captureInstallFailed(session.user.id, "db_error");
     return Response.json(
       { error: "No se pudo guardar el complemento" },
       { status: 500 }
     );
   }
+
+  captureInstalled(session.user.id, metadata);
 
   return Response.json(
     {
@@ -157,6 +240,7 @@ export async function POST(request: Request) {
         manifestDescription: metadata.manifestDescription,
         supportsStreams: metadata.supportsStreams,
         supportsStremioStreams: metadata.supportsStremioStreams,
+        supportsOnevid: metadata.supportsOnevid,
         createdAt: now,
       },
     },

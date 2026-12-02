@@ -15,7 +15,8 @@
     "build:vinext": "bun run email:build && VINEXT=1 vite build",
     "start:vinext": "VINEXT=1 vite preview",
     "email:build": "bun scripts/build-emails.tsx",
-    "db:activity": "bun scripts/apply-profile-activity-schema.ts"
+    "db:activity": "bun scripts/apply-profile-activity-schema.ts",
+    "db:addon-protocol": "bun scripts/apply-addon-protocol-schema.ts"
   },
   "dependencies": {
     "@better-auth/api-key": "1.7.15",

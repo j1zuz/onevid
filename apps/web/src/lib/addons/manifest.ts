@@ -1,9 +1,42 @@
+import {
+  catalogsCapability,
+  isOnevidManifest,
+  type Manifest,
+  OnevidProtocolError,
+  PROTOCOL_VERSION,
+  parseManifest,
+} from "@onevid/sdk";
 import type { AddonCatalogRef } from "@/lib/onevid-feed";
 import { isSafeFetchUrl } from "@/utils/ssrf-guard";
-import type { AddonFetch } from "./types";
+import type { AddonFetch, OnevidCapabilities } from "./types";
 
 const TRAILING_SLASH_REGEX = /\/+$/;
 const TRAILING_MANIFEST_REGEX = /\/manifest(?:\.json)?\/*$/i;
+const TRAILING_ONEVID_VERSION_REGEX = /\/v1$/i;
+
+/** Motivo de un fallo de instalación. Es un enum estable: va a analítica. */
+export type AddonManifestErrorReason =
+  | "manifest_invalid"
+  | "manifest_unreachable"
+  | "onevid_manifest_invalid"
+  | "onevid_requires_https"
+  | "onevid_version_unsupported"
+  | "unsafe_url";
+
+/** El manifest no se pudo leer o no es válido. `message` es para el usuario. */
+export class AddonManifestError extends Error {
+  readonly reason: AddonManifestErrorReason;
+
+  constructor(reason: AddonManifestErrorReason, message: string) {
+    super(message);
+    this.name = "AddonManifestError";
+    this.reason = reason;
+  }
+}
+
+function invalidManifest(message: string): AddonManifestError {
+  return new AddonManifestError("manifest_invalid", message);
+}
 
 export interface ManifestResult {
   baseUrl: string;
@@ -14,6 +47,13 @@ export interface ManifestResult {
   manifestVersion: string;
   supportsStreams: boolean;
   supportsStremioStreams: boolean;
+}
+
+/** Lo que se guarda de un addon al instalarlo, en cualquier protocolo. */
+export interface InstalledManifest extends ManifestResult {
+  /** `capabilities` del manifest Onevid. `null` en addons Stremio y legacy. */
+  capabilities: OnevidCapabilities | null;
+  supportsOnevid: boolean;
 }
 
 /**
@@ -65,7 +105,7 @@ async function tryFetchManifestJson(
 ): Promise<unknown | null> {
   const safety = isSafeFetchUrl(url);
   if (!safety.ok) {
-    throw new Error(safety.reason);
+    throw new AddonManifestError("unsafe_url", safety.reason);
   }
 
   const response = await fetchImpl(url, {
@@ -91,7 +131,7 @@ export function parseAddonManifest(
   baseUrl: string
 ): ManifestResult {
   if (typeof manifest !== "object") {
-    throw new Error("El manifest no es un objeto JSON");
+    throw invalidManifest("El manifest no es un objeto JSON");
   }
 
   const obj = manifest as Record<string, unknown>;
@@ -102,16 +142,16 @@ export function parseAddonManifest(
     typeof obj.description === "string" ? obj.description.trim() : "";
 
   if (!id) {
-    throw new Error("El manifest no incluye `id`");
+    throw invalidManifest("El manifest no incluye `id`");
   }
   if (!name) {
-    throw new Error("El manifest no incluye `name`");
+    throw invalidManifest("El manifest no incluye `name`");
   }
   if (!version) {
-    throw new Error("El manifest no incluye `version`");
+    throw invalidManifest("El manifest no incluye `version`");
   }
   if (!description) {
-    throw new Error("El manifest no incluye `description`");
+    throw invalidManifest("El manifest no incluye `description`");
   }
 
   // `supported_endpoints.streams` (legacy) es opcional: un addon puede traer
@@ -128,7 +168,7 @@ export function parseAddonManifest(
       typeof supported.streams === "string" ? supported.streams.trim() : "";
     if (streamsPath) {
       if (!streamsPath.startsWith("/")) {
-        throw new Error("`supported_endpoints.streams` debe empezar con `/`");
+        throw invalidManifest("`supported_endpoints.streams` debe empezar con `/`");
       }
       supportsStreams = true;
     }
@@ -152,7 +192,7 @@ export function parseAddonManifest(
   const catalogs = parseManifestCatalogs(obj);
 
   if (!(supportsStreams || supportsStremioStreams || catalogs.length > 0)) {
-    throw new Error(
+    throw invalidManifest(
       "El manifest no declara `supported_endpoints.streams`, `resources: [\"stream\"]` ni `catalogs`"
     );
   }
@@ -169,7 +209,7 @@ export function parseAddonManifest(
   };
 }
 
-export async function fetchManifest(
+async function fetchLegacyManifest(
   fetchImpl: AddonFetch,
   baseUrl: string
 ): Promise<ManifestResult> {
@@ -182,8 +222,134 @@ export async function fetchManifest(
     (await tryFetchManifestJson(fetchImpl, `${baseUrl}/manifest.json`));
 
   if (manifest === null) {
-    throw new Error("No se pudo obtener /manifest ni /manifest.json del servidor");
+    throw new AddonManifestError(
+      "manifest_unreachable",
+      "No se pudo obtener /manifest ni /manifest.json del servidor"
+    );
   }
 
   return parseAddonManifest(manifest, baseUrl);
+}
+
+type OnevidProbe =
+  | { kind: "invalid"; error: AddonManifestError }
+  | { kind: "none" }
+  | { kind: "valid"; manifest: Manifest };
+
+/**
+ * Busca un manifest Onevid en `/v1/manifest`. Nunca lanza: un servidor que no
+ * responde, o que responde otra cosa, no es un addon Onevid (`none`). Solo un
+ * JSON que declara `protocol: "onevid"` y no cumple el protocolo es `invalid`.
+ */
+async function probeOnevidManifest(
+  fetchImpl: AddonFetch,
+  baseUrl: string
+): Promise<OnevidProbe> {
+  let json: unknown;
+  try {
+    json = await tryFetchManifestJson(fetchImpl, `${baseUrl}/v1/manifest`);
+  } catch {
+    return { kind: "none" };
+  }
+  if (!isOnevidManifest(json)) {
+    return { kind: "none" };
+  }
+
+  const { protocolVersion } = json as { protocolVersion?: unknown };
+  if (typeof protocolVersion === "number" && protocolVersion > PROTOCOL_VERSION) {
+    return {
+      kind: "invalid",
+      error: new AddonManifestError(
+        "onevid_version_unsupported",
+        `Este complemento usa la versión ${protocolVersion} del protocolo Onevid y onevid todavía no la admite`
+      ),
+    };
+  }
+
+  try {
+    return { kind: "valid", manifest: parseManifest(json) };
+  } catch (error) {
+    const detail =
+      error instanceof OnevidProtocolError && error.issues.length > 0
+        ? `: ${error.issues.join("; ")}`
+        : "";
+    return {
+      kind: "invalid",
+      error: new AddonManifestError(
+        "onevid_manifest_invalid",
+        `El manifest Onevid no es válido${detail}`
+      ),
+    };
+  }
+}
+
+function fromOnevidManifest(
+  manifest: Manifest,
+  baseUrl: string
+): InstalledManifest {
+  // onevid solo muestra catálogos de películas y series. Los de TV en vivo
+  // quedan fuera hasta que el host lea ese tipo.
+  const catalogs: AddonCatalogRef[] = [];
+  if (catalogsCapability(manifest)) {
+    for (const { id, name, type } of manifest.catalogs ?? []) {
+      if (type === "movie" || type === "series") {
+        catalogs.push({ id, name, type });
+      }
+    }
+  }
+
+  return {
+    baseUrl,
+    capabilities: manifest.capabilities,
+    catalogs,
+    manifestId: manifest.id,
+    manifestName: manifest.name,
+    manifestVersion: manifest.version,
+    manifestDescription: manifest.description,
+    supportsOnevid: true,
+    supportsStreams: false,
+    supportsStremioStreams: false,
+  };
+}
+
+/**
+ * Lee el manifest de un addon en cualquiera de los tres protocolos. El
+ * protocolo Onevid (`/v1/manifest`) se prueba a la vez que los otros dos y
+ * gana si su manifest es válido: entonces el addon se consulta solo por
+ * Onevid. Un addon Stremio o legacy da el mismo resultado que antes, con
+ * `supportsOnevid: false`.
+ */
+export async function fetchManifest(
+  fetchImpl: AddonFetch,
+  baseUrl: string
+): Promise<InstalledManifest> {
+  // Las rutas Onevid cuelgan de `/v1/`. Si el usuario pegó la URL del
+  // manifest (`…/v1/manifest`), la base ya trae ese prefijo.
+  const onevidBaseUrl = baseUrl.replace(TRAILING_ONEVID_VERSION_REGEX, "");
+
+  const [onevid, legacy] = await Promise.all([
+    probeOnevidManifest(fetchImpl, onevidBaseUrl),
+    fetchLegacyManifest(fetchImpl, baseUrl).then(
+      (result) => ({ ok: true as const, result }),
+      (error: unknown) => ({ error, ok: false as const })
+    ),
+  ]);
+
+  const isHttps = onevidBaseUrl.toLowerCase().startsWith("https://");
+  if (onevid.kind === "valid" && isHttps) {
+    return fromOnevidManifest(onevid.manifest, onevidBaseUrl);
+  }
+  if (legacy.ok) {
+    return { ...legacy.result, capabilities: null, supportsOnevid: false };
+  }
+  if (onevid.kind === "valid") {
+    throw new AddonManifestError(
+      "onevid_requires_https",
+      "Los complementos Onevid deben usar HTTPS"
+    );
+  }
+  if (onevid.kind === "invalid") {
+    throw onevid.error;
+  }
+  throw legacy.error;
 }
