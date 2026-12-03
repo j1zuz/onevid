@@ -15,6 +15,7 @@ import {
   fetchOnevidStreams,
   fetchOnevidSubtitles,
   onevidAddonCan,
+  nextEpisodeOf,
   onevidCatalogRawId,
   STREAMS_DEADLINE_MS,
   toStreamSource,
@@ -280,6 +281,27 @@ describe("fetchOnevidStreams", () => {
         options: { stream: true, timeoutMs: STREAMS_DEADLINE_MS + 1000 },
       },
     ]);
+  });
+
+  test("en un episodio envía el siguiente como `prefetch`", async () => {
+    const addon = sdkAddon(() => []);
+    const episode = buildOnevidMediaRef(
+      "series",
+      { tmdbId: "1399", season: 1, episode: 5 },
+      "tt0944947"
+    );
+    await fetchOnevidStreams(addon.fetch, BASE, episode, null);
+    expect(addon.calls[0].body).toEqual({
+      items: [episode],
+      prefetch: [{ ...episode, episode: 6 }],
+      deadlineMs: STREAMS_DEADLINE_MS,
+    });
+  });
+
+  test("una serie sin episodio no tiene `prefetch`", () => {
+    expect(
+      nextEpisodeOf(buildOnevidOwnMediaRef("series", "serie-1", undefined, undefined))
+    ).toBeUndefined();
   });
 
   test("al acabar el plazo conserva las fuentes que el addon ya envió", async () => {

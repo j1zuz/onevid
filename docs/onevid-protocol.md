@@ -199,7 +199,8 @@ Content-Type: application/json
 
 - `items`: 1..`capabilities.streams.maxItems`. Cada uno recibe su índice.
 - `prefetch`: lo que el cliente pedirá después. El addon puede calentarlo sin
-  devolverlo.
+  devolverlo. Es una pista: una entrada inválida, o un título que no existe,
+  no es un error.
 - `prefs` es una **pista**, no una orden: el addon puede ignorarla y el cliente
   reordena igual. Sirve para ahorrar trabajo, no para delegar la decisión.
 - `deadlineMs` es el presupuesto total. Pasado ese tiempo el cliente cierra la
@@ -599,7 +600,10 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
   se compara sin mayúsculas ni signos). En los demás `kind` cuenta cualquier
   entrada.
 - El host pide un ítem por llamada. Un stream con `item` distinto de `0` se
-  descarta.
+  descarta. El host aún no tiene una pantalla que pida varios títulos a la
+  vez.
+- En un episodio, el host envía en `prefetch` el episodio siguiente de la
+  misma temporada (`episode + 1`). No comprueba que exista.
 - El host pide NDJSON y envía `deadlineMs: 9000`. Pasado ese tiempo cierra la
   conexión y usa las fuentes que llegaron. Un addon que responde JSON normal
   pierde todas sus fuentes si pasa del plazo.
@@ -614,7 +618,7 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
 - Los `POST` no siguen redirecciones.
 - Un addon Onevid se consulta solo por este protocolo, aunque también publique
   rutas de Stremio o legacy.
-- Aún no se usan: batch con `prefetch`, token Bearer, Live TV y eventos.
+- Aún no se usan: token Bearer, Live TV y eventos.
 
 ---
 

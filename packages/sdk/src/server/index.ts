@@ -36,6 +36,8 @@ const MAX_BODY_CHARS = 64 * 1024;
 /** Parte del `deadlineMs` del cliente que se da a los handlers. El resto es margen para que la respuesta llegue a tiempo. */
 const DEADLINE_SHARE = 0.9;
 const NDJSON_TYPE = "application/x-ndjson";
+/** Tiempo máximo del trabajo de `prefetch`. Es el que da Cloudflare Workers a `waitUntil`. */
+const PREFETCH_TIMEOUT_MS = 30_000;
 
 const CORS_HEADERS = {
   "access-control-allow-headers": "authorization, content-type",
@@ -106,6 +108,13 @@ export interface AddonHandlers {
   /** Recibe los errores inesperados. Por defecto se escriben con `console.error`. */
   onError?: (error: unknown) => void;
   /**
+   * Se llama una vez por ítem de `prefetch`: lo que el cliente pedirá después,
+   * por ejemplo el episodio siguiente. Sirve para llenar tu caché. Empieza
+   * cuando los ítems del pedido terminaron, no retrasa la respuesta y no
+   * envía nada al cliente. `context.signal` se activa a los 30 segundos.
+   */
+  prefetch?: (item: MediaRef, context: RequestContext) => Awaitable<void>;
+  /**
    * Se llama una vez por ítem. El SDK reparte el lote y junta los resultados.
    * Lo que devuelve se suma a lo entregado con `context.emit`.
    */
@@ -120,10 +129,20 @@ export interface AddonHandlers {
   ) => Awaitable<SubtitleTrack[]>;
 }
 
-/** Handler estándar Web. Sirve en Cloudflare Workers, Bun, Deno y Node. */
-export type Addon = ((request: Request) => Promise<Response>) & {
+/**
+ * Handler estándar Web. Sirve en Cloudflare Workers, Bun, Deno y Node. Los
+ * argumentos después de `request` son los de la plataforma: si uno tiene
+ * `waitUntil` (el `ctx` de Workers), el trabajo de `prefetch` lo usa.
+ */
+export type Addon = ((
+  request: Request,
+  ...platform: unknown[]
+) => Promise<Response>) & {
   manifest: Manifest;
 };
+
+/** Mantiene vivo el proceso hasta que el trabajo termina. */
+type KeepAlive = (work: Promise<unknown>) => void;
 
 interface BatchOutput<T> {
   errors: OnevidError[];
@@ -289,6 +308,17 @@ function lineStream() {
       controller?.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
     },
   };
+}
+
+/** Busca `waitUntil` en los argumentos de la plataforma. Sin él, el trabajo queda suelto. */
+function findKeepAlive(platform: unknown[]): KeepAlive {
+  for (const value of platform) {
+    const host = value as { waitUntil?: unknown } | null | undefined;
+    if (typeof host?.waitUntil === "function") {
+      return (work) => (host.waitUntil as KeepAlive).call(host, work);
+    }
+  }
+  return () => undefined;
 }
 
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -469,7 +499,28 @@ export function createAddon(
     };
   }
 
-  async function handleStreams(request: Request): Promise<Response> {
+  /** Nunca rechaza. Un ítem inválido se salta: `prefetch` es solo una pista. */
+  async function runPrefetch(items: MediaRef[], context: RequestContext) {
+    const run = handlers.prefetch;
+    if (!run) {
+      return;
+    }
+    const signal = AbortSignal.timeout(PREFETCH_TIMEOUT_MS);
+    await Promise.all(
+      items.slice(0, maxItems).map(async (item) => {
+        try {
+          await run(item, { ...context, signal });
+        } catch (error) {
+          toError(error);
+        }
+      })
+    );
+  }
+
+  async function handleStreams(
+    request: Request,
+    keepAlive: KeepAlive
+  ): Promise<Response> {
     const run = handlers.streams;
     if (!run) {
       throw new OnevidAddonError("NOT_FOUND", "This addon has no streams");
@@ -526,6 +577,12 @@ export function createAddon(
       });
     };
     const stats = () => ({ tookMs: Date.now() - startedAt });
+    const prefetchAfter = (items: Promise<unknown>) => {
+      if (handlers.prefetch && options.prefetch?.length) {
+        const wanted = options.prefetch;
+        keepAlive(items.then(() => runPrefetch(wanted, context)));
+      }
+    };
 
     if (!acceptsNdjson(request)) {
       const { errors, values } = await runBatch<Stream>(
@@ -533,6 +590,7 @@ export function createAddon(
         signal,
         handle
       );
+      prefetchAfter(Promise.resolve());
       return json({ errors, stats: stats(), streams: values });
     }
 
@@ -550,10 +608,12 @@ export function createAddon(
       }),
       handle
     );
-    Promise.all(pending).then(() => {
-      lines.write({ type: "done", stats: stats() });
-      lines.close();
-    });
+    prefetchAfter(
+      Promise.all(pending).then(() => {
+        lines.write({ type: "done", stats: stats() });
+        lines.close();
+      })
+    );
     return new Response(lines.body, {
       headers: {
         ...CORS_HEADERS,
@@ -632,7 +692,11 @@ export function createAddon(
     return json(parsed.data);
   }
 
-  function route(request: Request, url: URL): Promise<Response> | Response {
+  function route(
+    request: Request,
+    url: URL,
+    keepAlive: KeepAlive
+  ): Promise<Response> | Response {
     const [resource, ...rest] = matchRoute(url.pathname) ?? [];
     const expects = (method: "GET" | "POST") => {
       if (request.method !== method) {
@@ -645,7 +709,7 @@ export function createAddon(
     }
     if (resource === "streams" && rest.length === 0) {
       expects("POST");
-      return handleStreams(request);
+      return handleStreams(request, keepAlive);
     }
     if (resource === "subtitles" && rest.length === 0) {
       expects("POST");
@@ -658,12 +722,15 @@ export function createAddon(
     throw new OnevidAddonError("NOT_FOUND", "This route does not exist");
   }
 
-  async function handler(request: Request): Promise<Response> {
+  async function handler(
+    request: Request,
+    ...platform: unknown[]
+  ): Promise<Response> {
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: CORS_HEADERS, status: 204 });
     }
     try {
-      return await route(request, new URL(request.url));
+      return await route(request, new URL(request.url), findKeepAlive(platform));
     } catch (error) {
       if (error instanceof MethodNotAllowed) {
         return json(

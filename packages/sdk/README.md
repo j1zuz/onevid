@@ -60,6 +60,7 @@ defines:
 | `streams(item, context)` | `POST /v1/streams` | `streams` |
 | `catalog(query, context)` | `GET /v1/catalog/{type}/{id}` | `catalogs` |
 | `subtitles(item, context)` | `POST /v1/subtitles` | `subtitles` |
+| `prefetch(item, context)` | `POST /v1/streams` | — |
 | — | `GET /v1/manifest` | siempre |
 
 Reglas útiles:
@@ -82,6 +83,11 @@ async streams(item, { emit, signal }) {
   );
 }
 ```
+- `prefetch` es opcional. El host lo usa para decir qué pedirá después, por
+  ejemplo el episodio siguiente. Llena tu caché ahí. Se llama después de los
+  ítems del pedido y no cambia la respuesta. En Cloudflare Workers, pasa el
+  `ctx` para que el trabajo termine: `fetch: (request, env, ctx) =>
+  addon(request, env, ctx)`, o directamente `export default { fetch: addon }`.
 - Para pedir un token, declara `auth: { type: "bearer", required: true }` y
   valida el token en el handler `authorize`.
 

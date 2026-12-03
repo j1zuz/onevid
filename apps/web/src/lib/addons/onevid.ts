@@ -247,6 +247,23 @@ function requestFailure(error: unknown): OnevidStreamsResult {
   );
 }
 
+/**
+ * Lo que el usuario pedirá después: el episodio siguiente de la misma
+ * temporada. Es solo una pista para la caché del addon. El host no sabe aquí
+ * si la temporada tiene ese episodio; un addon bien hecho ignora uno que no
+ * existe.
+ */
+export function nextEpisodeOf(item: MediaRef): MediaRef | undefined {
+  if (
+    item.type !== "series" ||
+    item.season === undefined ||
+    item.episode === undefined
+  ) {
+    return;
+  }
+  return { ...item, episode: item.episode + 1 };
+}
+
 /** Pide las fuentes de un título a un addon Onevid. Nunca lanza. */
 export async function fetchOnevidStreams(
   fetchImpl: AddonFetch,
@@ -262,10 +279,12 @@ export async function fetchOnevidStreams(
     timeoutMs: deadlineMs + TIMEOUT_MARGIN_MS,
   });
 
+  const next = nextEpisodeOf(item);
   let parsed: Awaited<ReturnType<typeof client.streams>>;
   try {
     parsed = await client.streams({
       items: [item],
+      ...(next && { prefetch: [next] }),
       deadlineMs,
     });
   } catch (error) {

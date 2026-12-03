@@ -483,6 +483,78 @@ describe("createAddon: streams", () => {
     expect(result.streams.find((s) => s.id === "a1")?.item).toBe(1);
   });
 
+  test("`prefetch`: se llama después de los ítems y no entra en la respuesta", async () => {
+    const order: string[] = [];
+    const background: Promise<unknown>[] = [];
+    const { addon } = demoAddon({
+      prefetch(item) {
+        order.push(`prefetch:${item.ids.imdb ?? item.ids.tmdb}`);
+      },
+      async streams(item) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        order.push(`streams:${item.ids.imdb}`);
+        return [magnetStream("s")];
+      },
+    });
+    const send = (accept: string) =>
+      addon(
+        new Request(`${BASE}/v1/streams`, {
+          // La entrada inválida de `prefetch` se salta sin error.
+          body: JSON.stringify({ items: [SINTEL], prefetch: [TEARS, { type: "x" }] }),
+          headers: { accept },
+          method: "POST",
+        }),
+        {},
+        { waitUntil: (work: Promise<unknown>) => background.push(work) }
+      );
+
+    const json = await send("application/json");
+    expect((await json.json()).streams).toHaveLength(1);
+    const ndjson = await send("application/x-ndjson");
+    expect((await ndjson.text()).trimEnd().split("\n")).toHaveLength(2);
+
+    expect(background).toHaveLength(2);
+    await Promise.all(background);
+    expect(order).toEqual([
+      `streams:${SINTEL.ids.imdb}`,
+      `prefetch:${TEARS.ids.tmdb}`,
+      `streams:${SINTEL.ids.imdb}`,
+      `prefetch:${TEARS.ids.tmdb}`,
+    ]);
+  });
+
+  test("`prefetch`: un fallo no cambia la respuesta y llega a `onError`", async () => {
+    const background: Promise<unknown>[] = [];
+    const { addon, problems } = demoAddon({
+      prefetch(item) {
+        // Un error del protocolo es normal aquí; uno inesperado se avisa.
+        throw item.ids.tmdb
+          ? new OnevidAddonError("NOT_FOUND")
+          : new Error("cache down");
+      },
+      streams: () => [magnetStream("s")],
+    });
+    const response = await addon(
+      new Request(`${BASE}/v1/streams`, {
+        body: JSON.stringify({ items: [SINTEL], prefetch: [TEARS, UNKNOWN] }),
+        method: "POST",
+      }),
+      { waitUntil: (work: Promise<unknown>) => background.push(work) }
+    );
+    expect(await response.json()).toMatchObject({
+      errors: [],
+      streams: [{ id: "s" }],
+    });
+    await Promise.all(background);
+    expect(problems.map(String)).toEqual(["Error: cache down"]);
+  });
+
+  test("sin handler `prefetch`, la lista se ignora", async () => {
+    const { client } = demoAddon({ streams: () => [magnetStream("s")] });
+    const result = await client.streams({ items: [SINTEL], prefetch: [TEARS] });
+    expect(result.streams).toHaveLength(1);
+  });
+
   test("pedidos mal formados: 400 con error tipado", async () => {
     const { client, fetch } = demoAddon(
       { streams: () => [] },
