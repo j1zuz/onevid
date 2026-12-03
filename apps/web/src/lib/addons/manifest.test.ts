@@ -273,6 +273,7 @@ describe("fetchManifest con el protocolo Onevid", () => {
         streams: { batch: true, maxItems: 10 },
         subtitles: true,
       },
+      manifestTtlSeconds: null,
       catalogs: [],
       supportsOnevid: true,
       supportsStreams: false,
@@ -331,6 +332,7 @@ describe("fetchManifest con el protocolo Onevid", () => {
       ...parseAddonManifest(stremio, BASE),
       auth: null,
       capabilities: null,
+      manifestTtlSeconds: null,
       supportsOnevid: false,
     });
   });
@@ -341,6 +343,7 @@ describe("fetchManifest con el protocolo Onevid", () => {
       ...parseAddonManifest(legacy, BASE),
       auth: null,
       capabilities: null,
+      manifestTtlSeconds: null,
       supportsOnevid: false,
     });
   });

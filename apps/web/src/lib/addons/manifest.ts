@@ -55,6 +55,8 @@ export interface InstalledManifest extends ManifestResult {
   auth: OnevidAuth | null;
   /** `capabilities` del manifest Onevid. `null` en addons Stremio y legacy. */
   capabilities: OnevidCapabilities | null;
+  /** `cache.manifestTtlSeconds` del manifest Onevid. `null` si no lo declara. */
+  manifestTtlSeconds: number | null;
   supportsOnevid: boolean;
 }
 
@@ -309,10 +311,26 @@ function fromOnevidManifest(
     manifestName: manifest.name,
     manifestVersion: manifest.version,
     manifestDescription: manifest.description,
+    manifestTtlSeconds: manifest.cache?.manifestTtlSeconds ?? null,
     supportsOnevid: true,
     supportsStreams: false,
     supportsStremioStreams: false,
   };
+}
+
+/**
+ * Lee de nuevo el manifest de un addon Onevid ya instalado. Devuelve `null`
+ * si el servidor no responde o si ya no entrega un manifest Onevid válido.
+ * No prueba los otros protocolos: un addon instalado no cambia de protocolo.
+ */
+export async function fetchOnevidManifest(
+  fetchImpl: AddonFetch,
+  baseUrl: string
+): Promise<InstalledManifest | null> {
+  const probe = await probeOnevidManifest(fetchImpl, baseUrl);
+  return probe.kind === "valid"
+    ? fromOnevidManifest(probe.manifest, baseUrl)
+    : null;
 }
 
 /**
@@ -347,6 +365,7 @@ export async function fetchManifest(
       ...legacy.result,
       auth: null,
       capabilities: null,
+      manifestTtlSeconds: null,
       supportsOnevid: false,
     };
   }

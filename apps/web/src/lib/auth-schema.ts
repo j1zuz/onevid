@@ -213,6 +213,10 @@ export const oneVidAddon = pgTable(
     authToken: text("auth_token"),
     // Bloque `auth` del manifest Onevid. NULL si el addon no usa token.
     manifestAuth: jsonb("manifest_auth").$type<OnevidAuth>(),
+    // Última lectura del manifest Onevid después de instalar. NULL = aún no se
+    // leyó de nuevo. `manifestTtlSeconds` es `cache.manifestTtlSeconds`.
+    manifestCheckedAt: timestamp("manifest_checked_at"),
+    manifestTtlSeconds: integer("manifest_ttl_seconds"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()

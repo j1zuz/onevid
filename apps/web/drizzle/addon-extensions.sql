@@ -8,3 +8,5 @@ ALTER TABLE "one_vid_addon"
 -- Bloque `auth` del manifest Onevid. NULL si el addon no usa token.
 ALTER TABLE "one_vid_addon"
   ADD COLUMN IF NOT EXISTS "manifest_auth" jsonb;
+ALTER TABLE "one_vid_addon" ADD COLUMN IF NOT EXISTS "manifest_checked_at" timestamp;
+ALTER TABLE "one_vid_addon" ADD COLUMN IF NOT EXISTS "manifest_ttl_seconds" integer;

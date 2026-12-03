@@ -625,8 +625,14 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
 - El host no comprueba el token al guardarlo. Un token incorrecto se ve como
   un fallo `AUTH_REQUIRED` en la primera petición.
 - El navegador nunca recibe el token. Solo sabe si hay un token guardado.
-- Un addon instalado antes de esta entrega no muestra el campo del token hasta
-  que se instala de nuevo.
+- Manifest: el host lee de nuevo `GET /v1/manifest` cuando pasa
+  `cache.manifestTtlSeconds`. Sin ese campo usa 24 horas. El host mantiene el
+  valor entre 1 hora y 7 días. La lectura ocurre después de una visita del
+  usuario, no con un reloj propio.
+- La lectura nueva cambia nombre, versión, descripción, `capabilities`,
+  `catalogs`, `auth` y el tiempo de vida. No cambia la URL ni el token.
+- Si el addon no responde, si el manifest no es válido o si tiene otro `id`, el
+  host conserva los datos anteriores y espera otro tiempo de vida.
 - Aún no se usan: Live TV y eventos.
 
 ---

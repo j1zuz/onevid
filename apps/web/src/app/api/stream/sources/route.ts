@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { parseAddonStreamId } from "@/lib/addon-media";
 import { withAddonToken } from "@/lib/addons/auth";
+import { scheduleManifestRefresh } from "@/lib/addons/refresh-server";
 import {
   createDispatchTelemetry,
   fetchAddonSources,
@@ -114,6 +115,7 @@ export async function POST(request: Request) {
     );
     if (!limited.ok) return rateLimitResponse(limited.retryAfter);
   const kids = await activeProfileIsKids(session.user.id, request);
+    scheduleManifestRefresh(session.user.id);
 
     let body: RequestBody = {};
     try {

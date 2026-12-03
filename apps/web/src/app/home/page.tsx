@@ -29,6 +29,7 @@ import {
   fetchAddonCatalogResults,
 } from "@/lib/addon-catalog";
 import { summarizeAddonAuth } from "@/lib/addons/auth";
+import { scheduleManifestRefresh } from "@/lib/addons/refresh-server";
 import { auth } from "@/lib/auth";
 import { oneVid, oneVidAddon, oneVidProfile } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
@@ -206,6 +207,7 @@ async function OneVidContent({
   userId: string;
 }) {
   const { locale: appLocale, t } = await getServerT();
+  scheduleManifestRefresh(userId);
 
   const [params, oneVidRow, addonRows] = await Promise.all([
     searchParams,

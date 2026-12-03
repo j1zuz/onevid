@@ -217,6 +217,7 @@ export async function POST(request: Request) {
       supportsOnevid: metadata.supportsOnevid,
       capabilities: metadata.capabilities,
       manifestAuth: metadata.auth,
+      manifestTtlSeconds: metadata.manifestTtlSeconds,
       catalogs: metadata.catalogs,
       createdAt: now,
       updatedAt: now,
