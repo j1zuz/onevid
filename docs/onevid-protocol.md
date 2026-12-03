@@ -216,7 +216,16 @@ Una línea JSON por evento:
 {"type":"done","stats":{"tookMs":842,"providers":4,"failed":1}}
 ```
 
-Si el addon no soporta `streaming`, responde un JSON normal:
+El cliente pide este formato con `Accept: application/x-ndjson`. La línea
+`done` es siempre la última. Una respuesta que termina sin `done` está
+incompleta: el cliente usa las líneas que llegaron y la cuenta como un error.
+Una línea que no es JSON válido, o con un `type` desconocido, se ignora.
+
+Un pedido inválido (`400`), sin permiso (`401`) o con demasiados ítems recibe
+una respuesta de error normal en JSON, no NDJSON.
+
+Si el addon no soporta `streaming`, o el pedido no trae esa cabecera `Accept`,
+responde un JSON normal:
 
 ```json
 { "streams": [ /* Stream[] */ ], "errors": [ /* Error[] */ ], "stats": { "tookMs": 842 } }
@@ -591,6 +600,10 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
   entrada.
 - El host pide un ítem por llamada. Un stream con `item` distinto de `0` se
   descarta.
+- El host pide NDJSON y envía `deadlineMs: 9000`. Pasado ese tiempo cierra la
+  conexión y usa las fuentes que llegaron. Un addon que responde JSON normal
+  pierde todas sus fuentes si pasa del plazo.
+- El host no lee `capabilities.streams.deadlineMs` del manifest.
 - Una respuesta `NOT_FOUND` significa "sin fuentes". No se muestra como error.
 - El host no muestra el `message` de un error. Muestra un texto propio y el
   `code`.
@@ -601,7 +614,7 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
 - Los `POST` no siguen redirecciones.
 - Un addon Onevid se consulta solo por este protocolo, aunque también publique
   rutas de Stremio o legacy.
-- Aún no se usan: NDJSON, batch con `prefetch`, token Bearer, Live TV y eventos.
+- Aún no se usan: batch con `prefetch`, token Bearer, Live TV y eventos.
 
 ---
 

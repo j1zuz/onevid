@@ -25,6 +25,7 @@ import { rewriteMagnetUrl } from "./normalize";
 import type { SubtitleTrack } from "./stremio";
 import type {
   AddonFetch,
+  AddonFetchOptions,
   AddonStreamsResult,
   OnevidCapabilities,
   ParsedStreamRef,
@@ -44,6 +45,14 @@ export interface OnevidStreamsResult extends AddonStreamsResult {
   droppedUnsupported: number;
   errorCodes: OnevidFailureCode[];
 }
+
+/**
+ * Plazo de un pedido de fuentes. Al terminar, el host usa lo que llegó. Queda
+ * por debajo del tiempo máximo de `safeFetch` para que gane el plazo y no el
+ * error de red.
+ */
+export const STREAMS_DEADLINE_MS = 9000;
+const TIMEOUT_MARGIN_MS = 1000;
 
 const NUMERIC_ID_RE = /^\d+$/;
 const IMDB_ID_RE = /^tt\d+$/;
@@ -125,10 +134,15 @@ export function onevidAddonCan(
 }
 
 /** Los POST no siguen redirecciones: el cuerpo no debe llegar a otro destino. */
-function postClient(fetchImpl: AddonFetch, baseUrl: string) {
+function postClient(
+  fetchImpl: AddonFetch,
+  baseUrl: string,
+  options?: AddonFetchOptions
+) {
   return createClient({
     baseUrl,
-    fetch: (url, init) => fetchImpl(url, { ...init, redirect: "manual" }),
+    fetch: (url, init) =>
+      fetchImpl(url, { ...init, redirect: "manual" }, options),
   });
 }
 
@@ -238,13 +252,22 @@ export async function fetchOnevidStreams(
   fetchImpl: AddonFetch,
   baseUrl: string,
   item: MediaRef,
-  debridProvider: DebridProvider | null
+  debridProvider: DebridProvider | null,
+  deadlineMs = STREAMS_DEADLINE_MS
 ): Promise<OnevidStreamsResult> {
-  const client = postClient(fetchImpl, baseUrl);
+  // El cuerpo se lee mientras llega: si el plazo termina, las fuentes que el
+  // addon ya envió (NDJSON) se conservan.
+  const client = postClient(fetchImpl, baseUrl, {
+    stream: true,
+    timeoutMs: deadlineMs + TIMEOUT_MARGIN_MS,
+  });
 
   let parsed: Awaited<ReturnType<typeof client.streams>>;
   try {
-    parsed = await client.streams({ items: [item] });
+    parsed = await client.streams({
+      items: [item],
+      deadlineMs,
+    });
   } catch (error) {
     const result = requestFailure(error);
     // El addon respondió: no tiene este título. No es un fallo.

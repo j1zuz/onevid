@@ -35,6 +35,7 @@ const DEFAULT_PAGE_SIZE = 50;
 const MAX_BODY_CHARS = 64 * 1024;
 /** Parte del `deadlineMs` del cliente que se da a los handlers. El resto es margen para que la respuesta llegue a tiempo. */
 const DEADLINE_SHARE = 0.9;
+const NDJSON_TYPE = "application/x-ndjson";
 
 const CORS_HEADERS = {
   "access-control-allow-headers": "authorization, content-type",
@@ -64,6 +65,12 @@ export interface RequestContext {
 export interface StreamsContext extends RequestContext {
   client?: ClientInfo;
   deadlineMs?: number;
+  /**
+   * Entrega streams antes de que el handler termine. El cliente los recibe en
+   * el momento (respuesta NDJSON) y los conserva aunque después se acabe el
+   * plazo. Útil cuando hay varias fuentes y una es lenta.
+   */
+  emit: (...streams: Stream[]) => void;
   /** Posición del ítem dentro del pedido. */
   index: number;
   prefs?: StreamPrefs;
@@ -98,11 +105,15 @@ export interface AddonHandlers {
   ) => Awaitable<CatalogPage>;
   /** Recibe los errores inesperados. Por defecto se escriben con `console.error`. */
   onError?: (error: unknown) => void;
-  /** Se llama una vez por ítem. El SDK reparte el lote y junta los resultados. */
+  /**
+   * Se llama una vez por ítem. El SDK reparte el lote y junta los resultados.
+   * Lo que devuelve se suma a lo entregado con `context.emit`.
+   */
   streams?: (
     item: MediaRef,
     context: StreamsContext
-  ) => Awaitable<Stream[] | StreamsResult>;
+    // biome-ignore lint/suspicious/noConfusingVoidType: un handler que solo usa `emit` no devuelve nada.
+  ) => Awaitable<Stream[] | StreamsResult | void>;
   subtitles?: (
     item: MediaRef,
     context: SubtitlesContext
@@ -117,6 +128,12 @@ export type Addon = ((request: Request) => Promise<Response>) & {
 interface BatchOutput<T> {
   errors: OnevidError[];
   values: T[];
+}
+
+/** Destino de los resultados de un ítem. */
+interface ItemSink<T> {
+  error: (error: OnevidError) => void;
+  value: (value: T) => void;
 }
 
 class MethodNotAllowed extends Error {
@@ -156,7 +173,9 @@ function buildManifest(
   const parsed = ManifestSchema.safeParse({
     ...identity,
     capabilities: {
-      ...(handlers.streams && { streams: { batch: true, maxItems } }),
+      ...(handlers.streams && {
+        streams: { batch: true, maxItems, streaming: "ndjson" },
+      }),
       ...(handlers.catalog && {
         catalogs: { maxPageSize, pagination: "cursor" },
       }),
@@ -241,6 +260,37 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
   return body as Record<string, unknown>;
 }
 
+function acceptsNdjson(request: Request): boolean {
+  return (request.headers.get("accept") ?? "")
+    .toLowerCase()
+    .includes(NDJSON_TYPE);
+}
+
+/** Cuerpo NDJSON: una línea JSON por llamada a `write`. */
+function lineStream() {
+  const encoder = new TextEncoder();
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const body = new ReadableStream<Uint8Array>({
+    start(started) {
+      controller = started;
+    },
+    // El cliente cerró la conexión: lo que falte se descarta.
+    cancel() {
+      controller = undefined;
+    },
+  });
+  return {
+    body,
+    close() {
+      controller?.close();
+      controller = undefined;
+    },
+    write(line: unknown) {
+      controller?.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
+    },
+  };
+}
+
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const onAbort = () =>
@@ -297,16 +347,16 @@ export function createAddon(
   }
 
   /** Valida lo que devolvió un handler. Un dato inválido se convierte en un error `INTERNAL`. */
-  function collect<T>(
-    output: BatchOutput<T>,
+  function validate<T>(
     schema: z.ZodType<T>,
     values: unknown[],
-    label: string
+    label: string,
+    sink: ItemSink<T>
   ) {
     values.forEach((value, position) => {
       const parsed = schema.safeParse(stripNulls(value));
       if (parsed.success) {
-        output.values.push(parsed.data);
+        sink.value(parsed.data);
         return;
       }
       const problem = new OnevidProtocolError(
@@ -314,7 +364,7 @@ export function createAddon(
         describeIssues(parsed.error, `${label}[${position}]`)
       );
       onError(problem);
-      output.errors.push({
+      sink.error({
         code: "INTERNAL",
         message: problem.message,
         retryable: false,
@@ -337,11 +387,16 @@ export function createAddon(
     return context;
   }
 
-  async function runBatch<T>(
+  /**
+   * Valida la lista y arranca un trabajo por ítem. Ningún trabajo rechaza: el
+   * error de un ítem va a su destino y los demás ítems siguen.
+   */
+  function startBatch<T>(
     rawItems: unknown,
     signal: AbortSignal,
-    handle: (item: MediaRef, index: number) => Promise<BatchOutput<T>>
-  ): Promise<BatchOutput<T>> {
+    sinkFor: (index: number) => ItemSink<T>,
+    handle: (item: MediaRef, index: number, sink: ItemSink<T>) => Promise<void>
+  ): Promise<void>[] {
     if (!Array.isArray(rawItems) || rawItems.length === 0) {
       throw new OnevidAddonError(
         "BAD_REQUEST",
@@ -354,28 +409,59 @@ export function createAddon(
         `\`items\` has more than ${maxItems} entries`
       );
     }
-    const outputs = await Promise.all(
-      rawItems.map(async (raw, index): Promise<BatchOutput<T>> => {
-        const item = MediaRefSchema.safeParse(stripNulls(raw));
-        if (!item.success) {
-          const [message] = describeIssues(item.error, `items[${index}]`);
-          return {
-            errors: [
-              { code: "BAD_REQUEST", item: index, message, retryable: false },
-            ],
-            values: [],
-          };
-        }
+    return rawItems.map(async (raw, index) => {
+      const target = sinkFor(index);
+      // Cuando el ítem termina (o se acaba el plazo) ya no se acepta nada: un
+      // handler que sigue en marcha no puede escribir en una respuesta cerrada.
+      let settled = false;
+      const sink: ItemSink<T> = {
+        error: (error) => {
+          if (!settled) {
+            target.error({ ...error, item: index });
+          }
+        },
+        value: (value) => {
+          if (!settled) {
+            target.value(value);
+          }
+        },
+      };
+      const item = MediaRefSchema.safeParse(stripNulls(raw));
+      if (item.success) {
         try {
-          const output = await untilAborted(handle(item.data, index), signal);
-          return {
-            errors: output.errors.map((error) => ({ ...error, item: index })),
-            values: output.values,
-          };
+          await untilAborted(handle(item.data, index, sink), signal);
         } catch (error) {
-          return { errors: [{ ...toError(error), item: index }], values: [] };
+          sink.error(toError(error));
         }
-      })
+      } else {
+        const [message] = describeIssues(item.error, `items[${index}]`);
+        sink.error({ code: "BAD_REQUEST", message, retryable: false });
+      }
+      settled = true;
+    });
+  }
+
+  /** Como `startBatch`, pero espera a todos y junta los resultados por ítem. */
+  async function runBatch<T>(
+    rawItems: unknown,
+    signal: AbortSignal,
+    handle: (item: MediaRef, index: number, sink: ItemSink<T>) => Promise<void>
+  ): Promise<BatchOutput<T>> {
+    const outputs: BatchOutput<T>[] = [];
+    await Promise.all(
+      startBatch<T>(
+        rawItems,
+        signal,
+        (index) => {
+          const output: BatchOutput<T> = { errors: [], values: [] };
+          outputs[index] = output;
+          return {
+            error: (error) => output.errors.push(error),
+            value: (value) => output.values.push(value),
+          };
+        },
+        handle
+      )
     );
     return {
       errors: outputs.flatMap((output) => output.errors),
@@ -399,24 +485,13 @@ export function createAddon(
         ])
       : request.signal;
 
-    const { errors, values } = await runBatch<Stream>(
-      body.items,
-      signal,
-      async (item, index) => {
-        const result = await run(item, {
-          ...context,
-          client: options.client,
-          deadlineMs: options.deadlineMs,
-          index,
-          prefs: options.prefs,
-          signal,
-        });
-        const { errors: partial = [], streams } = Array.isArray(result)
-          ? { streams: result }
-          : result;
-        const output: BatchOutput<Stream> = { errors: [], values: [] };
-        collect(
-          output,
+    const handle = async (
+      item: MediaRef,
+      index: number,
+      sink: ItemSink<Stream>
+    ) => {
+      const accept = (streams: Stream[]) =>
+        validate(
           StreamSchema,
           streams.map((stream) => ({
             ...stream,
@@ -426,18 +501,65 @@ export function createAddon(
               addon: stream?.source?.addon ?? manifest.id,
             },
           })),
-          "stream"
+          "stream",
+          sink
         );
-        const reported: BatchOutput<OnevidError> = { errors: [], values: [] };
-        collect(reported, ErrorSchema, partial, "error");
-        output.errors.push(...reported.values, ...reported.errors);
-        return output;
+      const result = await run(item, {
+        ...context,
+        client: options.client,
+        deadlineMs: options.deadlineMs,
+        emit: (...streams) => accept(streams),
+        index,
+        prefs: options.prefs,
+        signal,
+      });
+      if (!result) {
+        return;
       }
+      const { errors: partial = [], streams } = Array.isArray(result)
+        ? { streams: result }
+        : result;
+      accept(streams);
+      validate(ErrorSchema, partial, "error", {
+        error: sink.error,
+        value: sink.error,
+      });
+    };
+    const stats = () => ({ tookMs: Date.now() - startedAt });
+
+    if (!acceptsNdjson(request)) {
+      const { errors, values } = await runBatch<Stream>(
+        body.items,
+        signal,
+        handle
+      );
+      return json({ errors, stats: stats(), streams: values });
+    }
+
+    // Cada resultado sale en cuanto existe. La validación del pedido ya pasó:
+    // desde aquí un fallo es una línea `error`, no un código HTTP.
+    const lines = lineStream();
+    const pending = startBatch<Stream>(
+      body.items,
+      signal,
+      () => ({
+        error: (error) =>
+          lines.write({ type: "error", item: error.item, error }),
+        value: (stream) =>
+          lines.write({ type: "stream", item: stream.item, stream }),
+      }),
+      handle
     );
-    return json({
-      errors,
-      stats: { tookMs: Date.now() - startedAt },
-      streams: values,
+    Promise.all(pending).then(() => {
+      lines.write({ type: "done", stats: stats() });
+      lines.close();
+    });
+    return new Response(lines.body, {
+      headers: {
+        ...CORS_HEADERS,
+        "cache-control": "no-store",
+        "content-type": `${NDJSON_TYPE}; charset=utf-8`,
+      },
     });
   }
 
@@ -454,16 +576,14 @@ export function createAddon(
     const { errors, values } = await runBatch<SubtitleTrack>(
       body.items,
       request.signal,
-      async (item, index) => {
+      async (item, index, sink) => {
         const tracks = await run(item, { ...context, index, languages });
-        const output: BatchOutput<SubtitleTrack> = { errors: [], values: [] };
-        collect(
-          output,
+        validate(
           SubtitleTrackSchema,
           tracks.map((track) => ({ ...track, item: index })),
-          "track"
+          "track",
+          sink
         );
-        return output;
       }
     );
     return json({ errors, tracks: values });

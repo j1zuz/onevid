@@ -16,10 +16,11 @@ import {
   fetchOnevidSubtitles,
   onevidAddonCan,
   onevidCatalogRawId,
+  STREAMS_DEADLINE_MS,
   toStreamSource,
 } from "./onevid";
 import { MAGNET } from "./test-helpers";
-import type { AddonFetch } from "./types";
+import type { AddonFetch, AddonFetchOptions } from "./types";
 
 const BASE = "https://onevid-addon.example.com";
 const REF = { tmdbId: "603" };
@@ -32,6 +33,7 @@ const HTTP_STREAM: Stream = {
 
 interface RecordedCall {
   body: unknown;
+  options?: AddonFetchOptions;
   redirect: RequestInit["redirect"];
   url: string;
 }
@@ -61,9 +63,10 @@ function sdkAddonWith(
     }
   );
   const calls: RecordedCall[] = [];
-  const fetch: AddonFetch = (url, init) => {
+  const fetch: AddonFetch = (url, init, options) => {
     calls.push({
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+      ...(options && { options }),
       redirect: init?.redirect,
       url,
     });
@@ -77,12 +80,17 @@ function rawAddon(respond: () => Response): AddonFetch {
   return () => Promise.resolve(respond());
 }
 
-function run(fetchImpl: AddonFetch, debridProvider: "torbox" | null = null) {
+function run(
+  fetchImpl: AddonFetch,
+  debridProvider: "torbox" | null = null,
+  deadlineMs?: number
+) {
   return fetchOnevidStreams(
     fetchImpl,
     BASE,
     buildOnevidMediaRef("movie", REF, IMDB),
-    debridProvider
+    debridProvider,
+    deadlineMs
   );
 }
 
@@ -264,9 +272,71 @@ describe("fetchOnevidStreams", () => {
       {
         url: `${BASE}/v1/streams`,
         redirect: "manual",
-        body: { items: [{ type: "movie", ids: { imdb: IMDB, tmdb: "603" } }] },
+        body: {
+          items: [{ type: "movie", ids: { imdb: IMDB, tmdb: "603" } }],
+          deadlineMs: STREAMS_DEADLINE_MS,
+        },
+        // El cuerpo se lee mientras llega, con un tiempo máximo mayor que el plazo.
+        options: { stream: true, timeoutMs: STREAMS_DEADLINE_MS + 1000 },
       },
     ]);
+  });
+
+  test("al acabar el plazo conserva las fuentes que el addon ya envió", async () => {
+    const addon = sdkAddon(async (_item, { emit }) => {
+      emit(HTTP_STREAM);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return [{ ...HTTP_STREAM, id: "tarde" }];
+    });
+    const result = await run(addon.fetch, null, 50);
+    expect(result.success).toBe(true);
+    expect(result.streams).toEqual([{ title: "", url: HTTP_STREAM.playback.uri }]);
+    expect(result.errorCodes).toEqual(["DEADLINE_EXCEEDED"]);
+  });
+
+  test("un addon que no envía nada antes del plazo es un fallo", async () => {
+    const addon = sdkAddon(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return [HTTP_STREAM];
+    });
+    expect(await run(addon.fetch, null, 50)).toMatchObject({
+      error: "El complemento tardó demasiado (DEADLINE_EXCEEDED)",
+      errorCodes: ["DEADLINE_EXCEEDED"],
+      streams: [],
+      success: false,
+    });
+  });
+
+  test("un addon que no responde no bloquea más que el plazo", async () => {
+    const result = await run(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(new Error("aborted"))
+          );
+        }),
+      null,
+      30
+    );
+    expect(result).toMatchObject({
+      errorCodes: ["DEADLINE_EXCEEDED"],
+      success: false,
+    });
+  });
+
+  test("una respuesta NDJSON cortada conserva las fuentes que llegaron", async () => {
+    const result = await run(
+      rawAddon(
+        () =>
+          new Response(
+            `${JSON.stringify({ type: "stream", item: 0, stream: HTTP_STREAM })}\n`,
+            { headers: { "content-type": "application/x-ndjson" } }
+          )
+      )
+    );
+    expect(result.success).toBe(true);
+    expect(result.streams).toHaveLength(1);
+    expect(result.errorCodes).toEqual(["INTERNAL"]);
   });
 
   test("entrega las fuentes de un addon hecho con el SDK", async () => {

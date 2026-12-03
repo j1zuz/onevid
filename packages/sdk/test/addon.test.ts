@@ -65,6 +65,37 @@ function demoAddon(
   return { ...connect(addon), addon, problems };
 }
 
+function line(event: unknown): string {
+  return `${JSON.stringify(event)}\n`;
+}
+
+/** Cliente de un addon que responde NDJSON con estos trozos, en orden. */
+function ndjsonClient(
+  chunks: (string | Uint8Array)[],
+  { end }: { end: boolean }
+) {
+  const encoder = new TextEncoder();
+  return createClient({
+    baseUrl: BASE,
+    fetch: async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            for (const chunk of chunks) {
+              controller.enqueue(
+                typeof chunk === "string" ? encoder.encode(chunk) : chunk
+              );
+            }
+            if (end) {
+              controller.close();
+            }
+          },
+        }),
+        { headers: { "content-type": "application/x-ndjson" } }
+      ),
+  });
+}
+
 async function requestError(work: Promise<unknown>) {
   const error = await work.then(
     () => undefined,
@@ -88,7 +119,7 @@ describe("hello-addon ↔ cliente", () => {
       version: "0.1.0",
       description: "Addon de ejemplo del SDK de Onevid con películas abiertas",
       capabilities: {
-        streams: { batch: true, maxItems: 10 },
+        streams: { batch: true, maxItems: 10, streaming: "ndjson" },
         catalogs: { maxPageSize: 100, pagination: "cursor" },
         subtitles: true,
       },
@@ -214,7 +245,7 @@ describe("createAddon: definición", () => {
       { catalog: () => ({ items: [] }), streams: () => [] }
     );
     expect(addon.manifest.capabilities).toEqual({
-      streams: { batch: true, maxItems: 3 },
+      streams: { batch: true, maxItems: 3, streaming: "ndjson" },
       catalogs: { maxPageSize: 20, pagination: "cursor" },
     });
     expect("maxItems" in addon.manifest).toBe(false);
@@ -355,6 +386,101 @@ describe("createAddon: streams", () => {
     expect(result.errors).toMatchObject([
       { code: "DEADLINE_EXCEEDED", item: 0, retryable: true },
     ]);
+  });
+
+  test("NDJSON: una línea por resultado y `done` al final", async () => {
+    const { addon } = demoAddon({
+      streams(item, { index }) {
+        if (item.ids.imdb === UNKNOWN.ids.imdb) {
+          throw new OnevidAddonError("NOT_FOUND");
+        }
+        return [magnetStream(`s${index}`)];
+      },
+    });
+    const response = await addon(
+      new Request(`${BASE}/v1/streams`, {
+        body: JSON.stringify({ items: [SINTEL, UNKNOWN] }),
+        headers: { accept: "application/x-ndjson" },
+        method: "POST",
+      })
+    );
+    expect(response.headers.get("content-type")).toContain(
+      "application/x-ndjson"
+    );
+    const lines = (await response.text())
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(lines).toMatchObject([
+      { type: "stream", item: 0, stream: { id: "s0", item: 0 } },
+      { type: "error", item: 1, error: { code: "NOT_FOUND" } },
+      { type: "done", stats: {} },
+    ]);
+  });
+
+  test("sin `Accept: application/x-ndjson` la respuesta es JSON", async () => {
+    const { addon } = demoAddon({ streams: () => [magnetStream("s0")] });
+    const response = await addon(
+      new Request(`${BASE}/v1/streams`, {
+        body: JSON.stringify({ items: [SINTEL] }),
+        method: "POST",
+      })
+    );
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(await response.json()).toMatchObject({
+      errors: [],
+      streams: [{ id: "s0" }],
+    });
+  });
+
+  test("NDJSON: un pedido inválido sigue siendo un error HTTP", async () => {
+    const { addon } = demoAddon({ streams: () => [] });
+    const response = await addon(
+      new Request(`${BASE}/v1/streams`, {
+        body: JSON.stringify({ items: [] }),
+        headers: { accept: "application/x-ndjson" },
+        method: "POST",
+      })
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: { code: "BAD_REQUEST" },
+    });
+  });
+
+  test("`emit`: lo entregado se conserva aunque el plazo termine", async () => {
+    const { client, problems } = demoAddon({
+      async streams(_item, { emit }) {
+        emit(magnetStream("rapido"));
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        emit(magnetStream("tarde"));
+        return [magnetStream("final")];
+      },
+    });
+    const result = await client.streams({ items: [SINTEL], deadlineMs: 50 });
+    expect(result.streams.map((stream) => stream.id)).toEqual(["rapido"]);
+    expect(result.errors).toMatchObject([
+      { code: "DEADLINE_EXCEEDED", item: 0 },
+    ]);
+    expect(problems).toEqual([]);
+  });
+
+  test("`emit` y el valor devuelto se suman; un handler puede no devolver nada", async () => {
+    const { client } = demoAddon({
+      streams(_item, { emit, index }) {
+        emit(magnetStream(`a${index}`), magnetStream(`b${index}`));
+        return index === 0 ? [magnetStream("c0")] : undefined;
+      },
+    });
+    const result = await client.streams({ items: [SINTEL, TEARS] });
+    expect(result.streams.map((stream) => stream.id).sort()).toEqual([
+      "a0",
+      "a1",
+      "b0",
+      "b1",
+      "c0",
+    ]);
+    expect(result.streams.find((s) => s.id === "a1")?.item).toBe(1);
   });
 
   test("pedidos mal formados: 400 con error tipado", async () => {
@@ -539,6 +665,99 @@ describe("cliente", () => {
     expect(requests[0].headers.get("content-type")).toBeNull();
     expect(requests[1].headers.get("content-type")).toBe("application/json");
     expect(requests[1].url).toBe(`${BASE}/v1/streams`);
+  });
+
+  test("streams: pide NDJSON y también acepta una respuesta JSON", async () => {
+    const accepts: (string | null)[] = [];
+    const client = createClient({
+      baseUrl: BASE,
+      fetch: async (_url, init) => {
+        accepts.push(new Headers(init?.headers).get("accept"));
+        return Response.json({ streams: [magnetStream("json")] });
+      },
+    });
+    const result = await client.streams({ items: [SINTEL] });
+    expect(accepts).toEqual(["application/x-ndjson, application/json"]);
+    expect(result.streams.map((stream) => stream.id)).toEqual(["json"]);
+  });
+
+  test("NDJSON: descarta una línea inválida e ignora un tipo desconocido", async () => {
+    const client = ndjsonClient(
+      [
+        line({ type: "stream", item: 0, stream: magnetStream("a") }),
+        "esto no es JSON\n",
+        line({ type: "stream", stream: { id: "sin-playback" } }),
+        line({ type: "progress", percent: 50 }),
+        line({ type: "error", item: 0, error: { code: "PROVIDER_TIMEOUT" } }),
+        line({ type: "done", stats: { tookMs: 7 } }),
+      ],
+      { end: true }
+    );
+    const result = await client.streams({ items: [SINTEL] });
+    expect(result.streams.map((stream) => stream.id)).toEqual(["a"]);
+    expect(result.dropped).toBe(2);
+    expect(result.errors.map((error) => error.code)).toEqual([
+      "PROVIDER_TIMEOUT",
+    ]);
+    expect(result.stats).toEqual({ tookMs: 7 });
+  });
+
+  test("NDJSON: una línea puede llegar partida en dos trozos", async () => {
+    const text = line({ type: "stream", stream: magnetStream("ñ") });
+    const bytes = new TextEncoder().encode(text);
+    const client = ndjsonClient(
+      [bytes.slice(0, 20), bytes.slice(20), line({ type: "done" })],
+      { end: true }
+    );
+    const result = await client.streams({ items: [SINTEL] });
+    expect(result.streams.map((stream) => stream.id)).toEqual(["ñ"]);
+    expect(result.errors).toEqual([]);
+  });
+
+  test("NDJSON: al acabar el plazo conserva lo que llegó", async () => {
+    // El addon envía un stream y deja la conexión abierta para siempre.
+    const client = ndjsonClient(
+      [line({ type: "stream", item: 0, stream: magnetStream("a") })],
+      { end: false }
+    );
+    const result = await client.streams({ items: [SINTEL], deadlineMs: 30 });
+    expect(result.streams.map((stream) => stream.id)).toEqual(["a"]);
+    expect(result.errors).toMatchObject([{ code: "DEADLINE_EXCEEDED" }]);
+  });
+
+  test("NDJSON: una respuesta cortada sin `done` conserva lo que llegó", async () => {
+    const client = ndjsonClient(
+      [line({ type: "stream", item: 0, stream: magnetStream("a") })],
+      { end: true }
+    );
+    const result = await client.streams({ items: [SINTEL] });
+    expect(result.streams.map((stream) => stream.id)).toEqual(["a"]);
+    expect(result.errors).toMatchObject([{ code: "INTERNAL", retryable: true }]);
+  });
+
+  test("plazo sin respuesta: `DEADLINE_EXCEEDED` y cero streams", async () => {
+    const client = createClient({
+      baseUrl: BASE,
+      fetch: () => new Promise<Response>(() => undefined),
+    });
+    const result = await client.streams({ items: [SINTEL], deadlineMs: 20 });
+    expect(result.streams).toEqual([]);
+    expect(result.errors).toMatchObject([{ code: "DEADLINE_EXCEEDED" }]);
+  });
+
+  test("si quien llama cancela, el error sale tal cual", async () => {
+    const client = ndjsonClient(
+      [line({ type: "stream", item: 0, stream: magnetStream("a") })],
+      { end: false }
+    );
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new Error("cancelado")), 20);
+    await expect(
+      client.streams(
+        { items: [SINTEL], deadlineMs: 5000 },
+        { signal: controller.signal }
+      )
+    ).rejects.toThrow("cancelado");
   });
 
   test("codifica el id del catálogo y envía cursor, límite y filtros", async () => {

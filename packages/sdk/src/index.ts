@@ -6,11 +6,13 @@ export {
 export {
   isOnevidManifest,
   type ParsedCatalogPage,
+  type ParsedStreamLines,
   type ParsedStreams,
   type ParsedSubtitles,
   parseCatalogPage,
   parseErrorResponse,
   parseManifest,
+  parseStreamLines,
   parseStreamsResponse,
   parseSubtitlesResponse,
   stripNulls,

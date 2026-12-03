@@ -68,6 +68,20 @@ Reglas útiles:
   junta los resultados.
 - Un `OnevidAddonError` afecta solo a su ítem. Los demás ítems siguen.
 - Un dato inválido que devuelve un handler se descarta y llega a `onError`.
+- El host pone un plazo (`deadlineMs`). Si tu addon consulta varias fuentes,
+  usa `context.emit(stream)` para enviar cada resultado en cuanto existe. El
+  SDK responde en NDJSON cuando el host lo pide, y el host conserva lo que
+  llegó antes del plazo.
+
+```ts
+async streams(item, { emit, signal }) {
+  await Promise.allSettled(
+    providers.map(async (provider) => {
+      emit(...(await provider.search(item, signal)));
+    })
+  );
+}
+```
 - Para pedir un token, declara `auth: { type: "bearer", required: true }` y
   valida el token en el handler `authorize`.
 
@@ -89,6 +103,11 @@ const { streams, errors, dropped } = await client.streams({
 
 El cliente es tolerante: un stream inválido se descarta y se cuenta en
 `dropped`; los demás siguen. Puedes pasar tu propio `fetch` en las opciones.
+
+`client.streams` pide NDJSON y acepta JSON. Con `deadlineMs`, el cliente cierra
+la conexión al acabar el plazo y devuelve los streams que llegaron, más un
+error `DEADLINE_EXCEEDED`. Para eso, tu `fetch` debe entregar el cuerpo
+mientras llega.
 
 ## Sub-rutas
 

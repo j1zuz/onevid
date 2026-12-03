@@ -168,6 +168,74 @@ export function parseStreamsResponse(input: unknown): ParsedStreams {
   };
 }
 
+export interface ParsedStreamLines extends ParsedStreams {
+  /** `false` si la respuesta terminó sin la línea `done`. */
+  complete: boolean;
+}
+
+/**
+ * Lee las líneas NDJSON de `POST /v1/streams`. Una línea inválida se descarta
+ * y se cuenta; una línea de un tipo desconocido se ignora. Nunca lanza: una
+ * respuesta cortada conserva lo que llegó.
+ */
+export function parseStreamLines(lines: string[]): ParsedStreamLines {
+  const result: ParsedStreamLines = {
+    complete: false,
+    dropped: 0,
+    errors: [],
+    issues: [],
+    streams: [],
+  };
+  const drop = (issues: string[]) => {
+    result.dropped += 1;
+    for (const issue of issues) {
+      if (result.issues.length < MAX_ISSUES) {
+        result.issues.push(issue);
+      }
+    }
+  };
+  lines.forEach((line, index) => {
+    if (line.trim() === "") {
+      return;
+    }
+    const label = `lines[${index}]`;
+    let event: unknown;
+    try {
+      event = stripNulls(JSON.parse(line));
+    } catch {
+      drop([`${label}: Not valid JSON`]);
+      return;
+    }
+    if (!isRecord(event)) {
+      drop([`${label}: Not a JSON object`]);
+      return;
+    }
+    // El índice del sobre manda sobre el que venga dentro del dato.
+    const withItem = (value: unknown) =>
+      isRecord(value) && typeof event.item === "number"
+        ? { ...value, item: event.item }
+        : value;
+    if (event.type === "stream") {
+      const parsed = tolerantSchemas.stream.safeParse(withItem(event.stream));
+      if (parsed.success) {
+        result.streams.push(parsed.data);
+      } else {
+        drop(describeIssues(parsed.error, `${label}.stream`));
+      }
+    } else if (event.type === "error") {
+      const parsed = tolerantSchemas.error.safeParse(withItem(event.error));
+      if (parsed.success) {
+        result.errors.push(parsed.data);
+      }
+    } else if (event.type === "done") {
+      const stats = tolerantSchemas.stats.safeParse(event.stats);
+      result.stats = stats.success ? stats.data : undefined;
+      result.complete = true;
+    }
+  });
+  return result;
+}
+
 export interface ParsedCatalogPage {
   dropped: number;
   issues: string[];

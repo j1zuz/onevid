@@ -6,6 +6,7 @@ import {
   parseCatalogPage,
   parseErrorResponse,
   parseManifest,
+  parseStreamLines,
   parseStreamsResponse,
   parseSubtitlesResponse,
 } from "../parse";
@@ -79,6 +80,76 @@ export class OnevidRequestError extends Error {
   }
 }
 
+const JSON_TYPE = "application/json";
+const NDJSON_TYPE = "application/x-ndjson";
+
+const DEADLINE_ERROR: OnevidError = {
+  code: "DEADLINE_EXCEEDED",
+  message: "The deadline ended before the addon finished",
+  retryable: true,
+};
+const CUT_ERROR: OnevidError = {
+  code: "INTERNAL",
+  message: "The response ended before the `done` line",
+  retryable: true,
+};
+
+function isNdjson(response: Response): boolean {
+  return (response.headers.get("content-type") ?? "")
+    .toLowerCase()
+    .includes(NDJSON_TYPE);
+}
+
+/** Promesa que solo rechaza, cuando la señal se activa. */
+function rejectOnAbort(signal: AbortSignal): Promise<never> {
+  const stop = new Promise<never>((_resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
+  // Sin esto, un plazo que vence después de la respuesta sería un rechazo sin
+  // dueño.
+  stop.catch(() => undefined);
+  return stop;
+}
+
+/**
+ * Lee el cuerpo línea a línea. Nunca lanza: si la conexión se corta, devuelve
+ * las líneas completas que llegaron.
+ */
+async function readLines(
+  response: Response,
+  stop: Promise<never>
+): Promise<string[]> {
+  const lines: string[] = [];
+  const reader = response.body?.getReader();
+  if (!reader) {
+    return lines;
+  }
+  const decoder = new TextDecoder();
+  let rest = "";
+  try {
+    while (true) {
+      const { done, value } = await Promise.race([reader.read(), stop]);
+      if (done) {
+        lines.push(rest + decoder.decode());
+        break;
+      }
+      const parts = (rest + decoder.decode(value, { stream: true })).split(
+        "\n"
+      );
+      rest = parts.pop() ?? "";
+      lines.push(...parts);
+    }
+  } catch {
+    await reader.cancel().catch(() => undefined);
+  }
+  return lines;
+}
+
 /** Quita espacios, barras finales y la ruta del manifest si viene en la URL. */
 export function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl
@@ -93,24 +164,28 @@ export function createClient(options: ClientOptions): OnevidClient {
   const fetchImpl: ClientFetch =
     options.fetch ?? ((url, init) => fetch(url, init));
 
-  async function send(
+  async function open(
     path: string,
-    call: CallOptions | undefined,
-    body?: unknown
-  ): Promise<unknown> {
-    const headers: Record<string, string> = { accept: "application/json" };
+    signal: AbortSignal | undefined,
+    body: unknown,
+    accept: string
+  ): Promise<Response> {
+    const headers: Record<string, string> = { accept };
     if (options.token) {
       headers.authorization = `Bearer ${options.token}`;
     }
     if (body !== undefined) {
       headers["content-type"] = "application/json";
     }
-    const response = await fetchImpl(`${baseUrl}${path}`, {
+    return await fetchImpl(`${baseUrl}${path}`, {
       body: body === undefined ? undefined : JSON.stringify(body),
       headers,
       method: body === undefined ? "GET" : "POST",
-      signal: call?.signal,
+      signal,
     });
+  }
+
+  async function readJson(response: Response): Promise<unknown> {
     let data: unknown;
     try {
       data = await response.json();
@@ -124,6 +199,64 @@ export function createClient(options: ClientOptions): OnevidClient {
       throw new OnevidProtocolError("The response is not JSON");
     }
     return data;
+  }
+
+  async function send(
+    path: string,
+    call: CallOptions | undefined,
+    body?: unknown
+  ): Promise<unknown> {
+    return readJson(await open(path, call?.signal, body, JSON_TYPE));
+  }
+
+  async function streams(
+    request: StreamsRequest,
+    call: CallOptions | undefined
+  ): Promise<ParsedStreams> {
+    // El plazo es del cliente: al terminar, cierra la conexión y usa lo que
+    // llegó. No depende de que el addon lo respete.
+    const deadline = new AbortController();
+    const timer = request.deadlineMs
+      ? setTimeout(() => deadline.abort(), request.deadlineMs)
+      : undefined;
+    const signal = call?.signal
+      ? AbortSignal.any([call.signal, deadline.signal])
+      : deadline.signal;
+    const stop = rejectOnAbort(signal);
+    const cut = (error: OnevidError, partial?: ParsedStreams) => {
+      call?.signal?.throwIfAborted();
+      return {
+        dropped: partial?.dropped ?? 0,
+        errors: [...(partial?.errors ?? []), error],
+        issues: partial?.issues ?? [],
+        streams: partial?.streams ?? [],
+      };
+    };
+    try {
+      const response = await Promise.race([
+        open("/v1/streams", signal, request, `${NDJSON_TYPE}, ${JSON_TYPE}`),
+        stop,
+      ]);
+      if (!(response.ok && isNdjson(response))) {
+        return parseStreamsResponse(
+          await Promise.race([readJson(response), stop])
+        );
+      }
+      const { complete, ...parsed } = parseStreamLines(
+        await readLines(response, stop)
+      );
+      if (complete) {
+        return parsed;
+      }
+      return cut(deadline.signal.aborted ? DEADLINE_ERROR : CUT_ERROR, parsed);
+    } catch (error) {
+      if (deadline.signal.aborted) {
+        return cut(DEADLINE_ERROR);
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   return {
@@ -145,9 +278,7 @@ export function createClient(options: ClientOptions): OnevidClient {
     async manifest(call) {
       return parseManifest(await send("/v1/manifest", call));
     },
-    async streams(request, call) {
-      return parseStreamsResponse(await send("/v1/streams", call, request));
-    },
+    streams,
     async subtitles(request, call) {
       return parseSubtitlesResponse(
         await send("/v1/subtitles", call, request)
