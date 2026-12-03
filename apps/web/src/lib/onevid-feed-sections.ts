@@ -31,6 +31,7 @@ export interface FeedAddonRef {
   baseUrl: string;
   catalogs: AddonCatalogRef[];
   manifestName: string;
+  supportsOnevid?: boolean;
 }
 
 /** Items del carrusel destacado (trending película/serie intercalados). */
@@ -114,6 +115,7 @@ function resolveRow(
       addonId: row.addonId ?? "",
       catalogId: row.addonCatalogId ?? "",
       limit: itemsPerRow,
+      supportsOnevid: addon.supportsOnevid,
       tmdbLocale,
       token,
       type: row.type,

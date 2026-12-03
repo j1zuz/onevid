@@ -84,6 +84,7 @@ export async function GET(request: NextRequest) {
         baseUrl: oneVidAddon.baseUrl,
         manifestName: oneVidAddon.manifestName,
         catalogs: oneVidAddon.catalogs,
+        supportsOnevid: oneVidAddon.supportsOnevid,
       })
       .from(oneVidAddon)
       .where(eq(oneVidAddon.userId, session.user.id)),
@@ -95,6 +96,7 @@ export async function GET(request: NextRequest) {
         baseUrl: addon.baseUrl,
         catalogs: addon.catalogs ?? [],
         manifestName: addon.manifestName,
+        supportsOnevid: addon.supportsOnevid,
       },
     ])
   );

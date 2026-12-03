@@ -178,10 +178,24 @@ Objetivo: los addons Onevid entregan fuentes en la respuesta actual.
 - Límites hasta las fases siguientes: el camino de ids propios (`addon~…`) aún usa solo Stremio; un addon Onevid lo recibe en la fase 4, con los catálogos. La interfaz aún no muestra `cached` (fase 5).
 
 ### Fase 4 — Catálogos y subtítulos nativos
-- [ ] `addon-catalog.ts`: rama Onevid con cursor; clave de caché por id de fila del addon (no por `baseUrl`); regla de ids de la sección 4.
-- [ ] `stream/subtitles/route.ts`: rama Onevid (`POST /v1/subtitles`), solo `vtt`.
-- [ ] Mantener las dos reglas de perfiles infantiles.
-- [ ] `onevid-catalog`, `onevid-feed/sections`, `onevid-feed-sections.ts` aceptan catálogos de addons Onevid.
+- [x] `addon-catalog.ts`: rama Onevid con cursor; clave de caché por id de fila del addon (no por `baseUrl`); regla de ids de la sección 4.
+- [x] `stream/subtitles/route.ts`: rama Onevid (`POST /v1/subtitles`), solo `vtt`.
+- [x] Mantener las dos reglas de perfiles infantiles.
+- [x] `onevid-catalog`, `onevid-feed/sections`, `onevid-feed-sections.ts` aceptan catálogos de addons Onevid.
+- [x] `fetchOwnIdSources` usa el protocolo Onevid para un ítem propio de un addon Onevid.
+
+Decisiones de esta fase:
+- La lógica pura (páginas con cursor, referencia de un ítem propio, subtítulos) está en `apps/web/src/lib/addons/onevid.ts`. Motivo: `addon-catalog.ts` importa `server-only` y `bun test` no lo puede cargar.
+- Regla de ids de un ítem de catálogo: con `ids.tmdb` es un título normal del host (id de TMDB, sin `playHref`, fuentes de todos los addons). Con solo `ids.imdb` sigue el camino `tt…` que ya existía. Sin ids es un ítem propio (`addon~…`) y las fuentes se piden solo al addon dueño con `ids.addon`.
+- Caché de catálogos Onevid: clave `id de fila|tipo|catálogo`, fresca 5 minutos, y la copia se guarda 30 minutos como respaldo si el addon falla. El caché de Stremio no cambió.
+- Una fila pide como máximo 5 páginas. "Ver todo" llega a 100 ítems, igual que antes.
+- Un addon Onevid sin la capacidad `streams` no se consulta en la ruta de fuentes. Un addon Onevid sin `subtitles` no se consulta en la ruta de subtítulos.
+- Un addon Onevid recibe el pedido de subtítulos con el id de TMDB aunque no exista id de IMDb. Los addons Stremio aún necesitan el id de IMDb.
+
+Límites conocidos de esta fase:
+- Un catálogo Onevid no trae lista de episodios. Una serie propia del addon (sin ids) se abre sin temporada ni episodio.
+- El evento `onevid_stream_sources_resolved` no se envía en el camino de ítems propios.
+- `addon-catalog.ts` no tiene pruebas unitarias (por `server-only`); sus partes puras sí.
 
 ### Fase 5 — Extensiones (cada punto es una entrega separada)
 - [ ] NDJSON: modo `stream` en `safeFetch` (cuenta bytes, mantiene el temporizador) + `deadlineMs`.
@@ -237,3 +251,4 @@ Formato: fecha — fase — último commit — paso siguiente exacto — problem
 - 2026-12-02 — Fase 1 — (este commit) — Paso siguiente: Fase 2, `apps/web/drizzle/addon-protocol.sql` + script `db:addon-protocol` + columnas en `auth-schema.ts`, y después la detección de `/v1/manifest` en `apps/web/src/lib/addons/manifest.ts`. — Hecho: `packages/sdk` completo (raíz, `/server`, `/client`, ejemplo, `schema/*.json`, README corto), 67 pruebas en verde, `tsc --noEmit` sin errores en `packages/sdk` y `apps/web`, `bun run build` + `npm pack --dry-run` en `dist/` (24 archivos, sin `src/` ni `workspace:`), prueba de humo de `dist/` en Node 26. Cambios frente al plan original: zod como `peerDependency` y build con `tsc` (motivos en 3.1). `apps/web` aún no importa el SDK; solo lo declara. Abierto: organización `onevid` en npm sin confirmar; `/testing` y `onevid-check` quedan para la fase 6.
 - 2026-12-02 — Fase 2 — (este commit) — Paso siguiente: Fase 3, opción de redirecciones en `safeFetch` (`apps/web/src/utils/ssrf-guard.ts`), después `apps/web/src/lib/addons/onevid.ts` y la regla de despacho en `dispatch.ts`. — Hecho: SQL + script `db:addon-protocol` + columnas `supportsOnevid` y `capabilities`; detección de `/v1/manifest` en paralelo; etiqueta "Onevid" en la lista de complementos; dos eventos de instalación. `bun test src/lib/addons` → 76 en verde; `tsc --noEmit` en `apps/web` sin errores. Abierto: el dueño debe ejecutar `bun run db:addon-protocol` en `apps/web` antes de abrir la app con esta rama (los `select` ya piden la columna nueva); la instalación no se probó en el navegador; organización `onevid` en npm sin confirmar.
 - 2026-12-02 — Fase 3 — (este commit) — Paso siguiente: Fase 4, rama Onevid con cursor en `apps/web/src/lib/addon-catalog.ts` (clave de caché por id de fila del addon) y la regla de ids de la sección 4; después `fetchOwnIdSources` para addons Onevid y `apps/web/src/app/api/stream/subtitles/route.ts`. — Hecho: `apps/web/src/lib/addons/onevid.ts` (cliente del SDK + mapper), regla de despacho, desempate `cached`, evento `onevid_stream_sources_resolved`. `bun test src/lib/addons` → 107 en verde; `bun test` en `packages/sdk` → 67 en verde; `tsc --noEmit` en `apps/web` sin errores. Abierto: sin prueba en el navegador ni con un addon Onevid real; el dueño debe ejecutar `bun run db:addon-protocol` (la ruta de fuentes ya pide `supports_onevid`); organización `onevid` en npm sin confirmar.
+- 2026-12-02 — Fase 4 — (este commit) — Paso siguiente: Fase 5, primera entrega: modo `stream` en `safeFetch` (`apps/web/src/utils/ssrf-guard.ts`) para NDJSON + `deadlineMs`; cada punto de la fase 5 es un commit separado. — Hecho: catálogos Onevid con cursor en `apps/web/src/lib/addon-catalog.ts`, subtítulos Onevid en `apps/web/src/app/api/stream/subtitles/route.ts`, ítems propios en `fetchOwnIdSources`, filtro por capacidad en las rutas de fuentes y subtítulos. `bun test src/lib/addons` → 128 en verde; `tsc --noEmit` en `apps/web` sin errores. Abierto: sin prueba en el navegador ni con un addon Onevid real; el dueño debe ejecutar `bun run db:addon-protocol`; organización `onevid` en npm sin confirmar.

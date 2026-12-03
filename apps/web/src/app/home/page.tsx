@@ -289,6 +289,7 @@ async function OneVidContent({
         baseUrl: addon.baseUrl,
         catalogs: addon.catalogs,
         manifestName: addon.manifestName,
+        supportsOnevid: addon.supportsOnevid,
       },
     ])
   );
@@ -431,6 +432,7 @@ async function OneVidContent({
           catalogId: catalogRef.id,
           hydrateTmdb: false,
           limit: CATALOG_VIEW_ALL_ITEM_LIMIT,
+          supportsOnevid: addon.supportsOnevid,
           tmdbLocale,
           token,
           type: catalogRef.type,

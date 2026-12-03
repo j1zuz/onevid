@@ -6,7 +6,11 @@ import type {
 } from "@/types/stream";
 import { fetchLegacyStreams } from "./legacy";
 import { withAddon } from "./normalize";
-import { fetchOnevidStreams } from "./onevid";
+import {
+  buildOnevidMediaRef,
+  buildOnevidOwnMediaRef,
+  fetchOnevidStreams,
+} from "./onevid";
 import { fetchStremioStreams, fetchStremioStreamsByRawId } from "./stremio";
 import type {
   AddonFetch,
@@ -112,9 +116,7 @@ export async function fetchAddonSources(opts: {
         const result = await fetchOnevidStreams(
           fetchImpl,
           addon.baseUrl,
-          type,
-          ref,
-          imdbId,
+          buildOnevidMediaRef(type, ref, imdbId),
           debridProvider
         );
         recordAttempt(telemetry, "onevid", result);
@@ -227,10 +229,13 @@ export async function fetchAddonSources(opts: {
 
 /**
  * Ids de catálogos de addons con ids propios: no hay TMDB/IMDb, se consulta
- * solo el addon dueño con su id propio.
+ * solo el addon dueño con su id propio, por Onevid o por Stremio.
  */
 export async function fetchOwnIdSources(opts: {
-  addon: Pick<DispatchAddon, "baseUrl" | "id" | "manifestName">;
+  addon: Pick<
+    DispatchAddon,
+    "baseUrl" | "id" | "manifestName" | "supportsOnevid"
+  >;
   debridProvider: DebridProvider | null;
   episode: number | undefined;
   fetchImpl: AddonFetch;
@@ -240,15 +245,22 @@ export async function fetchOwnIdSources(opts: {
 }): Promise<AddonSourcesResult> {
   const { addon, debridProvider, episode, fetchImpl, rawId, season, type } =
     opts;
-  const result = await fetchStremioStreamsByRawId(
-    fetchImpl,
-    addon.baseUrl,
-    type,
-    rawId,
-    season,
-    episode,
-    debridProvider
-  );
+  const result = addon.supportsOnevid
+    ? await fetchOnevidStreams(
+        fetchImpl,
+        addon.baseUrl,
+        buildOnevidOwnMediaRef(type, rawId, season, episode),
+        debridProvider
+      )
+    : await fetchStremioStreamsByRawId(
+        fetchImpl,
+        addon.baseUrl,
+        type,
+        rawId,
+        season,
+        episode,
+        debridProvider
+      );
   return {
     sources: result.streams.map((stream, index) =>
       withAddon(stream, addon, index)

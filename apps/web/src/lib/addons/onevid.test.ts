@@ -1,7 +1,8 @@
 // @ts-expect-error -- Bun provides this runner at runtime; this repo does not install Bun type declarations.
 import { describe, expect, test } from "bun:test";
-import type { Stream } from "@onevid/sdk";
+import type { CatalogItem, Stream } from "@onevid/sdk";
 import {
+  type AddonDefinition,
   type AddonHandlers,
   createAddon,
   OnevidAddonError,
@@ -9,7 +10,12 @@ import {
 import { buildDebridResolveUrl } from "@/lib/debrid";
 import {
   buildOnevidMediaRef,
+  buildOnevidOwnMediaRef,
+  extendOnevidCatalog,
   fetchOnevidStreams,
+  fetchOnevidSubtitles,
+  onevidAddonCan,
+  onevidCatalogRawId,
   toStreamSource,
 } from "./onevid";
 import { MAGNET } from "./test-helpers";
@@ -32,18 +38,26 @@ interface RecordedCall {
 
 /** Addon hecho con el SDK, servido en memoria. Guarda cada llamada recibida. */
 function sdkAddon(streams: NonNullable<AddonHandlers["streams"]>) {
+  return sdkAddonWith({ streams });
+}
+
+function sdkAddonWith(
+  handlers: AddonHandlers,
+  catalogs?: AddonDefinition["catalogs"]
+) {
   const addon = createAddon(
     {
       id: "com.example.test",
       name: "Test",
       version: "1.0.0",
       description: "Addon de prueba",
+      catalogs,
     },
     {
       onError: () => {
         /* los errores esperados no van a la consola */
       },
-      streams,
+      ...handlers,
     }
   );
   const calls: RecordedCall[] = [];
@@ -67,9 +81,7 @@ function run(fetchImpl: AddonFetch, debridProvider: "torbox" | null = null) {
   return fetchOnevidStreams(
     fetchImpl,
     BASE,
-    "movie",
-    REF,
-    IMDB,
+    buildOnevidMediaRef("movie", REF, IMDB),
     debridProvider
   );
 }
@@ -407,5 +419,285 @@ describe("fetchOnevidStreams", () => {
       errorCodes: ["NETWORK"],
       success: false,
     });
+  });
+});
+
+describe("buildOnevidOwnMediaRef", () => {
+  test("un id propio va en ids.addon", () => {
+    expect(
+      buildOnevidOwnMediaRef("movie", "peli-1", undefined, undefined)
+    ).toEqual({ type: "movie", ids: { addon: "peli-1" } });
+  });
+
+  test("un id de IMDb va en ids.imdb", () => {
+    expect(
+      buildOnevidOwnMediaRef("movie", IMDB, undefined, undefined)
+    ).toEqual({ type: "movie", ids: { imdb: IMDB } });
+  });
+
+  test("una serie lleva temporada y episodio", () => {
+    expect(buildOnevidOwnMediaRef("series", "serie-1", 1, 2)).toEqual({
+      type: "series",
+      ids: { addon: "serie-1" },
+      season: 1,
+      episode: 2,
+    });
+  });
+
+  test("una película no lleva temporada ni episodio", () => {
+    expect(buildOnevidOwnMediaRef("movie", "peli-1", 1, 2)).toEqual({
+      type: "movie",
+      ids: { addon: "peli-1" },
+    });
+  });
+});
+
+describe("onevidAddonCan", () => {
+  test("sin capacidades guardadas no puede nada", () => {
+    expect(onevidAddonCan(null, "streams")).toBe(false);
+    expect(onevidAddonCan(undefined, "subtitles")).toBe(false);
+  });
+
+  test("solo acepta lo que el manifest declara", () => {
+    const { capabilities } = createAddon(
+      {
+        id: "com.example.subs",
+        name: "Subs",
+        version: "1.0.0",
+        description: "Addon de prueba",
+      },
+      { subtitles: () => [] }
+    ).manifest;
+    expect(onevidAddonCan(capabilities, "subtitles")).toBe(true);
+    expect(onevidAddonCan(capabilities, "streams")).toBe(false);
+    expect(onevidAddonCan(capabilities, "catalogs")).toBe(false);
+  });
+});
+
+describe("fetchOnevidSubtitles", () => {
+  const ITEM = buildOnevidMediaRef("movie", REF, IMDB);
+
+  test("envía un POST a /v1/subtitles y entrega solo WebVTT", async () => {
+    const addon = sdkAddonWith({
+      subtitles: () => [
+        { lang: "es", format: "vtt", uri: "https://cdn.example.com/es.vtt" },
+        { lang: "en", format: "srt", uri: "https://cdn.example.com/en.srt" },
+      ],
+    });
+    expect(await fetchOnevidSubtitles(addon.fetch, BASE, ITEM)).toEqual([
+      {
+        id: "https://cdn.example.com/es.vtt",
+        lang: "es",
+        url: "https://cdn.example.com/es.vtt",
+      },
+    ]);
+    expect(addon.calls).toEqual([
+      {
+        url: `${BASE}/v1/subtitles`,
+        redirect: "manual",
+        body: { items: [{ type: "movie", ids: { imdb: IMDB, tmdb: "603" } }] },
+      },
+    ]);
+  });
+
+  test("descarta las pistas de otro ítem", async () => {
+    const track = (index: number) => ({
+      item: index,
+      lang: "es",
+      format: "vtt",
+      uri: `https://cdn.example.com/${index}.vtt`,
+    });
+    const fetchImpl = rawAddon(() =>
+      Response.json({ tracks: [track(0), track(1)] })
+    );
+    const tracks = await fetchOnevidSubtitles(fetchImpl, BASE, ITEM);
+    expect(tracks.map((track) => track.url)).toEqual([
+      "https://cdn.example.com/0.vtt",
+    ]);
+  });
+
+  test("un addon sin subtítulos no da pistas", async () => {
+    const addon = sdkAddon(() => [HTTP_STREAM]);
+    expect(await fetchOnevidSubtitles(addon.fetch, BASE, ITEM)).toEqual([]);
+  });
+
+  test("un fallo de red no lanza", async () => {
+    const fetchImpl: AddonFetch = () => Promise.reject(new Error("offline"));
+    expect(await fetchOnevidSubtitles(fetchImpl, BASE, ITEM)).toEqual([]);
+  });
+});
+
+describe("extendOnevidCatalog", () => {
+  const CATALOGS = [{ type: "movie" as const, id: "top", name: "Top" }];
+  const REQUEST = { id: "top", type: "movie" as const };
+  const item = (n: number): CatalogItem => ({
+    id: `m${n}`,
+    type: "movie",
+    name: `Movie ${n}`,
+  });
+
+  /** Catálogo de `total` ítems, con `pageSize` ítems como máximo por página. */
+  function pagedAddon(total: number, pageSize: number) {
+    return sdkAddonWith(
+      {
+        catalog: ({ cursor, limit }) => {
+          const start = Number(cursor ?? 0);
+          const end = Math.min(start + Math.min(limit, pageSize), total);
+          const items: CatalogItem[] = [];
+          for (let n = start; n < end; n++) {
+            items.push(item(n));
+          }
+          return { items, nextCursor: end < total ? String(end) : undefined };
+        },
+      },
+      CATALOGS
+    );
+  }
+
+  test("pide páginas con el cursor hasta llegar al final", async () => {
+    const addon = pagedAddon(5, 2);
+    const state = await extendOnevidCatalog(addon.fetch, BASE, {
+      ...REQUEST,
+      limit: 5,
+    });
+    expect(state.items.map((entry) => entry.id)).toEqual([
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+    ]);
+    expect(state.nextCursor).toBeUndefined();
+    expect(addon.calls.map((call) => call.url)).toEqual([
+      `${BASE}/v1/catalog/movie/top?limit=5`,
+      `${BASE}/v1/catalog/movie/top?cursor=2&limit=3`,
+      `${BASE}/v1/catalog/movie/top?cursor=4&limit=1`,
+    ]);
+  });
+
+  test("se detiene al llegar al límite y guarda el cursor", async () => {
+    const addon = pagedAddon(10, 10);
+    const state = await extendOnevidCatalog(addon.fetch, BASE, {
+      ...REQUEST,
+      limit: 3,
+    });
+    expect(state.items).toHaveLength(3);
+    expect(state.nextCursor).toBe("3");
+    expect(addon.calls).toHaveLength(1);
+  });
+
+  test("continúa desde el estado anterior", async () => {
+    const addon = pagedAddon(10, 10);
+    const first = await extendOnevidCatalog(addon.fetch, BASE, {
+      ...REQUEST,
+      limit: 3,
+    });
+    const second = await extendOnevidCatalog(
+      addon.fetch,
+      BASE,
+      { ...REQUEST, limit: 6 },
+      first
+    );
+    expect(second.items.map((entry) => entry.id)).toEqual([
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+    ]);
+    expect(addon.calls).toHaveLength(2);
+  });
+
+  test("un estado que ya alcanza no hace llamadas", async () => {
+    const addon = pagedAddon(10, 10);
+    const state = { items: [item(0), item(1)], nextCursor: "2" };
+    const result = await extendOnevidCatalog(
+      addon.fetch,
+      BASE,
+      { ...REQUEST, limit: 2 },
+      state
+    );
+    expect(result).toBe(state);
+    expect(addon.calls).toHaveLength(0);
+  });
+
+  test("un addon que repite la página no causa un bucle", async () => {
+    const addon = sdkAddonWith(
+      { catalog: () => ({ items: [item(0), item(1)], nextCursor: "again" }) },
+      CATALOGS
+    );
+    const state = await extendOnevidCatalog(addon.fetch, BASE, {
+      ...REQUEST,
+      limit: 20,
+    });
+    expect(state.items).toHaveLength(2);
+    expect(state.nextCursor).toBeUndefined();
+    expect(addon.calls).toHaveLength(2);
+  });
+
+  test("no pide más de cinco páginas", async () => {
+    const addon = pagedAddon(50, 1);
+    const state = await extendOnevidCatalog(addon.fetch, BASE, {
+      ...REQUEST,
+      limit: 20,
+    });
+    expect(state.items).toHaveLength(5);
+    expect(state.nextCursor).toBe("5");
+    expect(addon.calls).toHaveLength(5);
+  });
+
+  test("si falla una página posterior entrega lo que ya tiene", async () => {
+    let calls = 0;
+    const addon = sdkAddonWith(
+      {
+        catalog: () => {
+          calls += 1;
+          if (calls > 1) {
+            throw new OnevidAddonError("PROVIDER_ERROR");
+          }
+          return { items: [item(0)], nextCursor: "1" };
+        },
+      },
+      CATALOGS
+    );
+    const state = await extendOnevidCatalog(addon.fetch, BASE, {
+      ...REQUEST,
+      limit: 5,
+    });
+    expect(state).toEqual({ items: [item(0)], nextCursor: "1" });
+  });
+
+  test("si falla la primera página lanza", async () => {
+    const addon = sdkAddonWith(
+      {
+        catalog: () => {
+          throw new OnevidAddonError("PROVIDER_ERROR");
+        },
+      },
+      CATALOGS
+    );
+    await expect(
+      extendOnevidCatalog(addon.fetch, BASE, { ...REQUEST, limit: 5 })
+    ).rejects.toThrow();
+  });
+});
+
+describe("onevidCatalogRawId", () => {
+  test("usa el id de IMDb si el ítem lo trae", () => {
+    expect(
+      onevidCatalogRawId({
+        id: "peli-1",
+        type: "movie",
+        name: "Peli",
+        ids: { imdb: IMDB },
+      })
+    ).toBe(IMDB);
+  });
+
+  test("sin id de IMDb usa el id propio del addon", () => {
+    expect(
+      onevidCatalogRawId({ id: "peli-1", type: "movie", name: "Peli" })
+    ).toBe("peli-1");
   });
 });

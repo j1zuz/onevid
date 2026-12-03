@@ -1,6 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { parseAddonStreamId } from "@/lib/addon-media";
+import {
+  buildOnevidMediaRef,
+  buildOnevidOwnMediaRef,
+  fetchOnevidSubtitles,
+  onevidAddonCan,
+} from "@/lib/addons/onevid";
 import { fetchStremioSubtitles, type SubtitleTrack } from "@/lib/addons/stremio";
 import { auth } from "@/lib/auth";
 import { activeProfileIsKids } from "@/lib/onevid-profile";
@@ -97,7 +103,11 @@ export async function POST(request: Request) {
     }
     if (addonRef) {
       const [addon] = await db
-        .select({ baseUrl: oneVidAddon.baseUrl })
+        .select({
+          baseUrl: oneVidAddon.baseUrl,
+          capabilities: oneVidAddon.capabilities,
+          supportsOnevid: oneVidAddon.supportsOnevid,
+        })
         .from(oneVidAddon)
         .where(
           and(
@@ -109,13 +119,30 @@ export async function POST(request: Request) {
       if (!addon) {
         return Response.json({ subtitles: [] });
       }
-      const tracks = await fetchStremioSubtitles(
-        safeFetch,
-        addon.baseUrl,
-        type,
-        addonRef.rawId,
-        { episode: addonRef.episode, season: addonRef.season }
-      );
+      if (
+        addon.supportsOnevid &&
+        !onevidAddonCan(addon.capabilities, "subtitles")
+      ) {
+        return Response.json({ subtitles: [] });
+      }
+      const tracks = addon.supportsOnevid
+        ? await fetchOnevidSubtitles(
+            safeFetch,
+            addon.baseUrl,
+            buildOnevidOwnMediaRef(
+              type,
+              addonRef.rawId,
+              addonRef.season,
+              addonRef.episode
+            )
+          )
+        : await fetchStremioSubtitles(
+            safeFetch,
+            addon.baseUrl,
+            type,
+            addonRef.rawId,
+            { episode: addonRef.episode, season: addonRef.season }
+          );
       return Response.json({ subtitles: tracks.slice(0, MAX_SUBTITLES) });
     }
 
@@ -125,7 +152,11 @@ export async function POST(request: Request) {
     }
 
     const addons = await db
-      .select({ baseUrl: oneVidAddon.baseUrl })
+      .select({
+        baseUrl: oneVidAddon.baseUrl,
+        capabilities: oneVidAddon.capabilities,
+        supportsOnevid: oneVidAddon.supportsOnevid,
+      })
       .from(oneVidAddon)
       .where(eq(oneVidAddon.userId, session.user.id));
 
@@ -144,22 +175,28 @@ export async function POST(request: Request) {
           )) ?? undefined;
       }
     }
-    // El protocolo no admite el id numérico de TMDB, así que sin IMDb no hay
-    // nada que preguntar.
-    if (!imdbId) {
-      return Response.json({ subtitles: [] });
-    }
-
+    const onevidItem = buildOnevidMediaRef(
+      type,
+      {
+        tmdbId: ref.tmdbId ?? imdbId ?? "",
+        season: ref.season,
+        episode: ref.episode,
+      },
+      imdbId
+    );
     const results = await Promise.allSettled(
-      addons.map((addon) =>
-        fetchStremioSubtitles(
-          safeFetch,
-          addon.baseUrl,
-          type,
-          imdbId as string,
-          ref
-        )
-      )
+      addons.map((addon) => {
+        if (addon.supportsOnevid) {
+          return onevidAddonCan(addon.capabilities, "subtitles")
+            ? fetchOnevidSubtitles(safeFetch, addon.baseUrl, onevidItem)
+            : [];
+        }
+        // El protocolo Stremio no admite el id numérico de TMDB, así que sin
+        // IMDb no hay nada que preguntar a ese addon.
+        return imdbId
+          ? fetchStremioSubtitles(safeFetch, addon.baseUrl, type, imdbId, ref)
+          : [];
+      })
     );
 
     // Deduplicar por id: varios addons suelen servir la misma pista.

@@ -7,6 +7,7 @@ import {
   fetchOwnIdSources,
 } from "@/lib/addons/dispatch";
 import { parseStreamId } from "@/lib/addons/normalize";
+import { onevidAddonCan } from "@/lib/addons/onevid";
 import type { ParsedStreamRef } from "@/lib/addons/types";
 import { auth } from "@/lib/auth";
 import { activeProfileIsKids } from "@/lib/onevid-profile";
@@ -142,6 +143,7 @@ export async function POST(request: Request) {
           id: oneVidAddon.id,
           manifestName: oneVidAddon.manifestName,
           baseUrl: oneVidAddon.baseUrl,
+          supportsOnevid: oneVidAddon.supportsOnevid,
         })
         .from(oneVidAddon)
         .where(
@@ -179,7 +181,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "Unsupported id format" }, { status: 400 });
     }
 
-    const [addons, ctx] = await Promise.all([
+    const [installed, ctx] = await Promise.all([
       db
         .select({
           id: oneVidAddon.id,
@@ -188,11 +190,17 @@ export async function POST(request: Request) {
           supportsStreams: oneVidAddon.supportsStreams,
           supportsStremioStreams: oneVidAddon.supportsStremioStreams,
           supportsOnevid: oneVidAddon.supportsOnevid,
+          capabilities: oneVidAddon.capabilities,
         })
         .from(oneVidAddon)
         .where(eq(oneVidAddon.userId, session.user.id)),
       loadUserContext(session.user.id),
     ]);
+    // Un addon Onevid que solo da catálogos o subtítulos no se consulta.
+    const addons = installed.filter(
+      (addon) =>
+        !addon.supportsOnevid || onevidAddonCan(addon.capabilities, "streams")
+    );
 
     // Resolve IMDb once and pass to addons (better matching on Stremio-style).
     const imdbId = await resolveImdbId(ctx, ref, type);

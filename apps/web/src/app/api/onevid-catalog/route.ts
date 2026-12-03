@@ -100,7 +100,11 @@ export async function GET(request: NextRequest) {
     }
 
     const [addon] = await db
-      .select({ baseUrl: oneVidAddon.baseUrl, id: oneVidAddon.id })
+      .select({
+        baseUrl: oneVidAddon.baseUrl,
+        id: oneVidAddon.id,
+        supportsOnevid: oneVidAddon.supportsOnevid,
+      })
       .from(oneVidAddon)
       .where(
         and(
@@ -122,6 +126,7 @@ export async function GET(request: NextRequest) {
         catalogId: addonCatalogId,
         hydrateTmdb: false,
         limit: limit || CATALOG_VIEW_ALL_ITEM_LIMIT,
+        supportsOnevid: addon.supportsOnevid,
         tmdbLocale,
         token,
         type,

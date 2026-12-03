@@ -574,6 +574,16 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
   puede enviar cabeceras propias.
 - Se descartan los streams con `playback.kind: "live"` en películas y series.
 - Solo pasan los subtítulos con `format: "vtt"`. Los demás se ocultan.
+- El host pide subtítulos solo a un addon que declara `subtitles`, y fuentes
+  solo a un addon que declara `streams`.
+- Catálogos: el host pide como máximo 5 páginas por fila y muestra como máximo
+  100 ítems por catálogo. Aún no envía filtros.
+- Un ítem de catálogo con `ids.tmdb` es un título normal del host: sus fuentes
+  se piden a todos los addons del usuario. Un ítem con solo `ids.imdb`, o sin
+  ids, pertenece al addon: sus fuentes se piden solo a ese addon, con
+  `ids.imdb` o con `ids.addon` (el `id` del ítem).
+- Una serie de catálogo sin ids se pide sin `season` ni `episode`: el catálogo
+  aún no tiene lista de episodios.
 - `availability` con `cached` desempata **dentro** del mismo escalón de calidad.
   No cambia el orden de calidad que eligió el usuario. En un `magnet` solo
   cuenta la entrada del debrid del usuario (`torbox` o `realdebrid`; el nombre

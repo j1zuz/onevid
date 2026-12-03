@@ -538,4 +538,57 @@ describe("fetchOwnIdSources", () => {
       ],
     });
   });
+
+  test("un addon Onevid recibe su id propio por su protocolo", async () => {
+    const received: unknown[] = [];
+    const calls: string[] = [];
+    const onevid = createAddon(
+      {
+        id: "com.example.own",
+        name: "Own",
+        version: "1.0.0",
+        description: "Addon de prueba",
+      },
+      {
+        streams: (item) => {
+          received.push(item);
+          return [
+            {
+              id: "e",
+              title: "Ep 2",
+              playback: { kind: "http", uri: "https://cdn.example.com/e.mkv" },
+              video: { resolution: "720" },
+            },
+          ];
+        },
+      }
+    );
+    const fetchImpl: AddonFetch = (requestUrl, init) => {
+      calls.push(requestUrl);
+      return onevid(new Request(requestUrl, init));
+    };
+    const { sources, addonErrors } = await fetchOwnIdSources({
+      addon: { ...addon, supportsOnevid: true },
+      debridProvider: null,
+      episode: 2,
+      fetchImpl,
+      rawId: "serie-1",
+      season: 1,
+      type: "series",
+    });
+    expect(calls).toEqual([`${addon.baseUrl}/v1/streams`]);
+    expect(received).toEqual([
+      { type: "series", ids: { addon: "serie-1" }, season: 1, episode: 2 },
+    ]);
+    expect(addonErrors).toEqual([]);
+    expect(sources).toMatchObject([
+      {
+        addonId: "addon-own",
+        addonName: "Own",
+        quality: "720",
+        title: "Ep 2",
+        url: "https://cdn.example.com/e.mkv",
+      },
+    ]);
+  });
 });

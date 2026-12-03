@@ -1,13 +1,16 @@
 /**
- * Protocolo Onevid: `POST /v1/streams` con datos tipados. El transporte y la
- * validación son del SDK (`@onevid/sdk/client`); este módulo solo convierte
- * cada `Stream` a la forma que ya consumen la web y la app.
+ * Protocolo Onevid: streams, catálogos y subtítulos con datos tipados. El
+ * transporte y la validación son del SDK (`@onevid/sdk/client`); este módulo
+ * solo convierte cada dato a la forma que ya consumen la web y la app.
  *
  * Límites del host en esta entrega: ver "Límites del host" en
  * `docs/onevid-protocol.md`.
  */
 
 import {
+  type CapabilityName,
+  type CatalogItem,
+  hasCapability,
   type MediaRef,
   type OnevidError,
   type OnevidErrorCode,
@@ -19,7 +22,13 @@ import { createClient, OnevidRequestError } from "@onevid/sdk/client";
 import type { DebridProvider } from "@/lib/debrid";
 import type { QualityTier, StreamSource, StreamType } from "@/types/stream";
 import { rewriteMagnetUrl } from "./normalize";
-import type { AddonFetch, AddonStreamsResult, ParsedStreamRef } from "./types";
+import type { SubtitleTrack } from "./stremio";
+import type {
+  AddonFetch,
+  AddonStreamsResult,
+  OnevidCapabilities,
+  ParsedStreamRef,
+} from "./types";
 
 /** Códigos del protocolo más los fallos de transporte. Lista fija: va a analítica. */
 export type OnevidFailureCode =
@@ -86,6 +95,41 @@ export function buildOnevidMediaRef(
     ...(ref.episode !== undefined &&
       !Number.isNaN(ref.episode) && { episode: ref.episode }),
   };
+}
+
+/**
+ * Referencia de un ítem que salió del catálogo del propio addon, sin id de
+ * TMDB. `rawId` es lo que devuelve `onevidCatalogRawId`.
+ */
+export function buildOnevidOwnMediaRef(
+  type: StreamType,
+  rawId: string,
+  season: number | undefined,
+  episode: number | undefined
+): MediaRef {
+  return {
+    type,
+    ids: IMDB_ID_RE.test(rawId) ? { imdb: rawId } : { addon: rawId },
+    ...(type === "series" &&
+      season !== undefined &&
+      episode !== undefined && { season, episode }),
+  };
+}
+
+/** `true` si el manifest guardado de un addon Onevid declara la capacidad. */
+export function onevidAddonCan(
+  capabilities: OnevidCapabilities | null | undefined,
+  name: CapabilityName
+): boolean {
+  return Boolean(capabilities && hasCapability({ capabilities }, name));
+}
+
+/** Los POST no siguen redirecciones: el cuerpo no debe llegar a otro destino. */
+function postClient(fetchImpl: AddonFetch, baseUrl: string) {
+  return createClient({
+    baseUrl,
+    fetch: (url, init) => fetchImpl(url, { ...init, redirect: "manual" }),
+  });
 }
 
 function normalizeProviderName(name: string): string {
@@ -193,22 +237,14 @@ function requestFailure(error: unknown): OnevidStreamsResult {
 export async function fetchOnevidStreams(
   fetchImpl: AddonFetch,
   baseUrl: string,
-  type: StreamType,
-  ref: ParsedStreamRef,
-  imdbId: string | undefined,
+  item: MediaRef,
   debridProvider: DebridProvider | null
 ): Promise<OnevidStreamsResult> {
-  const client = createClient({
-    baseUrl,
-    // Un POST no sigue redirecciones: el cuerpo no debe llegar a otro destino.
-    fetch: (url, init) => fetchImpl(url, { ...init, redirect: "manual" }),
-  });
+  const client = postClient(fetchImpl, baseUrl);
 
   let parsed: Awaited<ReturnType<typeof client.streams>>;
   try {
-    parsed = await client.streams({
-      items: [buildOnevidMediaRef(type, ref, imdbId)],
-    });
+    parsed = await client.streams({ items: [item] });
   } catch (error) {
     const result = requestFailure(error);
     // El addon respondió: no tiene este título. No es un fallo.
@@ -241,4 +277,93 @@ export async function fetchOnevidStreams(
   return streams.length === 0 && errors.length > 0
     ? { ...base, error: describeError(errors[0]), success: false }
     : { ...base, success: true };
+}
+
+/**
+ * Pide los subtítulos de un título a un addon Onevid. Nunca lanza: un fallo es
+ * "sin subtítulos", igual que en los otros protocolos.
+ */
+export async function fetchOnevidSubtitles(
+  fetchImpl: AddonFetch,
+  baseUrl: string,
+  item: MediaRef
+): Promise<SubtitleTrack[]> {
+  try {
+    const { tracks } = await postClient(fetchImpl, baseUrl).subtitles({
+      items: [item],
+    });
+    return tracks.flatMap((track) =>
+      // La URL va directa al `<track>`, que solo lee WebVTT.
+      track.format === "vtt" && (track.item === undefined || track.item === 0)
+        ? // El id del addon no es único entre addons; la URL sí.
+          [{ id: track.uri, lang: track.lang, url: track.uri }]
+        : []
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** Parte ya descargada de un catálogo Onevid. Sin `nextCursor` no hay más. */
+export interface OnevidCatalogState {
+  items: CatalogItem[];
+  nextCursor?: string;
+}
+
+// Un addon con páginas pequeñas no debe convertir una fila en decenas de
+// llamadas.
+const MAX_CATALOG_PAGES = 5;
+
+/**
+ * Pide páginas de un catálogo hasta tener `limit` ítems o llegar al final.
+ * Continúa desde `state` si se pasa. Lanza solo si no hay nada que devolver.
+ */
+export async function extendOnevidCatalog(
+  fetchImpl: AddonFetch,
+  baseUrl: string,
+  request: { id: string; limit: number; type: "movie" | "series" },
+  state?: OnevidCatalogState
+): Promise<OnevidCatalogState> {
+  const client = createClient({ baseUrl, fetch: fetchImpl });
+  let current = state;
+  for (let page = 0; page < MAX_CATALOG_PAGES; page++) {
+    if (
+      current &&
+      (current.items.length >= request.limit || !current.nextCursor)
+    ) {
+      break;
+    }
+    const known = current?.items ?? [];
+    let result: Awaited<ReturnType<typeof client.catalog>>;
+    try {
+      result = await client.catalog({
+        cursor: current?.nextCursor,
+        id: request.id,
+        limit: request.limit - known.length,
+        type: request.type,
+      });
+    } catch (error) {
+      if (current) {
+        break;
+      }
+      throw error;
+    }
+    const seen = new Set(known.map((item) => item.id));
+    const fresh = result.items.filter((item) => !seen.has(item.id));
+    current = {
+      items: [...known, ...fresh],
+      // Una página sin ítems nuevos termina el catálogo: evita un bucle con
+      // un addon que repite el cursor.
+      nextCursor: fresh.length > 0 ? result.nextCursor : undefined,
+    };
+  }
+  return current ?? { items: [] };
+}
+
+/**
+ * Id con el que el host guarda un ítem de catálogo que no tiene id de TMDB. Es
+ * el id de IMDb si existe; si no, el id propio del addon.
+ */
+export function onevidCatalogRawId(item: CatalogItem): string {
+  return item.ids?.imdb ?? item.id;
 }
