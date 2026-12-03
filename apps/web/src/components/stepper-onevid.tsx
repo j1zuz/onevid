@@ -23,6 +23,7 @@ import {
 import {
   CircleCheck,
   EllipsisVerticalIcon,
+  KeyRoundIcon,
   LoaderIcon,
   PencilIcon,
   PlusIcon,
@@ -30,6 +31,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { AddonTokenField } from "@/components/stepper-onevid-addon-token";
 import { SetupFeedStep } from "@/components/stepper-onevid-feed-step";
 import { SetupLiveTvSources } from "@/components/stepper-onevid-live-tv";
 import {
@@ -44,8 +46,12 @@ const STEP_INDICATOR_CLASS =
   "size-5 rounded-full border-2 text-[0.6rem] data-[state=active]:border-primary data-[state=completed]:border-transparent data-[state=inactive]:border-muted data-[state=active]:bg-primary data-[state=completed]:bg-transparent data-[state=active]:text-primary-foreground data-[state=completed]:text-primary-foreground";
 
 export interface OneVidAddonSummary {
+  /** El addon declara un token en su manifest. Ausente si no usa token. */
+  auth?: { configUrl?: string; required: boolean };
   baseUrl: string;
   catalogs: AddonCatalogRef[];
+  /** Hay un token guardado. El token no llega al navegador. */
+  hasToken?: boolean;
   id: string;
   manifestId: string;
   manifestName: string;
@@ -85,6 +91,7 @@ export function SetupStepper({
   const [addingAddon, setAddingAddon] = useState(false);
   const [addonError, setAddonError] = useState("");
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [tokenAddonId, setTokenAddonId] = useState<string | null>(null);
   const [addonsEditMode, setAddonsEditMode] = useState(!setupCompleted);
   const [torboxKeyValue, setTorboxKeyValue] = useState("");
   const [torboxSaving, setTorboxSaving] = useState(false);
@@ -447,44 +454,94 @@ export function SetupStepper({
                 <ul className="flex flex-col gap-1.5">
                   {addons.map((addon) => (
                     <li
-                      className="flex items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2"
+                      className="flex flex-col gap-2 rounded-md border bg-muted/30 px-3 py-2"
                       key={addon.id}
                     >
-                      <div className="flex min-w-0 flex-col">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate font-medium text-xs">
-                            {addon.manifestName}
-                            {addon.manifestVersion && (
-                              <span className="ml-1 text-muted-foreground">
-                                v{addon.manifestVersion}
-                              </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 flex-col">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate font-medium text-xs">
+                              {addon.manifestName}
+                              {addon.manifestVersion && (
+                                <span className="ml-1 text-muted-foreground">
+                                  v{addon.manifestVersion}
+                                </span>
+                              )}
+                            </span>
+                            {addon.supportsOnevid && (
+                              <Badge
+                                className="h-4 px-1.5 text-[0.6rem]"
+                                variant="secondary"
+                              >
+                                Onevid
+                              </Badge>
                             )}
+                          </div>
+                          <span className="truncate text-[0.65rem] text-muted-foreground">
+                            {addon.baseUrl}
                           </span>
-                          {addon.supportsOnevid && (
-                            <Badge
-                              className="h-4 px-1.5 text-[0.6rem]"
-                              variant="secondary"
-                            >
-                              Onevid
-                            </Badge>
+                          {addon.auth?.required && !addon.hasToken && (
+                            <span className="text-[0.65rem] text-destructive">
+                              Falta el token
+                            </span>
                           )}
                         </div>
-                        <span className="truncate text-[0.65rem] text-muted-foreground">
-                          {addon.baseUrl}
-                        </span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {addon.auth && (
+                            <Button
+                              aria-expanded={tokenAddonId === addon.id}
+                              aria-label={
+                                addon.hasToken
+                                  ? "Cambiar el token"
+                                  : "Añadir el token"
+                              }
+                              onClick={() =>
+                                setTokenAddonId((current) =>
+                                  current === addon.id ? null : addon.id
+                                )
+                              }
+                              size="icon-xs"
+                              variant="ghost"
+                            >
+                              <KeyRoundIcon
+                                className={
+                                  addon.hasToken
+                                    ? "size-3 text-primary"
+                                    : "size-3 text-muted-foreground"
+                                }
+                              />
+                            </Button>
+                          )}
+                          <Button
+                            disabled={removingId === addon.id}
+                            onClick={() => handleRemoveAddon(addon.id)}
+                            size="icon-xs"
+                            variant="ghost"
+                          >
+                            {removingId === addon.id ? (
+                              <LoaderIcon className="size-3 animate-spin" />
+                            ) : (
+                              <TrashIcon className="size-3 text-muted-foreground" />
+                            )}
+                          </Button>
+                        </div>
                       </div>
-                      <Button
-                        disabled={removingId === addon.id}
-                        onClick={() => handleRemoveAddon(addon.id)}
-                        size="icon-xs"
-                        variant="ghost"
-                      >
-                        {removingId === addon.id ? (
-                          <LoaderIcon className="size-3 animate-spin" />
-                        ) : (
-                          <TrashIcon className="size-3 text-muted-foreground" />
-                        )}
-                      </Button>
+                      {addon.auth && tokenAddonId === addon.id && (
+                        <AddonTokenField
+                          addonId={addon.id}
+                          configUrl={addon.auth.configUrl}
+                          hasToken={addon.hasToken === true}
+                          onSaved={(hasToken) => {
+                            setAddons((prev) =>
+                              prev.map((a) =>
+                                a.id === addon.id ? { ...a, hasToken } : a
+                              )
+                            );
+                            setTokenAddonId(null);
+                            router.refresh();
+                          }}
+                        />
+                      )}
                     </li>
                   ))}
                 </ul>

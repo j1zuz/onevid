@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { parseAddonStreamId } from "@/lib/addon-media";
+import { withAddonToken } from "@/lib/addons/auth";
 import {
   createDispatchTelemetry,
   fetchAddonSources,
@@ -144,6 +145,7 @@ export async function POST(request: Request) {
           manifestName: oneVidAddon.manifestName,
           baseUrl: oneVidAddon.baseUrl,
           supportsOnevid: oneVidAddon.supportsOnevid,
+          authToken: oneVidAddon.authToken,
         })
         .from(oneVidAddon)
         .where(
@@ -161,7 +163,7 @@ export async function POST(request: Request) {
       }
       const ctx = await loadUserContext(session.user.id);
       const { sources, addonErrors } = await fetchOwnIdSources({
-        addon,
+        addon: withAddonToken(addon),
         debridProvider: ctx.debridProvider,
         episode: addonRef.episode,
         fetchImpl: safeFetch,
@@ -191,16 +193,20 @@ export async function POST(request: Request) {
           supportsStremioStreams: oneVidAddon.supportsStremioStreams,
           supportsOnevid: oneVidAddon.supportsOnevid,
           capabilities: oneVidAddon.capabilities,
+          authToken: oneVidAddon.authToken,
         })
         .from(oneVidAddon)
         .where(eq(oneVidAddon.userId, session.user.id)),
       loadUserContext(session.user.id),
     ]);
     // Un addon Onevid que solo da catálogos o subtítulos no se consulta.
-    const addons = installed.filter(
-      (addon) =>
-        !addon.supportsOnevid || onevidAddonCan(addon.capabilities, "streams")
-    );
+    const addons = installed
+      .filter(
+        (addon) =>
+          !addon.supportsOnevid ||
+          onevidAddonCan(addon.capabilities, "streams")
+      )
+      .map(withAddonToken);
 
     // Resolve IMDb once and pass to addons (better matching on Stremio-style).
     const imdbId = await resolveImdbId(ctx, ref, type);

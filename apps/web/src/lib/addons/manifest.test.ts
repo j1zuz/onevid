@@ -268,6 +268,7 @@ describe("fetchManifest con el protocolo Onevid", () => {
     const fake = fakeFetch({ [`${BASE}/v1/manifest`]: onevid });
     expect(await fetchManifest(fake.fetch, BASE)).toEqual({
       ...EXPECTED_IDENTITY,
+      auth: null,
       capabilities: {
         streams: { batch: true, maxItems: 10 },
         subtitles: true,
@@ -277,6 +278,16 @@ describe("fetchManifest con el protocolo Onevid", () => {
       supportsStreams: false,
       supportsStremioStreams: false,
     });
+  });
+
+  test("guarda el bloque `auth` del manifest Onevid", async () => {
+    const auth = {
+      type: "bearer",
+      required: true,
+      configUrl: "https://addon.example.com/token",
+    };
+    const fake = fakeFetch({ [`${BASE}/v1/manifest`]: { ...onevid, auth } });
+    expect((await fetchManifest(fake.fetch, BASE)).auth).toEqual(auth);
   });
 
   test("un addon escrito con el SDK se instala", async () => {
@@ -318,6 +329,7 @@ describe("fetchManifest con el protocolo Onevid", () => {
     const fake = fakeFetch({ [`${BASE}/manifest.json`]: stremio });
     expect(await fetchManifest(fake.fetch, BASE)).toEqual({
       ...parseAddonManifest(stremio, BASE),
+      auth: null,
       capabilities: null,
       supportsOnevid: false,
     });
@@ -327,6 +339,7 @@ describe("fetchManifest con el protocolo Onevid", () => {
     const fake = fakeFetch({ [`${BASE}/manifest`]: legacy });
     expect(await fetchManifest(fake.fetch, BASE)).toEqual({
       ...parseAddonManifest(legacy, BASE),
+      auth: null,
       capabilities: null,
       supportsOnevid: false,
     });

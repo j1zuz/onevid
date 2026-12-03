@@ -8,7 +8,7 @@ import {
 } from "@onevid/sdk";
 import type { AddonCatalogRef } from "@/lib/onevid-feed";
 import { isSafeFetchUrl } from "@/utils/ssrf-guard";
-import type { AddonFetch, OnevidCapabilities } from "./types";
+import type { AddonFetch, OnevidAuth, OnevidCapabilities } from "./types";
 
 const TRAILING_SLASH_REGEX = /\/+$/;
 const TRAILING_MANIFEST_REGEX = /\/manifest(?:\.json)?\/*$/i;
@@ -51,6 +51,8 @@ export interface ManifestResult {
 
 /** Lo que se guarda de un addon al instalarlo, en cualquier protocolo. */
 export interface InstalledManifest extends ManifestResult {
+  /** Bloque `auth` del manifest Onevid. `null` si el addon no usa token. */
+  auth: OnevidAuth | null;
   /** `capabilities` del manifest Onevid. `null` en addons Stremio y legacy. */
   capabilities: OnevidCapabilities | null;
   supportsOnevid: boolean;
@@ -299,6 +301,7 @@ function fromOnevidManifest(
   }
 
   return {
+    auth: manifest.auth ?? null,
     baseUrl,
     capabilities: manifest.capabilities,
     catalogs,
@@ -340,7 +343,12 @@ export async function fetchManifest(
     return fromOnevidManifest(onevid.manifest, onevidBaseUrl);
   }
   if (legacy.ok) {
-    return { ...legacy.result, capabilities: null, supportsOnevid: false };
+    return {
+      ...legacy.result,
+      auth: null,
+      capabilities: null,
+      supportsOnevid: false,
+    };
   }
   if (onevid.kind === "valid") {
     throw new AddonManifestError(

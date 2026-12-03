@@ -618,7 +618,16 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
 - Los `POST` no siguen redirecciones.
 - Un addon Onevid se consulta solo por este protocolo, aunque también publique
   rutas de Stremio o legacy.
-- Aún no se usan: token Bearer, Live TV y eventos.
+- Token: el host muestra el campo del token solo si el manifest tiene el
+  bloque `auth`. El usuario pega el token después de instalar el addon. El host
+  lo guarda cifrado y lo envía en `Authorization` en streams, subtítulos y
+  catálogos. No lo envía en `GET /v1/manifest`.
+- El host no comprueba el token al guardarlo. Un token incorrecto se ve como
+  un fallo `AUTH_REQUIRED` en la primera petición.
+- El navegador nunca recibe el token. Solo sabe si hay un token guardado.
+- Un addon instalado antes de esta entrega no muestra el campo del token hasta
+  que se instala de nuevo.
+- Aún no se usan: Live TV y eventos.
 
 ---
 

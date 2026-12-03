@@ -22,6 +22,16 @@ export type AddonProtocol = "legacy" | "onevid" | "stremio";
 /** `capabilities` de un manifest Onevid ya validado. */
 export type OnevidCapabilities = Manifest["capabilities"];
 
+/** Bloque `auth` de un manifest Onevid ya validado. */
+export type OnevidAuth = NonNullable<Manifest["auth"]>;
+
+/** Dónde vive un addon Onevid y con qué token se le habla. */
+export interface OnevidEndpoint {
+  baseUrl: string;
+  /** Token ya descifrado. Viaja solo en la cabecera `Authorization`. */
+  token?: string | null;
+}
+
 export interface AddonStreamsResult {
   error?: string;
   streams: StreamSource[];

@@ -16,7 +16,7 @@ import {
   type OnevidCatalogState,
   onevidCatalogRawId,
 } from "@/lib/addons/onevid";
-import type { AddonFetch } from "@/lib/addons/types";
+import type { AddonFetch, OnevidEndpoint } from "@/lib/addons/types";
 import { LruTtlCache } from "@/lib/lru-ttl-cache";
 import {
   fetchMovieMeta,
@@ -265,7 +265,7 @@ async function resolveOnevidItem(
 }
 
 async function loadOnevidCatalog(
-  addonBaseUrl: string,
+  addon: OnevidEndpoint,
   addonId: string,
   type: "movie" | "series",
   catalogId: string,
@@ -286,7 +286,7 @@ async function loadOnevidCatalog(
   try {
     const state = await extendOnevidCatalog(
       catalogFetch,
-      addonBaseUrl,
+      addon,
       { id: catalogId, limit: wanted, type },
       fresh
     );
@@ -312,6 +312,8 @@ async function loadOnevidCatalog(
 export async function fetchAddonCatalogResults(opts: {
   addonBaseUrl: string;
   addonId: string;
+  /** Token del addon Onevid, ya descifrado. */
+  addonToken?: string | null;
   catalogId: string;
   hydrateTmdb?: boolean;
   limit?: number;
@@ -324,6 +326,7 @@ export async function fetchAddonCatalogResults(opts: {
   const {
     addonBaseUrl,
     addonId,
+    addonToken,
     catalogId,
     hydrateTmdb = true,
     limit = CATALOG_ITEM_LIMIT,
@@ -335,7 +338,7 @@ export async function fetchAddonCatalogResults(opts: {
 
   if (supportsOnevid) {
     const items = await loadOnevidCatalog(
-      addonBaseUrl,
+      { baseUrl: addonBaseUrl, token: addonToken },
       addonId,
       type,
       catalogId,

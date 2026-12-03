@@ -32,6 +32,8 @@ export interface FeedAddonRef {
   catalogs: AddonCatalogRef[];
   manifestName: string;
   supportsOnevid?: boolean;
+  /** Token del addon Onevid, ya descifrado. Solo en el servidor. */
+  token?: string | null;
 }
 
 /** Items del carrusel destacado (trending película/serie intercalados). */
@@ -113,6 +115,7 @@ function resolveRow(
     return fetchAddonCatalogResults({
       addonBaseUrl: addon.baseUrl,
       addonId: row.addonId ?? "",
+      addonToken: addon.token,
       catalogId: row.addonCatalogId ?? "",
       limit: itemsPerRow,
       supportsOnevid: addon.supportsOnevid,

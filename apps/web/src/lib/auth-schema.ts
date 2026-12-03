@@ -10,7 +10,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { OnevidCapabilities } from "@/lib/addons/types";
+import type { OnevidAuth, OnevidCapabilities } from "@/lib/addons/types";
 import type { AddonCatalogRef, OneVidFeedRow } from "@/lib/onevid-feed";
 import type { QualityPref } from "@/lib/stream-quality";
 
@@ -208,6 +208,11 @@ export const oneVidAddon = pgTable(
     // su manifest. NULL en los addons Stremio y legacy.
     supportsOnevid: boolean("supports_onevid").default(false).notNull(),
     capabilities: jsonb("capabilities").$type<OnevidCapabilities>(),
+    // Token Bearer que el addon Onevid dio al usuario. Cifrado con secret-box;
+    // se lee solo con `readAddonToken` y nunca sale del servidor.
+    authToken: text("auth_token"),
+    // Bloque `auth` del manifest Onevid. NULL si el addon no usa token.
+    manifestAuth: jsonb("manifest_auth").$type<OnevidAuth>(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()

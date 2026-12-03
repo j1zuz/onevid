@@ -134,6 +134,17 @@ export function decryptSecret(stored: string): string | null {
   return stored;
 }
 
+/**
+ * Lee el token de un addon. Lectura estricta: solo el formato v2. Un valor en
+ * claro o v1 no se usa, porque esta columna nunca tuvo esos formatos.
+ */
+export function readAddonToken(
+  stored: string | null | undefined
+): string | null {
+  if (!stored?.startsWith(PREFIX_V2)) return null;
+  return decryptWith(stored, PREFIX_V2, keyV2()) || null;
+}
+
 /** Lee la key de TorBox de una fila, descifrandola si hace falta. */
 export function readTorboxKey(stored: string | null | undefined): string | null {
   if (!stored) return null;

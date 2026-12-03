@@ -28,6 +28,7 @@ import type {
   AddonFetchOptions,
   AddonStreamsResult,
   OnevidCapabilities,
+  OnevidEndpoint,
   ParsedStreamRef,
 } from "./types";
 
@@ -133,16 +134,20 @@ export function onevidAddonCan(
   return Boolean(capabilities && hasCapability({ capabilities }, name));
 }
 
-/** Los POST no siguen redirecciones: el cuerpo no debe llegar a otro destino. */
+/**
+ * Los POST no siguen redirecciones: ni el cuerpo ni el token deben llegar a
+ * otro destino.
+ */
 function postClient(
   fetchImpl: AddonFetch,
-  baseUrl: string,
+  addon: OnevidEndpoint,
   options?: AddonFetchOptions
 ) {
   return createClient({
-    baseUrl,
+    baseUrl: addon.baseUrl,
     fetch: (url, init) =>
       fetchImpl(url, { ...init, redirect: "manual" }, options),
+    token: addon.token ?? undefined,
   });
 }
 
@@ -267,14 +272,14 @@ export function nextEpisodeOf(item: MediaRef): MediaRef | undefined {
 /** Pide las fuentes de un título a un addon Onevid. Nunca lanza. */
 export async function fetchOnevidStreams(
   fetchImpl: AddonFetch,
-  baseUrl: string,
+  addon: OnevidEndpoint,
   item: MediaRef,
   debridProvider: DebridProvider | null,
   deadlineMs = STREAMS_DEADLINE_MS
 ): Promise<OnevidStreamsResult> {
   // El cuerpo se lee mientras llega: si el plazo termina, las fuentes que el
   // addon ya envió (NDJSON) se conservan.
-  const client = postClient(fetchImpl, baseUrl, {
+  const client = postClient(fetchImpl, addon, {
     stream: true,
     timeoutMs: deadlineMs + TIMEOUT_MARGIN_MS,
   });
@@ -327,11 +332,11 @@ export async function fetchOnevidStreams(
  */
 export async function fetchOnevidSubtitles(
   fetchImpl: AddonFetch,
-  baseUrl: string,
+  addon: OnevidEndpoint,
   item: MediaRef
 ): Promise<SubtitleTrack[]> {
   try {
-    const { tracks } = await postClient(fetchImpl, baseUrl).subtitles({
+    const { tracks } = await postClient(fetchImpl, addon).subtitles({
       items: [item],
     });
     return tracks.flatMap((track) =>
@@ -362,11 +367,16 @@ const MAX_CATALOG_PAGES = 5;
  */
 export async function extendOnevidCatalog(
   fetchImpl: AddonFetch,
-  baseUrl: string,
+  addon: OnevidEndpoint,
   request: { id: string; limit: number; type: "movie" | "series" },
   state?: OnevidCatalogState
 ): Promise<OnevidCatalogState> {
-  const client = createClient({ baseUrl, fetch: fetchImpl });
+  // En un GET, `safeFetch` quita el token si el addon redirige a otro origen.
+  const client = createClient({
+    baseUrl: addon.baseUrl,
+    fetch: fetchImpl,
+    token: addon.token ?? undefined,
+  });
   let current = state;
   for (let page = 0; page < MAX_CATALOG_PAGES; page++) {
     if (

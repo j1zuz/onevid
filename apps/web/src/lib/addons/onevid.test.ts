@@ -24,6 +24,7 @@ import { MAGNET } from "./test-helpers";
 import type { AddonFetch, AddonFetchOptions } from "./types";
 
 const BASE = "https://onevid-addon.example.com";
+const ADDON = { baseUrl: BASE };
 const REF = { tmdbId: "603" };
 const IMDB = "tt0133093";
 
@@ -33,6 +34,7 @@ const HTTP_STREAM: Stream = {
 };
 
 interface RecordedCall {
+  authorization?: string;
   body: unknown;
   options?: AddonFetchOptions;
   redirect: RequestInit["redirect"];
@@ -65,7 +67,9 @@ function sdkAddonWith(
   );
   const calls: RecordedCall[] = [];
   const fetch: AddonFetch = (url, init, options) => {
+    const authorization = new Headers(init?.headers).get("authorization");
     calls.push({
+      ...(authorization && { authorization }),
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
       ...(options && { options }),
       redirect: init?.redirect,
@@ -88,7 +92,7 @@ function run(
 ) {
   return fetchOnevidStreams(
     fetchImpl,
-    BASE,
+    ADDON,
     buildOnevidMediaRef("movie", REF, IMDB),
     debridProvider,
     deadlineMs
@@ -290,7 +294,7 @@ describe("fetchOnevidStreams", () => {
       { tmdbId: "1399", season: 1, episode: 5 },
       "tt0944947"
     );
-    await fetchOnevidStreams(addon.fetch, BASE, episode, null);
+    await fetchOnevidStreams(addon.fetch, ADDON, episode, null);
     expect(addon.calls[0].body).toEqual({
       items: [episode],
       prefetch: [{ ...episode, episode: 6 }],
@@ -514,6 +518,49 @@ describe("fetchOnevidStreams", () => {
   });
 });
 
+describe("token del addon", () => {
+  const TOKEN = "secreto-123";
+  const WITH_TOKEN = { baseUrl: BASE, token: TOKEN };
+  const ITEM = buildOnevidMediaRef("movie", REF, IMDB);
+
+  test("va en la cabecera `Authorization` de cada recurso", async () => {
+    const addon = sdkAddonWith(
+      {
+        catalog: () => ({ items: [] }),
+        streams: () => [HTTP_STREAM],
+        subtitles: () => [],
+      },
+      [{ type: "movie", id: "top", name: "Top" }]
+    );
+    await fetchOnevidStreams(addon.fetch, WITH_TOKEN, ITEM, null);
+    await fetchOnevidSubtitles(addon.fetch, WITH_TOKEN, ITEM);
+    await extendOnevidCatalog(addon.fetch, WITH_TOKEN, {
+      id: "top",
+      type: "movie",
+      limit: 5,
+    });
+    expect(addon.calls.map((call) => call.authorization)).toEqual([
+      `Bearer ${TOKEN}`,
+      `Bearer ${TOKEN}`,
+      `Bearer ${TOKEN}`,
+    ]);
+  });
+
+  test("no va en la URL ni en el cuerpo", async () => {
+    const addon = sdkAddon(() => [HTTP_STREAM]);
+    await fetchOnevidStreams(addon.fetch, WITH_TOKEN, ITEM, null);
+    const [call] = addon.calls;
+    expect(call.url).not.toContain(TOKEN);
+    expect(JSON.stringify(call.body)).not.toContain(TOKEN);
+  });
+
+  test("sin token no hay cabecera `Authorization`", async () => {
+    const addon = sdkAddon(() => [HTTP_STREAM]);
+    await fetchOnevidStreams(addon.fetch, { baseUrl: BASE, token: null }, ITEM, null);
+    expect(addon.calls[0].authorization).toBeUndefined();
+  });
+});
+
 describe("buildOnevidOwnMediaRef", () => {
   test("un id propio va en ids.addon", () => {
     expect(
@@ -576,7 +623,7 @@ describe("fetchOnevidSubtitles", () => {
         { lang: "en", format: "srt", uri: "https://cdn.example.com/en.srt" },
       ],
     });
-    expect(await fetchOnevidSubtitles(addon.fetch, BASE, ITEM)).toEqual([
+    expect(await fetchOnevidSubtitles(addon.fetch, ADDON, ITEM)).toEqual([
       {
         id: "https://cdn.example.com/es.vtt",
         lang: "es",
@@ -602,7 +649,7 @@ describe("fetchOnevidSubtitles", () => {
     const fetchImpl = rawAddon(() =>
       Response.json({ tracks: [track(0), track(1)] })
     );
-    const tracks = await fetchOnevidSubtitles(fetchImpl, BASE, ITEM);
+    const tracks = await fetchOnevidSubtitles(fetchImpl, ADDON, ITEM);
     expect(tracks.map((track) => track.url)).toEqual([
       "https://cdn.example.com/0.vtt",
     ]);
@@ -610,12 +657,12 @@ describe("fetchOnevidSubtitles", () => {
 
   test("un addon sin subtítulos no da pistas", async () => {
     const addon = sdkAddon(() => [HTTP_STREAM]);
-    expect(await fetchOnevidSubtitles(addon.fetch, BASE, ITEM)).toEqual([]);
+    expect(await fetchOnevidSubtitles(addon.fetch, ADDON, ITEM)).toEqual([]);
   });
 
   test("un fallo de red no lanza", async () => {
     const fetchImpl: AddonFetch = () => Promise.reject(new Error("offline"));
-    expect(await fetchOnevidSubtitles(fetchImpl, BASE, ITEM)).toEqual([]);
+    expect(await fetchOnevidSubtitles(fetchImpl, ADDON, ITEM)).toEqual([]);
   });
 });
 
@@ -648,7 +695,7 @@ describe("extendOnevidCatalog", () => {
 
   test("pide páginas con el cursor hasta llegar al final", async () => {
     const addon = pagedAddon(5, 2);
-    const state = await extendOnevidCatalog(addon.fetch, BASE, {
+    const state = await extendOnevidCatalog(addon.fetch, ADDON, {
       ...REQUEST,
       limit: 5,
     });
@@ -669,7 +716,7 @@ describe("extendOnevidCatalog", () => {
 
   test("se detiene al llegar al límite y guarda el cursor", async () => {
     const addon = pagedAddon(10, 10);
-    const state = await extendOnevidCatalog(addon.fetch, BASE, {
+    const state = await extendOnevidCatalog(addon.fetch, ADDON, {
       ...REQUEST,
       limit: 3,
     });
@@ -680,13 +727,13 @@ describe("extendOnevidCatalog", () => {
 
   test("continúa desde el estado anterior", async () => {
     const addon = pagedAddon(10, 10);
-    const first = await extendOnevidCatalog(addon.fetch, BASE, {
+    const first = await extendOnevidCatalog(addon.fetch, ADDON, {
       ...REQUEST,
       limit: 3,
     });
     const second = await extendOnevidCatalog(
       addon.fetch,
-      BASE,
+      ADDON,
       { ...REQUEST, limit: 6 },
       first
     );
@@ -706,7 +753,7 @@ describe("extendOnevidCatalog", () => {
     const state = { items: [item(0), item(1)], nextCursor: "2" };
     const result = await extendOnevidCatalog(
       addon.fetch,
-      BASE,
+      ADDON,
       { ...REQUEST, limit: 2 },
       state
     );
@@ -719,7 +766,7 @@ describe("extendOnevidCatalog", () => {
       { catalog: () => ({ items: [item(0), item(1)], nextCursor: "again" }) },
       CATALOGS
     );
-    const state = await extendOnevidCatalog(addon.fetch, BASE, {
+    const state = await extendOnevidCatalog(addon.fetch, ADDON, {
       ...REQUEST,
       limit: 20,
     });
@@ -730,7 +777,7 @@ describe("extendOnevidCatalog", () => {
 
   test("no pide más de cinco páginas", async () => {
     const addon = pagedAddon(50, 1);
-    const state = await extendOnevidCatalog(addon.fetch, BASE, {
+    const state = await extendOnevidCatalog(addon.fetch, ADDON, {
       ...REQUEST,
       limit: 20,
     });
@@ -753,7 +800,7 @@ describe("extendOnevidCatalog", () => {
       },
       CATALOGS
     );
-    const state = await extendOnevidCatalog(addon.fetch, BASE, {
+    const state = await extendOnevidCatalog(addon.fetch, ADDON, {
       ...REQUEST,
       limit: 5,
     });
@@ -770,7 +817,7 @@ describe("extendOnevidCatalog", () => {
       CATALOGS
     );
     await expect(
-      extendOnevidCatalog(addon.fetch, BASE, { ...REQUEST, limit: 5 })
+      extendOnevidCatalog(addon.fetch, ADDON, { ...REQUEST, limit: 5 })
     ).rejects.toThrow();
   });
 });

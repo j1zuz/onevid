@@ -25,6 +25,8 @@ export interface DispatchAddon {
   manifestName: string;
   /** Addon Onevid: se consulta solo por ese protocolo. */
   supportsOnevid?: boolean;
+  /** Token del addon, ya descifrado. Solo viaja por el protocolo Onevid. */
+  token?: string | null;
   /**
    * El manifest declara el endpoint legacy. No decide nada: el endpoint legacy
    * se llama igual en todos los addons Stremio y legacy. Solo evita contar como
@@ -115,7 +117,7 @@ export async function fetchAddonSources(opts: {
       if (addon.supportsOnevid) {
         const result = await fetchOnevidStreams(
           fetchImpl,
-          addon.baseUrl,
+          addon,
           buildOnevidMediaRef(type, ref, imdbId),
           debridProvider
         );
@@ -234,7 +236,7 @@ export async function fetchAddonSources(opts: {
 export async function fetchOwnIdSources(opts: {
   addon: Pick<
     DispatchAddon,
-    "baseUrl" | "id" | "manifestName" | "supportsOnevid"
+    "baseUrl" | "id" | "manifestName" | "supportsOnevid" | "token"
   >;
   debridProvider: DebridProvider | null;
   episode: number | undefined;
@@ -248,7 +250,7 @@ export async function fetchOwnIdSources(opts: {
   const result = addon.supportsOnevid
     ? await fetchOnevidStreams(
         fetchImpl,
-        addon.baseUrl,
+        addon,
         buildOnevidOwnMediaRef(type, rawId, season, episode),
         debridProvider
       )

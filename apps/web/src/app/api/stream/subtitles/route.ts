@@ -8,6 +8,7 @@ import {
   onevidAddonCan,
 } from "@/lib/addons/onevid";
 import { fetchStremioSubtitles, type SubtitleTrack } from "@/lib/addons/stremio";
+import { withAddonToken } from "@/lib/addons/auth";
 import { auth } from "@/lib/auth";
 import { activeProfileIsKids } from "@/lib/onevid-profile";
 import { oneVidAddon } from "@/lib/auth-schema";
@@ -102,8 +103,9 @@ export async function POST(request: Request) {
       return Response.json({ error: "kids_restricted" }, { status: 403 });
     }
     if (addonRef) {
-      const [addon] = await db
+      const [row] = await db
         .select({
+          authToken: oneVidAddon.authToken,
           baseUrl: oneVidAddon.baseUrl,
           capabilities: oneVidAddon.capabilities,
           supportsOnevid: oneVidAddon.supportsOnevid,
@@ -116,9 +118,10 @@ export async function POST(request: Request) {
           )
         )
         .limit(1);
-      if (!addon) {
+      if (!row) {
         return Response.json({ subtitles: [] });
       }
+      const addon = withAddonToken(row);
       if (
         addon.supportsOnevid &&
         !onevidAddonCan(addon.capabilities, "subtitles")
@@ -128,7 +131,7 @@ export async function POST(request: Request) {
       const tracks = addon.supportsOnevid
         ? await fetchOnevidSubtitles(
             safeFetch,
-            addon.baseUrl,
+            addon,
             buildOnevidOwnMediaRef(
               type,
               addonRef.rawId,
@@ -151,14 +154,16 @@ export async function POST(request: Request) {
       return Response.json({ error: "Unsupported id format" }, { status: 400 });
     }
 
-    const addons = await db
+    const rows = await db
       .select({
+        authToken: oneVidAddon.authToken,
         baseUrl: oneVidAddon.baseUrl,
         capabilities: oneVidAddon.capabilities,
         supportsOnevid: oneVidAddon.supportsOnevid,
       })
       .from(oneVidAddon)
       .where(eq(oneVidAddon.userId, session.user.id));
+    const addons = rows.map(withAddonToken);
 
     if (addons.length === 0) {
       return Response.json({ subtitles: [] });
@@ -188,7 +193,7 @@ export async function POST(request: Request) {
       addons.map((addon) => {
         if (addon.supportsOnevid) {
           return onevidAddonCan(addon.capabilities, "subtitles")
-            ? fetchOnevidSubtitles(safeFetch, addon.baseUrl, onevidItem)
+            ? fetchOnevidSubtitles(safeFetch, addon, onevidItem)
             : [];
         }
         // El protocolo Stremio no admite el id numérico de TMDB, así que sin

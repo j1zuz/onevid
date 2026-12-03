@@ -1,6 +1,7 @@
 import { count, desc, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { type CapabilityName, hasCapability } from "@onevid/sdk";
+import { summarizeAddonAuth } from "@/lib/addons/auth";
 import {
   AddonManifestError,
   type AddonManifestErrorReason,
@@ -114,13 +115,20 @@ export async function GET() {
       supportsOnevid: oneVidAddon.supportsOnevid,
       catalogs: oneVidAddon.catalogs,
       createdAt: oneVidAddon.createdAt,
+      authToken: oneVidAddon.authToken,
+      manifestAuth: oneVidAddon.manifestAuth,
     })
     .from(oneVidAddon)
     .where(eq(oneVidAddon.userId, session.user.id))
     .orderBy(desc(oneVidAddon.createdAt));
 
   return Response.json({
-    items: rows.map((row) => ({ ...row, catalogs: row.catalogs ?? [] })),
+    // El token cifrado no sale del servidor: el cliente solo ve `hasToken`.
+    items: rows.map(({ authToken, manifestAuth, ...row }) => ({
+      ...row,
+      ...summarizeAddonAuth({ authToken, manifestAuth }),
+      catalogs: row.catalogs ?? [],
+    })),
   });
 }
 
@@ -208,6 +216,7 @@ export async function POST(request: Request) {
       supportsStremioStreams: metadata.supportsStremioStreams,
       supportsOnevid: metadata.supportsOnevid,
       capabilities: metadata.capabilities,
+      manifestAuth: metadata.auth,
       catalogs: metadata.catalogs,
       createdAt: now,
       updatedAt: now,
@@ -242,6 +251,10 @@ export async function POST(request: Request) {
         supportsStremioStreams: metadata.supportsStremioStreams,
         supportsOnevid: metadata.supportsOnevid,
         createdAt: now,
+        ...summarizeAddonAuth({
+          authToken: null,
+          manifestAuth: metadata.auth,
+        }),
       },
     },
     { status: 201 }

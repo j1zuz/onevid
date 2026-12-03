@@ -282,6 +282,36 @@ describe("fetchAddonSources con addons Onevid", () => {
     expect(mixed.calls).toEqual([`${ONEVID.baseUrl}/v1/streams`]);
   });
 
+  test("el token va solo al protocolo Onevid", async () => {
+    const seen: Array<{ authorization: string | null; url: string }> = [];
+    const mixed = mixedFetch(() => []);
+    const fetch: AddonFetch = (url, init, options) => {
+      seen.push({
+        authorization: new Headers(init?.headers).get("authorization"),
+        url,
+      });
+      return mixed.fetch(url, init, options);
+    };
+    await fetchAddonSources({
+      addons: [
+        { ...ONEVID, token: "secreto-123" },
+        { ...DECLARED_LEGACY, token: "secreto-123" },
+        { ...STREMIO, token: "secreto-123" },
+      ],
+      debridProvider: null,
+      fetchImpl: fetch,
+      imdbId: IMDB,
+      ref: REF,
+      type: "movie",
+    });
+    expect(seen.length).toBeGreaterThan(1);
+    for (const call of seen) {
+      expect(call.authorization).toBe(
+        call.url.startsWith(`${ONEVID.baseUrl}/`) ? "Bearer secreto-123" : null
+      );
+    }
+  });
+
   test("addons mixtos: Onevid, Stremio y legacy dan una sola lista", async () => {
     const mixed = mixedFetch(
       () => [
