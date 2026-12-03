@@ -53,7 +53,8 @@ export function withAddon(
 ): StreamWithAddon {
   return {
     ...stream,
-    quality: parseQualityTier(stream),
+    // Un addon Onevid ya declara la calidad; los demás la llevan en el texto.
+    quality: stream.quality ?? parseQualityTier(stream),
     addonName: addon.manifestName,
     addonId: addon.id,
     sourceIndex,

@@ -6,14 +6,84 @@ import type {
 } from "@/types/stream";
 import { fetchLegacyStreams } from "./legacy";
 import { withAddon } from "./normalize";
+import { fetchOnevidStreams } from "./onevid";
 import { fetchStremioStreams, fetchStremioStreamsByRawId } from "./stremio";
-import type { AddonFetch, ParsedStreamRef } from "./types";
+import type {
+  AddonFetch,
+  AddonProtocol,
+  AddonStreamsResult,
+  ParsedStreamRef,
+} from "./types";
 
 export interface DispatchAddon {
   baseUrl: string;
   id: string;
   manifestName: string;
+  /** Addon Onevid: se consulta solo por ese protocolo. */
+  supportsOnevid?: boolean;
+  /**
+   * El manifest declara el endpoint legacy. No decide nada: el endpoint legacy
+   * se llama igual en todos los addons Stremio y legacy. Solo evita contar como
+   * fallo legacy el 404 de un addon que nunca lo declaró.
+   */
+  supportsStreams?: boolean;
   supportsStremioStreams: boolean;
+}
+
+type ProtocolCounts = Record<AddonProtocol, number>;
+
+/**
+ * Datos de una petición para analítica. Solo números y listas fijas: sin URLs,
+ * sin títulos y sin ids de contenido.
+ */
+export interface DispatchTelemetry {
+  addonsByProtocol: ProtocolCounts;
+  /** Streams Onevid que no cumplen el protocolo. */
+  droppedInvalid: number;
+  /** Streams Onevid válidos que el host todavía no puede reproducir. */
+  droppedUnsupported: number;
+  errorCodes: Set<string>;
+  failedByProtocol: ProtocolCounts;
+  /** Protocolo del que salió cada fuente. Sigue válido después de ordenar. */
+  protocolOf: WeakMap<StreamWithAddon, AddonProtocol>;
+  sourcesByProtocol: ProtocolCounts;
+}
+
+export function createDispatchTelemetry(): DispatchTelemetry {
+  const counts = (): ProtocolCounts => ({ legacy: 0, onevid: 0, stremio: 0 });
+  return {
+    addonsByProtocol: counts(),
+    droppedInvalid: 0,
+    droppedUnsupported: 0,
+    errorCodes: new Set(),
+    failedByProtocol: counts(),
+    protocolOf: new WeakMap(),
+    sourcesByProtocol: counts(),
+  };
+}
+
+function recordAttempt(
+  telemetry: DispatchTelemetry | undefined,
+  protocol: AddonProtocol,
+  result: AddonStreamsResult
+) {
+  if (!telemetry) {
+    return;
+  }
+  telemetry.addonsByProtocol[protocol] += 1;
+  telemetry.sourcesByProtocol[protocol] += result.streams.length;
+  if (!result.success) {
+    telemetry.failedByProtocol[protocol] += 1;
+  }
+}
+
+interface AddonOutcome {
+  addon: DispatchAddon;
+  error?: string;
+  /** Protocolo de cada entrada de `streams`, en el mismo orden. */
+  protocols: AddonProtocol[];
+  streams: AddonStreamsResult["streams"];
+  success: boolean;
 }
 
 export interface AddonSourcesResult {
@@ -29,12 +99,42 @@ export async function fetchAddonSources(opts: {
   fetchImpl: AddonFetch;
   imdbId: string | undefined;
   ref: ParsedStreamRef;
+  /** Si se pasa, se rellena con los datos de esta petición. */
+  telemetry?: DispatchTelemetry;
   type: StreamType;
 }): Promise<AddonSourcesResult> {
-  const { addons, debridProvider, fetchImpl, imdbId, ref, type } = opts;
+  const { addons, debridProvider, fetchImpl, imdbId, ref, telemetry, type } =
+    opts;
 
   const addonResults = await Promise.allSettled(
-    addons.map(async (addon) => {
+    addons.map(async (addon): Promise<AddonOutcome> => {
+      if (addon.supportsOnevid) {
+        const result = await fetchOnevidStreams(
+          fetchImpl,
+          addon.baseUrl,
+          type,
+          ref,
+          imdbId,
+          debridProvider
+        );
+        recordAttempt(telemetry, "onevid", result);
+        if (telemetry) {
+          telemetry.droppedInvalid += result.droppedInvalid;
+          telemetry.droppedUnsupported += result.droppedUnsupported;
+          for (const code of result.errorCodes) {
+            telemetry.errorCodes.add(code);
+          }
+        }
+        return {
+          addon,
+          error: result.error,
+          protocols: result.streams.map(() => "onevid"),
+          streams: result.streams,
+          success: result.success,
+        };
+      }
+
+      const protocols: AddonProtocol[] = ["legacy"];
       const attempts = [
         fetchLegacyStreams(
           fetchImpl,
@@ -46,6 +146,7 @@ export async function fetchAddonSources(opts: {
         ),
       ];
       if (addon.supportsStremioStreams) {
+        protocols.push("stremio");
         attempts.push(
           fetchStremioStreams(
             fetchImpl,
@@ -59,6 +160,14 @@ export async function fetchAddonSources(opts: {
       }
 
       const results = await Promise.all(attempts);
+      results.forEach((result, index) => {
+        const protocol = protocols[index];
+        const declared =
+          protocol !== "legacy" || addon.supportsStreams !== false;
+        if (declared || result.success) {
+          recordAttempt(telemetry, protocol, result);
+        }
+      });
       // Basta con que un protocolo responda bien: un addon puede fallar en
       // uno (p. ej. Stremio 404 si no expone ese recurso) y traer streams
       // en el otro. Solo se reporta error si TODOS los intentos fallaron;
@@ -68,6 +177,9 @@ export async function fetchAddonSources(opts: {
       if (anySuccess) {
         return {
           addon,
+          protocols: results.flatMap((r, index) =>
+            r.streams.map(() => protocols[index])
+          ),
           success: true,
           streams: results.flatMap((r) => r.streams),
         };
@@ -75,7 +187,7 @@ export async function fetchAddonSources(opts: {
 
       const error =
         results.map((r) => r.error).find(Boolean) ?? "Unknown error";
-      return { addon, success: false, streams: [], error };
+      return { addon, success: false, streams: [], protocols: [], error };
     })
   );
 
@@ -92,7 +204,7 @@ export async function fetchAddonSources(opts: {
       continue;
     }
 
-    const { addon, success, streams, error } = result.value;
+    const { addon, success, streams, protocols, error } = result.value;
 
     if (!success || error) {
       addonErrors.push({
@@ -104,7 +216,9 @@ export async function fetchAddonSources(opts: {
     }
 
     for (let i = 0; i < streams.length; i++) {
-      sources.push(withAddon(streams[i], addon, i));
+      const source = withAddon(streams[i], addon, i);
+      telemetry?.protocolOf.set(source, protocols[i]);
+      sources.push(source);
     }
   }
 

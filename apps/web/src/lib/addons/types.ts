@@ -7,6 +7,8 @@ import type { StreamSource } from "@/types/stream";
  */
 export type AddonFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
+export type AddonProtocol = "legacy" | "onevid" | "stremio";
+
 /** `capabilities` de un manifest Onevid ya validado. */
 export type OnevidCapabilities = Manifest["capabilities"];
 

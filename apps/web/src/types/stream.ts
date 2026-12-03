@@ -15,6 +15,11 @@ export type QualityTier =
 
 export interface StreamSource {
   behaviors?: string[];
+  /**
+   * La fuente arranca sin descargar (ya está en el debrid). Solo lo saben los
+   * addons Onevid; ausente significa "no verificado".
+   */
+  cached?: boolean;
   description?: string;
   extra?: Record<string, unknown>;
   /**

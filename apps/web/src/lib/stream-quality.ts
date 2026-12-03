@@ -107,13 +107,17 @@ export function normalizeQualityPref(
 /**
  * Reordena las fuentes según la preferencia del usuario. El orden es ESTABLE:
  * dentro de un mismo escalón se respeta el orden en que llegaron del addon, que
- * es la única señal de "cuál recomienda el proveedor" que tenemos.
+ * es la única señal de "cuál recomienda el proveedor" que tenemos. La única
+ * excepción es `cached`: dentro de un escalón, las fuentes que ya están en el
+ * debrid van primero porque arrancan sin descargar. Nunca saltan de escalón.
  *
  * Los escalones apagados se filtran, PERO si el filtro dejara la lista vacía se
  * devuelve la lista completa: quedarse sin fuentes rompe la reproducción, y eso
  * es peor que ofrecer una calidad que el usuario prefería no ver.
  */
-export function sortSourcesByQuality<T extends { quality?: QualityTier }>(
+export function sortSourcesByQuality<
+  T extends { cached?: boolean; quality?: QualityTier },
+>(
   sources: T[],
   pref: QualityPref[]
 ): T[] {
@@ -134,7 +138,12 @@ export function sortSourcesByQuality<T extends { quality?: QualityTier }>(
     .sort((a, b) => {
       const rankA = rank.get(a.source.quality ?? "unknown") ?? rank.size;
       const rankB = rank.get(b.source.quality ?? "unknown") ?? rank.size;
-      return rankA === rankB ? a.index - b.index : rankA - rankB;
+      if (rankA !== rankB) {
+        return rankA - rankB;
+      }
+      const cachedA = a.source.cached === true ? 0 : 1;
+      const cachedB = b.source.cached === true ? 0 : 1;
+      return cachedA === cachedB ? a.index - b.index : cachedA - cachedB;
     })
     .map((entry) => entry.source);
 }

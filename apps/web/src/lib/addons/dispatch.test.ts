@@ -1,16 +1,20 @@
 // @ts-expect-error -- Bun provides this runner at runtime; this repo does not install Bun type declarations.
 import { describe, expect, test } from "bun:test";
+import type { Stream } from "@onevid/sdk";
+import { createAddon, OnevidAddonError } from "@onevid/sdk/server";
 import { buildDebridResolveUrl } from "@/lib/debrid";
 import {
   DEFAULT_QUALITY_ORDER,
   sortSourcesByQuality,
 } from "@/lib/stream-quality";
 import {
+  createDispatchTelemetry,
   type DispatchAddon,
   fetchAddonSources,
   fetchOwnIdSources,
 } from "./dispatch";
 import { fakeFetch, MAGNET } from "./test-helpers";
+import type { AddonFetch } from "./types";
 
 const LEGACY: DispatchAddon = {
   baseUrl: "https://legacy.example.com",
@@ -201,6 +205,284 @@ describe("fetchAddonSources", () => {
     expect(await run([], fakeFetch({}))).toEqual({
       sources: [],
       addonErrors: [],
+    });
+  });
+});
+
+describe("fetchAddonSources con addons Onevid", () => {
+  const ONEVID: DispatchAddon = {
+    baseUrl: "https://onevid.example.com",
+    id: "addon-onevid",
+    manifestName: "Onevid",
+    supportsOnevid: true,
+    supportsStreams: false,
+    supportsStremioStreams: false,
+  };
+  const DECLARED_LEGACY: DispatchAddon = { ...LEGACY, supportsStreams: true };
+  const UNDECLARED_STREMIO: DispatchAddon = {
+    ...STREMIO,
+    supportsStreams: false,
+  };
+
+  /**
+   * Addon hecho con el SDK en `ONEVID.baseUrl`. Las demás URLs van a `routes`,
+   * como en las pruebas de arriba. `calls` guarda todas las URLs pedidas.
+   */
+  function mixedFetch(
+    streams: () => Stream[],
+    routes: Parameters<typeof fakeFetch>[0] = {}
+  ) {
+    const onevid = createAddon(
+      {
+        id: "com.example.onevid",
+        name: "Onevid",
+        version: "1.0.0",
+        description: "Addon de prueba",
+      },
+      {
+        onError: () => {
+          /* los errores esperados no van a la consola */
+        },
+        streams,
+      }
+    );
+    const fake = fakeFetch(routes);
+    const fetch: AddonFetch = (url, init) => {
+      if (url.startsWith(`${ONEVID.baseUrl}/`)) {
+        fake.calls.push(url);
+        return onevid(new Request(url, init));
+      }
+      return fake.fetch(url, init);
+    };
+    return { calls: fake.calls, fetch };
+  }
+
+  function runMixed(
+    addons: DispatchAddon[],
+    mixed: ReturnType<typeof mixedFetch>,
+    telemetry = createDispatchTelemetry()
+  ) {
+    return fetchAddonSources({
+      addons,
+      debridProvider: "torbox",
+      fetchImpl: mixed.fetch,
+      imdbId: IMDB,
+      ref: REF,
+      telemetry,
+      type: "movie",
+    }).then((result) => ({ ...result, telemetry }));
+  }
+
+  test("un addon Onevid se consulta solo por su protocolo", async () => {
+    const mixed = mixedFetch(() => []);
+    await runMixed(
+      [{ ...ONEVID, supportsStreams: true, supportsStremioStreams: true }],
+      mixed
+    );
+    expect(mixed.calls).toEqual([`${ONEVID.baseUrl}/v1/streams`]);
+  });
+
+  test("addons mixtos: Onevid, Stremio y legacy dan una sola lista", async () => {
+    const mixed = mixedFetch(
+      () => [
+        {
+          id: "a",
+          title: "Typed",
+          playback: { kind: "http", uri: "https://cdn.example.com/o.mkv" },
+          video: { resolution: "2160" },
+        },
+        { id: "m", title: "Torrent", playback: { kind: "magnet", uri: MAGNET } },
+      ],
+      {
+        [legacyUrl(DECLARED_LEGACY)]: {
+          sources: [{ title: "L 720p", url: "https://cdn.example.com/l.mp4" }],
+        },
+        [stremioUrl(STREMIO)]: {
+          streams: [{ title: "S 1080p", url: "https://cdn.example.com/s.mkv" }],
+        },
+      }
+    );
+    const { addonErrors, sources, telemetry } = await runMixed(
+      [DECLARED_LEGACY, ONEVID, UNDECLARED_STREMIO],
+      mixed
+    );
+
+    expect(addonErrors).toEqual([]);
+    expect(sources).toEqual([
+      {
+        title: "L 720p",
+        url: "https://cdn.example.com/l.mp4",
+        behaviors: [],
+        quality: "720",
+        addonName: "Legacy",
+        addonId: "addon-legacy",
+        sourceIndex: 0,
+      },
+      {
+        title: "Typed",
+        url: "https://cdn.example.com/o.mkv",
+        quality: "2160",
+        addonName: "Onevid",
+        addonId: "addon-onevid",
+        sourceIndex: 0,
+      },
+      {
+        title: "Torrent",
+        url: buildDebridResolveUrl("torbox", MAGNET) as string,
+        quality: "unknown",
+        addonName: "Onevid",
+        addonId: "addon-onevid",
+        sourceIndex: 1,
+      },
+      {
+        title: "S 1080p",
+        url: "https://cdn.example.com/s.mkv",
+        name: undefined,
+        quality: "1080",
+        addonName: "Stremio",
+        addonId: "addon-stremio",
+        sourceIndex: 0,
+      },
+    ]);
+
+    // El endpoint legacy se llama igual en el addon Stremio, pero su 404 no
+    // cuenta como fallo legacy: el manifest no lo declara.
+    expect(mixed.calls).toContain(legacyUrl(STREMIO));
+    expect(telemetry.addonsByProtocol).toEqual({
+      legacy: 1,
+      onevid: 1,
+      stremio: 1,
+    });
+    expect(telemetry.sourcesByProtocol).toEqual({
+      legacy: 1,
+      onevid: 2,
+      stremio: 1,
+    });
+    expect(telemetry.failedByProtocol).toEqual({
+      legacy: 0,
+      onevid: 0,
+      stremio: 0,
+    });
+    expect(sources.map((s) => telemetry.protocolOf.get(s))).toEqual([
+      "legacy",
+      "onevid",
+      "onevid",
+      "stremio",
+    ]);
+    // El protocolo de cada fuente se conserva después de ordenar.
+    const sorted = sortSourcesByQuality(sources, DEFAULT_QUALITY_ORDER);
+    expect(sorted[0]).not.toBe(sources[0]);
+    expect(sorted.map((s) => telemetry.protocolOf.get(s))).toEqual(
+      sorted.map((s) => s.addonId.replace("addon-", ""))
+    );
+  });
+
+  test("la resolución declarada gana al texto del título", async () => {
+    const mixed = mixedFetch(() => [
+      {
+        id: "a",
+        title: "Remux 2160p",
+        playback: { kind: "http", uri: "https://cdn.example.com/a.mkv" },
+        video: { resolution: "720" },
+      },
+      {
+        id: "b",
+        title: "Sin datos 1080p",
+        playback: { kind: "http", uri: "https://cdn.example.com/b.mkv" },
+      },
+    ]);
+    const { sources } = await runMixed([ONEVID], mixed);
+    expect(sources.map((s) => s.quality)).toEqual(["720", "1080"]);
+  });
+
+  test("`cached` desempata dentro del escalón y no salta de escalón", async () => {
+    const http = (id: string, resolution: "1080" | "720", cached = false) => ({
+      id,
+      title: id,
+      playback: {
+        kind: "http" as const,
+        uri: `https://cdn.example.com/${id}.mkv`,
+      },
+      video: { resolution },
+      ...(cached && {
+        availability: [{ provider: "cdn", state: "cached" as const }],
+      }),
+    });
+    const mixed = mixedFetch(() => [
+      http("720-cached", "720", true),
+      http("1080-a", "1080"),
+      http("1080-cached-a", "1080", true),
+      http("1080-b", "1080"),
+      http("1080-cached-b", "1080", true),
+    ]);
+    const { sources } = await runMixed([ONEVID], mixed);
+    expect(
+      sortSourcesByQuality(sources, DEFAULT_QUALITY_ORDER).map((s) => s.title)
+    ).toEqual([
+      "1080-cached-a",
+      "1080-cached-b",
+      "1080-a",
+      "1080-b",
+      "720-cached",
+    ]);
+  });
+
+  test("el fallo de un addon Onevid no afecta a los demás", async () => {
+    const mixed = mixedFetch(
+      () => {
+        throw new OnevidAddonError("MAINTENANCE");
+      },
+      {
+        [legacyUrl(DECLARED_LEGACY)]: {
+          sources: [{ title: "A", url: "https://cdn.example.com/a.mp4" }],
+        },
+      }
+    );
+    const { addonErrors, sources, telemetry } = await runMixed(
+      [ONEVID, DECLARED_LEGACY],
+      mixed
+    );
+    expect(addonErrors).toEqual([
+      {
+        addonId: "addon-onevid",
+        addonName: "Onevid",
+        error: "El complemento está en mantenimiento (MAINTENANCE)",
+      },
+    ]);
+    expect(sources.map((s) => s.addonId)).toEqual(["addon-legacy"]);
+    expect(telemetry.failedByProtocol.onevid).toBe(1);
+    expect([...telemetry.errorCodes]).toEqual(["MAINTENANCE"]);
+  });
+
+  test("cuenta los streams descartados de un addon Onevid", async () => {
+    const mixed = mixedFetch(() => [
+      { id: "a", playback: { kind: "http", uri: "https://cdn.example.com/a" } },
+      {
+        id: "l",
+        playback: { kind: "live", uri: "https://cdn.example.com/l.m3u8" },
+      },
+    ]);
+    const { sources, telemetry } = await runMixed([ONEVID], mixed);
+    expect(sources).toHaveLength(1);
+    expect(telemetry.droppedUnsupported).toBe(1);
+    expect(telemetry.droppedInvalid).toBe(0);
+  });
+
+  test("la telemetría cuenta el fallo legacy solo si el addon lo declara", async () => {
+    const mixed = mixedFetch(() => []);
+    const { telemetry } = await runMixed(
+      [DECLARED_LEGACY, UNDECLARED_STREMIO],
+      mixed
+    );
+    expect(telemetry.addonsByProtocol).toEqual({
+      legacy: 1,
+      onevid: 0,
+      stremio: 1,
+    });
+    expect(telemetry.failedByProtocol).toEqual({
+      legacy: 1,
+      onevid: 0,
+      stremio: 1,
     });
   });
 });

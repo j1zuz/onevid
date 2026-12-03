@@ -1,7 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { parseAddonStreamId } from "@/lib/addon-media";
-import { fetchAddonSources, fetchOwnIdSources } from "@/lib/addons/dispatch";
+import {
+  createDispatchTelemetry,
+  fetchAddonSources,
+  fetchOwnIdSources,
+} from "@/lib/addons/dispatch";
 import { parseStreamId } from "@/lib/addons/normalize";
 import type { ParsedStreamRef } from "@/lib/addons/types";
 import { auth } from "@/lib/auth";
@@ -13,6 +17,7 @@ import {
   resolveActiveDebridProvider,
 } from "@/lib/debrid";
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
+import { posthogServerCapture } from "@/lib/posthog-server";
 import { checkRateLimitDb } from "@/lib/rate-limit-db";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { readRealDebridKey, readTorboxKey } from "@/lib/secret-box";
@@ -180,7 +185,9 @@ export async function POST(request: Request) {
           id: oneVidAddon.id,
           manifestName: oneVidAddon.manifestName,
           baseUrl: oneVidAddon.baseUrl,
+          supportsStreams: oneVidAddon.supportsStreams,
           supportsStremioStreams: oneVidAddon.supportsStremioStreams,
+          supportsOnevid: oneVidAddon.supportsOnevid,
         })
         .from(oneVidAddon)
         .where(eq(oneVidAddon.userId, session.user.id)),
@@ -190,21 +197,49 @@ export async function POST(request: Request) {
     // Resolve IMDb once and pass to addons (better matching on Stremio-style).
     const imdbId = await resolveImdbId(ctx, ref, type);
 
+    const telemetry = createDispatchTelemetry();
+    const startedAt = Date.now();
     const { sources, addonErrors } = await fetchAddonSources({
       addons,
       debridProvider: ctx.debridProvider,
       fetchImpl: safeFetch,
       imdbId,
       ref,
+      telemetry,
       type,
     });
+    const sorted = sortSourcesByQuality(sources, ctx.qualityPref);
+
+    if (addons.length > 0) {
+      posthogServerCapture({
+        event: "onevid_stream_sources_resolved",
+        distinctId: session.user.id,
+        properties: {
+          addons_by_protocol: telemetry.addonsByProtocol,
+          dropped_invalid: telemetry.droppedInvalid,
+          dropped_unsupported: telemetry.droppedUnsupported,
+          duration_ms: Date.now() - startedAt,
+          error_codes: [...telemetry.errorCodes].sort(),
+          failed_by_protocol: telemetry.failedByProtocol,
+          // La fuente que el reproductor abre sin preguntar.
+          first_source_protocol: sorted[0]
+            ? (telemetry.protocolOf.get(sorted[0]) ?? null)
+            : null,
+          media_type: type,
+          source_count: sorted.length,
+          sources_by_protocol: telemetry.sourcesByProtocol,
+        },
+      }).catch(() => {
+        /* ignore */
+      });
+    }
 
     return Response.json({
       // El orden lo pone el servidor y no cada cliente: la web y la app leen
       // este mismo endpoint, y `sources[0]` es la fuente que abre el
       // reproductor sin preguntar. Ordenar aquí deja las dos superficies
       // coherentes con lo que el usuario eligió en Configuración.
-      sources: sortSourcesByQuality(sources, ctx.qualityPref),
+      sources: sorted,
       totalAddonsTried: addons.length,
       addonErrors,
     } as AggregatedStreamResponse);

@@ -157,12 +157,25 @@ Objetivo: guardar lo que declara un addon Onevid.
 
 ### Fase 3 — Streams nativos (JSON)
 Objetivo: los addons Onevid entregan fuentes en la respuesta actual.
-- [ ] `safeFetch`: opción de redirecciones; usar `maxRedirects: 0` en POST de Onevid.
-- [ ] `onevid.ts` + `dispatch.ts`: regla de 3.2. Mapper: `title` (o `file.name`), `fileName`, `quality` ajustada (si falta `video.resolution`, usar `parseQualityTier`), reescritura debrid para `kind: magnet`, descartar `kind` desconocido y streams con cabeceras.
-- [ ] Orden: `sortSourcesByQuality` y después `cached` como desempate dentro del escalón.
-- [ ] Evento `onevid_stream_sources_resolved`, uno por petición: `media_type`, `addons_by_protocol`, `sources_by_protocol`, `failed_by_protocol`, `error_codes[]`, `dropped_invalid`, `duration_ms`, `first_source_protocol`. Sin URLs, sin títulos, sin ids de contenido.
+- [x] `safeFetch`: opción de redirecciones; usar `maxRedirects: 0` en POST de Onevid. **Sin cambio en `safeFetch`:** ya devuelve la respuesta 3xx sin seguirla cuando recibe `redirect: "manual"`. El adaptador Onevid envía ese valor.
+- [x] `onevid.ts` + `dispatch.ts`: regla de 3.2. Mapper: `title` (o `file.name`), `fileName`, `quality` ajustada (si falta `video.resolution`, usar `parseQualityTier`), reescritura debrid para `kind: magnet`, descartar `kind` desconocido y streams con cabeceras.
+- [x] Orden: `sortSourcesByQuality` y después `cached` como desempate dentro del escalón.
+- [x] Evento `onevid_stream_sources_resolved`, uno por petición: `media_type`, `addons_by_protocol`, `sources_by_protocol`, `failed_by_protocol`, `error_codes[]`, `dropped_invalid`, `duration_ms`, `first_source_protocol`. Sin URLs, sin títulos, sin ids de contenido.
 - Hecho cuando: las pruebas de fase 0 siguen en verde y pasa una prueba con addons mixtos (Onevid + Stremio + legacy).
 - No debe cambiar: la forma de `AggregatedStreamResponse`.
+- Decisiones de esta fase:
+  - `fetchOnevidStreams` usa el cliente del SDK (`@onevid/sdk/client`) con el `fetch` del host. Nunca lanza.
+  - Un addon con `supportsOnevid` recibe solo `POST /v1/streams`. Los demás addons siguen el camino antiguo sin cambios.
+  - `NOT_FOUND` no es un fallo: el addon no tiene el título. Un error parcial con fuentes tampoco es un fallo.
+  - El texto de error que ve el usuario es del host, más el código (`… (RATE_LIMITED)`). El `message` del addon no se muestra.
+  - Se descartan los streams `kind: live` (no son fuentes de película o serie) y los que traen `playback.headers` no vacío. Se cuentan en `dropped_unsupported` (propiedad nueva del evento). `dropped_invalid` cuenta los que no cumplen el protocolo.
+  - `cached` en un magnet cuenta solo si el proveedor es el debrid del usuario (`torbox`, `realdebrid`; el nombre se compara sin mayúsculas ni signos). En un enlace directo cuenta siempre.
+  - `StreamSource.cached` es un campo opcional nuevo. Las apps antiguas no lo leen.
+  - La telemetría va en un colector opcional (`createDispatchTelemetry`). El resultado de `fetchAddonSources` no cambió de forma.
+  - `failed_by_protocol.legacy` cuenta solo los addons que declaran el endpoint legacy. Motivo: el host llama a ese endpoint en todos los addons Stremio, y su 404 no es un fallo real.
+  - El evento tiene también `source_count`. No se envía si el usuario no tiene addons.
+  - No se creó el tipo `NormalizedSource` de 3.2. El mapper Onevid escribe `StreamSource` con `quality` y `cached` ya puestos, y `withAddon` respeta esa `quality`. El protocolo de origen va en la telemetría, no en la respuesta.
+- Límites hasta las fases siguientes: el camino de ids propios (`addon~…`) aún usa solo Stremio; un addon Onevid lo recibe en la fase 4, con los catálogos. La interfaz aún no muestra `cached` (fase 5).
 
 ### Fase 4 — Catálogos y subtítulos nativos
 - [ ] `addon-catalog.ts`: rama Onevid con cursor; clave de caché por id de fila del addon (no por `baseUrl`); regla de ids de la sección 4.
@@ -223,3 +236,4 @@ Formato: fecha — fase — último commit — paso siguiente exacto — problem
 - 2026-12-01 — Fase 0 — (este commit) — Paso siguiente: Fase 1, `git mv docs/onevlp.md docs/onevid-protocol.md`, aplicar la sección 4 y crear `packages/sdk`. — Hecho: `apps/web/src/lib/addons/` (`types`, `normalize`, `legacy`, `stremio`, `manifest`, `dispatch`, `test-helpers`), 60 pruebas en verde, `tsc --noEmit` sin errores, las tres rutas usan los módulos. Abierto: organización `onevid` en npm sin confirmar; `bun test` completo tiene 58 fallos anteriores de Live TV.
 - 2026-12-02 — Fase 1 — (este commit) — Paso siguiente: Fase 2, `apps/web/drizzle/addon-protocol.sql` + script `db:addon-protocol` + columnas en `auth-schema.ts`, y después la detección de `/v1/manifest` en `apps/web/src/lib/addons/manifest.ts`. — Hecho: `packages/sdk` completo (raíz, `/server`, `/client`, ejemplo, `schema/*.json`, README corto), 67 pruebas en verde, `tsc --noEmit` sin errores en `packages/sdk` y `apps/web`, `bun run build` + `npm pack --dry-run` en `dist/` (24 archivos, sin `src/` ni `workspace:`), prueba de humo de `dist/` en Node 26. Cambios frente al plan original: zod como `peerDependency` y build con `tsc` (motivos en 3.1). `apps/web` aún no importa el SDK; solo lo declara. Abierto: organización `onevid` en npm sin confirmar; `/testing` y `onevid-check` quedan para la fase 6.
 - 2026-12-02 — Fase 2 — (este commit) — Paso siguiente: Fase 3, opción de redirecciones en `safeFetch` (`apps/web/src/utils/ssrf-guard.ts`), después `apps/web/src/lib/addons/onevid.ts` y la regla de despacho en `dispatch.ts`. — Hecho: SQL + script `db:addon-protocol` + columnas `supportsOnevid` y `capabilities`; detección de `/v1/manifest` en paralelo; etiqueta "Onevid" en la lista de complementos; dos eventos de instalación. `bun test src/lib/addons` → 76 en verde; `tsc --noEmit` en `apps/web` sin errores. Abierto: el dueño debe ejecutar `bun run db:addon-protocol` en `apps/web` antes de abrir la app con esta rama (los `select` ya piden la columna nueva); la instalación no se probó en el navegador; organización `onevid` en npm sin confirmar.
+- 2026-12-02 — Fase 3 — (este commit) — Paso siguiente: Fase 4, rama Onevid con cursor en `apps/web/src/lib/addon-catalog.ts` (clave de caché por id de fila del addon) y la regla de ids de la sección 4; después `fetchOwnIdSources` para addons Onevid y `apps/web/src/app/api/stream/subtitles/route.ts`. — Hecho: `apps/web/src/lib/addons/onevid.ts` (cliente del SDK + mapper), regla de despacho, desempate `cached`, evento `onevid_stream_sources_resolved`. `bun test src/lib/addons` → 107 en verde; `bun test` en `packages/sdk` → 67 en verde; `tsc --noEmit` en `apps/web` sin errores. Abierto: sin prueba en el navegador ni con un addon Onevid real; el dueño debe ejecutar `bun run db:addon-protocol` (la ruta de fuentes ya pide `supports_onevid`); organización `onevid` en npm sin confirmar.

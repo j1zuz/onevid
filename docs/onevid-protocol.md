@@ -572,9 +572,18 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
 
 - Se descartan los streams con `playback.headers` no vacío. El reproductor aún no
   puede enviar cabeceras propias.
+- Se descartan los streams con `playback.kind: "live"` en películas y series.
 - Solo pasan los subtítulos con `format: "vtt"`. Los demás se ocultan.
 - `availability` con `cached` desempata **dentro** del mismo escalón de calidad.
-  No cambia el orden de calidad que eligió el usuario.
+  No cambia el orden de calidad que eligió el usuario. En un `magnet` solo
+  cuenta la entrada del debrid del usuario (`torbox` o `realdebrid`; el nombre
+  se compara sin mayúsculas ni signos). En los demás `kind` cuenta cualquier
+  entrada.
+- El host pide un ítem por llamada. Un stream con `item` distinto de `0` se
+  descarta.
+- Una respuesta `NOT_FOUND` significa "sin fuentes". No se muestra como error.
+- El host no muestra el `message` de un error. Muestra un texto propio y el
+  `code`.
 - `video.resolution` se ajusta a los seis escalones del host (`2160`, `1440`,
   `1080`, `720`, `480`, desconocido). Si falta, el host deduce la calidad del
   texto, como en los otros protocolos.
