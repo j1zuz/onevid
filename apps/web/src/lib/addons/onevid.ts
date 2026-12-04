@@ -329,23 +329,38 @@ export async function fetchOnevidStreams(
 /**
  * Pide los subtítulos de un título a un addon Onevid. Nunca lanza: un fallo es
  * "sin subtítulos", igual que en los otros protocolos.
+ *
+ * Un WebVTT va directo al `<track>`. Un SRT necesita `proxySrt`, que da la URL
+ * del host que lo sirve convertido; sin ella, o si devuelve `null`, la pista
+ * se descarta. Los demás formatos se descartan siempre.
  */
 export async function fetchOnevidSubtitles(
   fetchImpl: AddonFetch,
   addon: OnevidEndpoint,
-  item: MediaRef
+  item: MediaRef,
+  proxySrt?: (uri: string) => string | null
 ): Promise<SubtitleTrack[]> {
   try {
     const { tracks } = await postClient(fetchImpl, addon).subtitles({
       items: [item],
     });
-    return tracks.flatMap((track) =>
-      // La URL va directa al `<track>`, que solo lee WebVTT.
-      track.format === "vtt" && (track.item === undefined || track.item === 0)
-        ? // El id del addon no es único entre addons; la URL sí.
-          [{ id: track.uri, lang: track.lang, url: track.uri }]
-        : []
-    );
+    const result: SubtitleTrack[] = [];
+    for (const track of tracks) {
+      if (track.item !== undefined && track.item !== 0) {
+        continue;
+      }
+      let url: string | null = null;
+      if (track.format === "vtt") {
+        url = track.uri;
+      } else if (track.format === "srt") {
+        url = proxySrt?.(track.uri) ?? null;
+      }
+      if (url) {
+        // El id del addon no es único entre addons; la URL sí.
+        result.push({ id: track.uri, lang: track.lang, url });
+      }
+    }
+    return result;
   } catch {
     return [];
   }

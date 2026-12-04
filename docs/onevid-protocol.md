@@ -583,7 +583,12 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
 - Se descartan los streams con `playback.headers` no vacío. El reproductor aún no
   puede enviar cabeceras propias.
 - Se descartan los streams con `playback.kind: "live"` en películas y series.
-- Solo pasan los subtítulos con `format: "vtt"`. Los demás se ocultan.
+- Subtítulos: un `format: "vtt"` va directo al reproductor. Un `format: "srt"`
+  pasa por el host, que lo descarga, lo convierte a WebVTT y lo sirve desde su
+  origen. Los formatos `ass` y `pgs` se ocultan.
+- El host lee como máximo 1 MiB de un archivo SRT. Acepta UTF-8, UTF-16 con
+  BOM y Windows-1252. No envía el token del addon ni cookies al servidor del
+  archivo.
 - El host pide subtítulos solo a un addon que declara `subtitles`, y fuentes
   solo a un addon que declara `streams`.
 - Catálogos: el host pide como máximo 5 páginas por fila y muestra como máximo

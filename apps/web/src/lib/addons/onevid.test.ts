@@ -639,6 +639,45 @@ describe("fetchOnevidSubtitles", () => {
     ]);
   });
 
+  test("un SRT pasa por la URL del host y los demás formatos se descartan", async () => {
+    const addon = sdkAddonWith({
+      subtitles: () => [
+        { lang: "en", format: "srt", uri: "https://cdn.example.com/en.srt" },
+        { lang: "ja", format: "ass", uri: "https://cdn.example.com/ja.ass" },
+        { lang: "es", format: "vtt", uri: "https://cdn.example.com/es.vtt" },
+      ],
+    });
+    const proxied: string[] = [];
+    const tracks = await fetchOnevidSubtitles(addon.fetch, ADDON, ITEM, (uri) => {
+      proxied.push(uri);
+      return `/proxy?u=${encodeURIComponent(uri)}`;
+    });
+    expect(tracks).toEqual([
+      {
+        id: "https://cdn.example.com/en.srt",
+        lang: "en",
+        url: "/proxy?u=https%3A%2F%2Fcdn.example.com%2Fen.srt",
+      },
+      {
+        id: "https://cdn.example.com/es.vtt",
+        lang: "es",
+        url: "https://cdn.example.com/es.vtt",
+      },
+    ]);
+    expect(proxied).toEqual(["https://cdn.example.com/en.srt"]);
+  });
+
+  test("un SRT se descarta si el host no puede firmar su URL", async () => {
+    const addon = sdkAddonWith({
+      subtitles: () => [
+        { lang: "en", format: "srt", uri: "https://cdn.example.com/en.srt" },
+      ],
+    });
+    expect(
+      await fetchOnevidSubtitles(addon.fetch, ADDON, ITEM, () => null)
+    ).toEqual([]);
+  });
+
   test("descarta las pistas de otro ítem", async () => {
     const track = (index: number) => ({
       item: index,

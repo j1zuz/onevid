@@ -16,6 +16,7 @@ import { db } from "@/lib/db";
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
 import { checkRateLimitDb } from "@/lib/rate-limit-db";
 import { rateLimitResponse } from "@/lib/rate-limit";
+import { buildSubtitleProxyUrl } from "@/lib/subtitle-proxy";
 import { findImdbId } from "@/lib/tmdb";
 import type { StreamType } from "@/types/stream";
 import { safeFetch } from "@/utils/ssrf-guard";
@@ -91,6 +92,9 @@ export async function POST(request: Request) {
       return Response.json({ error: "Invalid request body" }, { status: 400 });
     }
 
+    const userId = session.user.id;
+    const proxySrt = (uri: string) => buildSubtitleProxyUrl(uri, userId);
+
     const id = typeof body.id === "string" ? body.id.trim() : "";
     const type: StreamType = body.type === "series" ? "series" : "movie";
     if (!id || id.length > 512) {
@@ -137,7 +141,8 @@ export async function POST(request: Request) {
               addonRef.rawId,
               addonRef.season,
               addonRef.episode
-            )
+            ),
+            proxySrt
           )
         : await fetchStremioSubtitles(
             safeFetch,
@@ -193,7 +198,7 @@ export async function POST(request: Request) {
       addons.map((addon) => {
         if (addon.supportsOnevid) {
           return onevidAddonCan(addon.capabilities, "subtitles")
-            ? fetchOnevidSubtitles(safeFetch, addon, onevidItem)
+            ? fetchOnevidSubtitles(safeFetch, addon, onevidItem, proxySrt)
             : [];
         }
         // El protocolo Stremio no admite el id numérico de TMDB, así que sin
