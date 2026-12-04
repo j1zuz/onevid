@@ -59,6 +59,16 @@ const NUMERIC_ID_RE = /^\d+$/;
 const IMDB_ID_RE = /^tt\d+$/;
 const NON_ALPHANUMERIC_RE = /[^a-z0-9]/g;
 
+/**
+ * Cabeceras de `playback.headers` que el host entrega a un cliente. Son las
+ * que un reproductor nativo puede enviar al pedir el vídeo. `cookie` y
+ * `authorization` no están: el host no las reenvía.
+ */
+export const PLAYBACK_HEADER_NAMES = ["referer", "user-agent"] as const;
+export type PlaybackHeaderName = (typeof PLAYBACK_HEADER_NAMES)[number];
+// ASCII visible y espacio: sin saltos de línea, que partirían la cabecera.
+const HEADER_VALUE_RE = /^[\x20-\x7E]{1,2048}$/;
+
 const RESOLUTION_TIERS: Record<Resolution, QualityTier> = {
   "4320": "2160",
   "2160": "2160",
@@ -168,6 +178,44 @@ function isCached(stream: Stream, debridProvider: DebridProvider | null) {
   );
 }
 
+/**
+ * Lee de la petición las cabeceras que el cliente sabe enviar. Solo cuentan
+ * los nombres de `PLAYBACK_HEADER_NAMES`.
+ */
+export function parsePlaybackHeaderNames(value: unknown): PlaybackHeaderName[] {
+  return Array.isArray(value)
+    ? PLAYBACK_HEADER_NAMES.filter((name) => value.includes(name))
+    : [];
+}
+
+/**
+ * Cabeceras de un stream con el nombre en minúsculas. `undefined` si el stream
+ * no pide ninguna; `null` si pide una que el cliente no puede enviar.
+ */
+function readPlaybackHeaders(
+  playback: Stream["playback"],
+  allowed: readonly string[]
+): Record<string, string> | null | undefined {
+  const entries = Object.entries(playback.headers ?? {});
+  if (entries.length === 0) {
+    return;
+  }
+  // Un magnet se reproduce desde el debrid: las cabeceras no llegarían al
+  // servidor que las pide.
+  if (playback.kind === "magnet") {
+    return null;
+  }
+  const headers: Record<string, string> = {};
+  for (const [rawName, value] of entries) {
+    const name = rawName.toLowerCase();
+    if (!(allowed.includes(name) && HEADER_VALUE_RE.test(value))) {
+      return null;
+    }
+    headers[name] = value;
+  }
+  return headers;
+}
+
 function fallbackTitle(stream: Stream): string {
   const { video } = stream;
   return [
@@ -180,17 +228,22 @@ function fallbackTitle(stream: Stream): string {
 }
 
 /**
- * Convierte un stream Onevid a `StreamSource`. Devuelve `null` si el host
- * todavía no puede reproducirlo.
+ * Convierte un stream Onevid a `StreamSource`. Devuelve `null` si el cliente
+ * no puede reproducirlo. `playbackHeaders` son las cabeceras que el cliente
+ * sabe enviar; sin ellas, un stream con cabeceras se descarta.
  */
 export function toStreamSource(
   stream: Stream,
-  debridProvider: DebridProvider | null
+  debridProvider: DebridProvider | null,
+  playbackHeaders: readonly string[] = []
 ): StreamSource | null {
   const { file, playback, video } = stream;
-  // El reproductor aún no envía cabeceras propias, y un stream continuo no es
-  // una fuente de película o serie.
-  if (playback.kind === "live" || Object.keys(playback.headers ?? {}).length > 0) {
+  // Un stream continuo no es una fuente de película o serie.
+  if (playback.kind === "live") {
+    return null;
+  }
+  const headers = readPlaybackHeaders(playback, playbackHeaders);
+  if (headers === null) {
     return null;
   }
 
@@ -216,6 +269,9 @@ export function toStreamSource(
   }
   if (isCached(stream, debridProvider)) {
     source.cached = true;
+  }
+  if (headers) {
+    source.headers = headers;
   }
   return source;
 }
@@ -269,14 +325,21 @@ export function nextEpisodeOf(item: MediaRef): MediaRef | undefined {
   return { ...item, episode: item.episode + 1 };
 }
 
+export interface OnevidStreamsOptions {
+  deadlineMs?: number;
+  /** Cabeceras de `playback.headers` que el cliente sabe enviar. */
+  playbackHeaders?: readonly string[];
+}
+
 /** Pide las fuentes de un título a un addon Onevid. Nunca lanza. */
 export async function fetchOnevidStreams(
   fetchImpl: AddonFetch,
   addon: OnevidEndpoint,
   item: MediaRef,
   debridProvider: DebridProvider | null,
-  deadlineMs = STREAMS_DEADLINE_MS
+  options: OnevidStreamsOptions = {}
 ): Promise<OnevidStreamsResult> {
+  const { deadlineMs = STREAMS_DEADLINE_MS, playbackHeaders } = options;
   // El cuerpo se lee mientras llega: si el plazo termina, las fuentes que el
   // addon ya envió (NDJSON) se conservan.
   const client = postClient(fetchImpl, addon, {
@@ -309,7 +372,7 @@ export async function fetchOnevidStreams(
       droppedInvalid += 1;
       continue;
     }
-    const source = toStreamSource(stream, debridProvider);
+    const source = toStreamSource(stream, debridProvider, playbackHeaders);
     if (source) {
       streams.push(source);
     } else {

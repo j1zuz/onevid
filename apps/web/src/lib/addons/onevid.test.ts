@@ -18,6 +18,7 @@ import {
   nextEpisodeOf,
   onevidCatalogRawId,
   STREAMS_DEADLINE_MS,
+  parsePlaybackHeaderNames,
   toStreamSource,
 } from "./onevid";
 import { MAGNET } from "./test-helpers";
@@ -95,7 +96,7 @@ function run(
     ADDON,
     buildOnevidMediaRef("movie", REF, IMDB),
     debridProvider,
-    deadlineMs
+    { deadlineMs }
   );
 }
 
@@ -236,6 +237,71 @@ describe("toStreamSource", () => {
     ).toBeUndefined();
   });
 
+  test("entrega las cabeceras solo a un cliente que sabe enviarlas", () => {
+    const stream = {
+      id: "h",
+      playback: {
+        kind: "http" as const,
+        uri: "https://cdn.example.com/a.mkv",
+        headers: { Referer: "https://example.com/", "User-Agent": "Player 1.0" },
+      },
+    };
+    expect(
+      toStreamSource(stream, null, ["referer", "user-agent"])?.headers
+    ).toEqual({ referer: "https://example.com/", "user-agent": "Player 1.0" });
+    // El cliente no sabe enviar `User-Agent`: el stream no le sirve.
+    expect(toStreamSource(stream, null, ["referer"])).toBeNull();
+    expect(toStreamSource(stream, null)).toBeNull();
+  });
+
+  test("descarta las cabeceras que el host no reenvía o con un valor peligroso", () => {
+    const withHeaders = (headers: Record<string, string>) =>
+      toStreamSource(
+        {
+          id: "h",
+          playback: {
+            kind: "http",
+            uri: "https://cdn.example.com/a.mkv",
+            headers,
+          },
+        },
+        null,
+        // Un cliente no puede ampliar la lista del host.
+        parsePlaybackHeaderNames(["referer", "user-agent", "cookie"])
+      );
+    expect(withHeaders({ cookie: "session=1" })).toBeNull();
+    expect(withHeaders({ authorization: "Bearer x" })).toBeNull();
+    expect(withHeaders({ referer: "https://a.example\r\nX-Evil: 1" })).toBeNull();
+    expect(withHeaders({ referer: "" })).toBeNull();
+    expect(withHeaders({ referer: "https://a.example/ñ" })).toBeNull();
+    expect(withHeaders({ referer: "https://a.example/" })).not.toBeNull();
+  });
+
+  test("un magnet con cabeceras se descarta", () => {
+    expect(
+      toStreamSource(
+        {
+          id: "m",
+          playback: {
+            kind: "magnet",
+            uri: MAGNET,
+            headers: { referer: "https://example.com/" },
+          },
+        },
+        "torbox",
+        ["referer"]
+      )
+    ).toBeNull();
+  });
+
+  test("`parsePlaybackHeaderNames` solo acepta los nombres del host", () => {
+    expect(parsePlaybackHeaderNames(["user-agent", "cookie", 3])).toEqual([
+      "user-agent",
+    ]);
+    expect(parsePlaybackHeaderNames("referer")).toEqual([]);
+    expect(parsePlaybackHeaderNames(undefined)).toEqual([]);
+  });
+
   test("descarta los streams con cabeceras y los `live`", () => {
     expect(
       toStreamSource(
@@ -270,6 +336,29 @@ describe("toStreamSource", () => {
 });
 
 describe("fetchOnevidStreams", () => {
+  test("un stream con cabeceras llega solo si el cliente las declara", async () => {
+    const addon = sdkAddon(() => [
+      {
+        id: "h",
+        playback: {
+          kind: "http",
+          uri: "https://cdn.example.com/a.mkv",
+          headers: { referer: "https://example.com/" },
+        },
+      },
+    ]);
+    const item = buildOnevidMediaRef("movie", REF, IMDB);
+    const hidden = await fetchOnevidStreams(addon.fetch, ADDON, item, null);
+    expect(hidden.streams).toEqual([]);
+    expect(hidden.droppedUnsupported).toBe(1);
+    const shown = await fetchOnevidStreams(addon.fetch, ADDON, item, null, {
+      playbackHeaders: ["referer"],
+    });
+    expect(shown.streams[0]?.headers).toEqual({
+      referer: "https://example.com/",
+    });
+  });
+
   test("envía un POST a /v1/streams con el ítem y sin seguir redirecciones", async () => {
     const addon = sdkAddon(() => [HTTP_STREAM]);
     await run(addon.fetch);

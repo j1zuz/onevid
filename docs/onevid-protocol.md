@@ -580,8 +580,16 @@ tienda.
 
 El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
 
-- Se descartan los streams con `playback.headers` no vacío. El reproductor aún no
-  puede enviar cabeceras propias.
+- `playback.headers`: el host entrega un stream con cabeceras solo a un cliente
+  que declara las cabeceras que sabe enviar (campo `playbackHeaders` de
+  `POST /api/stream/sources`). La app móvil declara `referer` y `user-agent`.
+  La web no declara ninguna, porque un navegador no puede enviar esas
+  cabeceras en una petición de vídeo: la web oculta esos streams.
+- El host solo entrega `Referer` y `User-Agent`. Un stream que pide otra
+  cabecera (`Cookie`, `Authorization`, etc.) se descarta. El valor debe ser
+  ASCII visible, de 1 a 2048 caracteres.
+- Un `magnet` con `playback.headers` se descarta: el vídeo sale del debrid, y
+  las cabeceras no llegan al servidor que las pide.
 - Se descartan los streams con `playback.kind: "live"` en películas y series.
 - Subtítulos: un `format: "vtt"` va directo al reproductor. Un `format: "srt"`
   pasa por el host, que lo descarga, lo convierte a WebVTT y lo sirve desde su
@@ -604,6 +612,8 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
   cuenta la entrada del debrid del usuario (`torbox` o `realdebrid`; el nombre
   se compara sin mayúsculas ni signos). En los demás `kind` cuenta cualquier
   entrada.
+- Un stream con `cached` muestra la insignia "En caché" en la lista de fuentes
+  de la web y de la app móvil.
 - El host pide un ítem por llamada. Un stream con `item` distinto de `0` se
   descarta. El host aún no tiene una pantalla que pida varios títulos a la
   vez.

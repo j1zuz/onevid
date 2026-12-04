@@ -1,3 +1,4 @@
+import type { PlaybackHeaders } from '@/lib/playback-headers';
 import { STREAM_UA } from '@/lib/stream-url';
 
 // Opciones de libVLC del medio. Va como CONSTANTE DE MÓDULO, no como literal
@@ -52,7 +53,25 @@ export type VlcSourceKind = 'live' | 'debrid' | 'direct' | 'local';
  * Elige el colchón según el origen real del stream:
  * - live/debrid: 1500 ms (un corte tira la reproducción o el CDN es irregular).
  * - direct/local: 800 ms (arranque más rápido y menos RAM de búfer).
+ *
+ * `headers` son las cabeceras que la fuente exige (addons Onevid). Sin ellas
+ * devuelve la constante de módulo. Con ellas devuelve un array NUEVO: quien
+ * llama debe memoizarlo, porque un array nuevo por render reinicia el player.
  */
-export function vlcOptionsForSource(kind: VlcSourceKind): string[] {
-  return kind === 'live' || kind === 'debrid' ? VLC_OPTIONS : VLC_OPTIONS_VOD;
+export function vlcOptionsForSource(
+  kind: VlcSourceKind,
+  headers?: PlaybackHeaders,
+): string[] {
+  const base =
+    kind === 'live' || kind === 'debrid' ? VLC_OPTIONS : VLC_OPTIONS_VOD;
+  const userAgent = headers?.['user-agent'];
+  const referer = headers?.referer;
+  if (!(userAgent || referer)) return base;
+  const options = base.map((option) =>
+    userAgent && option.startsWith(':http-user-agent=')
+      ? `:http-user-agent=${userAgent}`
+      : option,
+  );
+  if (referer) options.push(`:http-referrer=${referer}`);
+  return options;
 }

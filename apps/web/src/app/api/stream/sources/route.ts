@@ -9,7 +9,10 @@ import {
   fetchOwnIdSources,
 } from "@/lib/addons/dispatch";
 import { parseStreamId } from "@/lib/addons/normalize";
-import { onevidAddonCan } from "@/lib/addons/onevid";
+import {
+  onevidAddonCan,
+  parsePlaybackHeaderNames,
+} from "@/lib/addons/onevid";
 import type { ParsedStreamRef } from "@/lib/addons/types";
 import { auth } from "@/lib/auth";
 import { activeProfileIsKids } from "@/lib/onevid-profile";
@@ -44,6 +47,11 @@ const NUMERIC_ID_RE = /^\d+$/;
 
 interface RequestBody {
   id?: unknown;
+  /**
+   * Cabeceras que el reproductor del cliente sabe enviar al pedir el vídeo.
+   * Sin este campo (web, apps anteriores) no llegan fuentes con cabeceras.
+   */
+  playbackHeaders?: unknown;
   type?: unknown;
 }
 
@@ -126,6 +134,7 @@ export async function POST(request: Request) {
 
     const id = typeof body.id === "string" ? body.id.trim() : "";
     const type = body.type === "series" ? "series" : "movie";
+    const playbackHeaders = parsePlaybackHeaderNames(body.playbackHeaders);
 
     if (!id || id.length > 512) {
       return Response.json(
@@ -169,6 +178,7 @@ export async function POST(request: Request) {
         debridProvider: ctx.debridProvider,
         episode: addonRef.episode,
         fetchImpl: safeFetch,
+        playbackHeaders,
         rawId: addonRef.rawId,
         season: addonRef.season,
         type,
@@ -220,6 +230,7 @@ export async function POST(request: Request) {
       debridProvider: ctx.debridProvider,
       fetchImpl: safeFetch,
       imdbId,
+      playbackHeaders,
       ref,
       telemetry,
       type,

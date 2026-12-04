@@ -29,6 +29,12 @@ export interface StreamSource {
    * cualquier fuente se mandaba a MediaBunny aunque fuera mp4/H.264.
    */
   fileName?: string;
+  /**
+   * Cabeceras que el reproductor debe enviar al pedir el vídeo, con el nombre
+   * en minúsculas. Solo la recibe un cliente que declaró `playbackHeaders` en
+   * la petición: el navegador no puede enviarlas.
+   */
+  headers?: Record<string, string>;
   name?: string;
   /** Calidad deducida del texto del addon; la resuelve el servidor. */
   quality?: QualityTier;

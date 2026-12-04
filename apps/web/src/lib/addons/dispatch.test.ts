@@ -498,6 +498,32 @@ describe("fetchAddonSources con addons Onevid", () => {
     expect(telemetry.droppedInvalid).toBe(0);
   });
 
+  test("las cabeceras del stream llegan solo a un cliente que las declara", async () => {
+    const mixed = mixedFetch(() => [
+      {
+        id: "h",
+        playback: {
+          kind: "http",
+          uri: "https://cdn.example.com/h.mkv",
+          headers: { Referer: "https://example.com/" },
+        },
+      },
+    ]);
+    expect((await runMixed([ONEVID], mixed)).sources).toEqual([]);
+    const { sources } = await fetchAddonSources({
+      addons: [ONEVID],
+      debridProvider: null,
+      fetchImpl: mixed.fetch,
+      imdbId: IMDB,
+      playbackHeaders: ["referer"],
+      ref: REF,
+      type: "movie",
+    });
+    expect(sources).toMatchObject([
+      { headers: { referer: "https://example.com/" } },
+    ]);
+  });
+
   test("la telemetría cuenta el fallo legacy solo si el addon lo declara", async () => {
     const mixed = mixedFetch(() => []);
     const { telemetry } = await runMixed(

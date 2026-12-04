@@ -104,13 +104,23 @@ export async function fetchAddonSources(opts: {
   debridProvider: DebridProvider | null;
   fetchImpl: AddonFetch;
   imdbId: string | undefined;
+  /** Cabeceras de `playback.headers` que el cliente sabe enviar. */
+  playbackHeaders?: readonly string[];
   ref: ParsedStreamRef;
   /** Si se pasa, se rellena con los datos de esta petición. */
   telemetry?: DispatchTelemetry;
   type: StreamType;
 }): Promise<AddonSourcesResult> {
-  const { addons, debridProvider, fetchImpl, imdbId, ref, telemetry, type } =
-    opts;
+  const {
+    addons,
+    debridProvider,
+    fetchImpl,
+    imdbId,
+    playbackHeaders,
+    ref,
+    telemetry,
+    type,
+  } = opts;
 
   const addonResults = await Promise.allSettled(
     addons.map(async (addon): Promise<AddonOutcome> => {
@@ -119,7 +129,8 @@ export async function fetchAddonSources(opts: {
           fetchImpl,
           addon,
           buildOnevidMediaRef(type, ref, imdbId),
-          debridProvider
+          debridProvider,
+          { playbackHeaders }
         );
         recordAttempt(telemetry, "onevid", result);
         if (telemetry) {
@@ -241,18 +252,29 @@ export async function fetchOwnIdSources(opts: {
   debridProvider: DebridProvider | null;
   episode: number | undefined;
   fetchImpl: AddonFetch;
+  /** Cabeceras de `playback.headers` que el cliente sabe enviar. */
+  playbackHeaders?: readonly string[];
   rawId: string;
   season: number | undefined;
   type: StreamType;
 }): Promise<AddonSourcesResult> {
-  const { addon, debridProvider, episode, fetchImpl, rawId, season, type } =
-    opts;
+  const {
+    addon,
+    debridProvider,
+    episode,
+    fetchImpl,
+    playbackHeaders,
+    rawId,
+    season,
+    type,
+  } = opts;
   const result = addon.supportsOnevid
     ? await fetchOnevidStreams(
         fetchImpl,
         addon,
         buildOnevidOwnMediaRef(type, rawId, season, episode),
-        debridProvider
+        debridProvider,
+        { playbackHeaders }
       )
     : await fetchStremioStreamsByRawId(
         fetchImpl,

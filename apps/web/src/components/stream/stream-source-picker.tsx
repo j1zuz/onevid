@@ -54,6 +54,7 @@ function SourceItem({
   onSelect: (source: StreamWithAddon) => void;
   source: StreamWithAddon;
 }) {
+  const { t } = useTranslation();
   const lines = getStreamLines(source);
 
   return (
@@ -81,8 +82,17 @@ function SourceItem({
           {/* La calidad la resuelve el servidor y es la que manda en el orden
               de esta lista; se muestra aparte para que se pueda leer de un
               vistazo sin buscarla dentro del texto del addon. */}
-          {source.quality && (
-            <Badge variant="secondary">{QUALITY_LABELS[source.quality]}</Badge>
+          {(source.quality || source.cached) && (
+            <div className="flex flex-wrap items-center gap-1">
+              {source.quality && (
+                <Badge variant="secondary">
+                  {QUALITY_LABELS[source.quality]}
+                </Badge>
+              )}
+              {/* El addon confirmó que la fuente arranca sin esperar una
+                  descarga del debrid. */}
+              {source.cached && <Badge variant="outline">{t("En caché")}</Badge>}
+            </div>
           )}
           {lines.map((line, index) => (
             <p
