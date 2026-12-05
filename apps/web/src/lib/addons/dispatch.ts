@@ -10,17 +10,21 @@ import {
   buildOnevidMediaRef,
   buildOnevidOwnMediaRef,
   fetchOnevidStreams,
+  onevidAddonCan,
 } from "./onevid";
 import { fetchStremioStreams, fetchStremioStreamsByRawId } from "./stremio";
 import type {
   AddonFetch,
   AddonProtocol,
   AddonStreamsResult,
+  OnevidCapabilities,
   ParsedStreamRef,
 } from "./types";
 
 export interface DispatchAddon {
   baseUrl: string;
+  /** `capabilities` del manifest Onevid guardado. */
+  capabilities?: OnevidCapabilities | null;
   id: string;
   manifestName: string;
   /** Addon Onevid: se consulta solo por ese protocolo. */
@@ -130,7 +134,10 @@ export async function fetchAddonSources(opts: {
           addon,
           buildOnevidMediaRef(type, ref, imdbId),
           debridProvider,
-          { playbackHeaders }
+          {
+            events: onevidAddonCan(addon.capabilities, "events"),
+            playbackHeaders,
+          }
         );
         recordAttempt(telemetry, "onevid", result);
         if (telemetry) {
@@ -247,7 +254,12 @@ export async function fetchAddonSources(opts: {
 export async function fetchOwnIdSources(opts: {
   addon: Pick<
     DispatchAddon,
-    "baseUrl" | "id" | "manifestName" | "supportsOnevid" | "token"
+    | "baseUrl"
+    | "capabilities"
+    | "id"
+    | "manifestName"
+    | "supportsOnevid"
+    | "token"
   >;
   debridProvider: DebridProvider | null;
   episode: number | undefined;
@@ -274,7 +286,10 @@ export async function fetchOwnIdSources(opts: {
         addon,
         buildOnevidOwnMediaRef(type, rawId, season, episode),
         debridProvider,
-        { playbackHeaders }
+        {
+          events: onevidAddonCan(addon.capabilities, "events"),
+          playbackHeaders,
+        }
       )
     : await fetchStremioStreamsByRawId(
         fetchImpl,

@@ -156,6 +156,7 @@ export async function POST(request: Request) {
           manifestName: oneVidAddon.manifestName,
           baseUrl: oneVidAddon.baseUrl,
           supportsOnevid: oneVidAddon.supportsOnevid,
+          capabilities: oneVidAddon.capabilities,
           authToken: oneVidAddon.authToken,
         })
         .from(oneVidAddon)

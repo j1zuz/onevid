@@ -703,7 +703,23 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
 - Guía: el host pide como máximo 12 canales y 6 horas por llamada, y solo a un
   addon que declara `live.epg`. Muestra como máximo 20 programas por canal.
 - El host no usa `tvgId` de un canal de addon: la guía viene del propio addon.
-- Aún no se usan: eventos.
+- Eventos: el host envía eventos solo a un addon que declara `events`, y solo
+  de las fuentes que ese addon dio. Cada pedido lleva un evento.
+- El host envía `started` cuando la fuente da imagen y `failed` cuando el
+  reproductor la abandona. Envía como máximo uno de cada tipo por intento de
+  reproducción. Aún no envía `played`.
+- Motivos que el host usa en `failed`: `TIMEOUT` (la fuente no arrancó a
+  tiempo), `BUFFERING` (se detuvo después de arrancar, solo en la web),
+  `UNSUPPORTED` (el navegador no puede reproducir el formato) y `UNKNOWN`.
+- El pedido sale del servidor del host, no del reproductor. El addon ve la IP
+  del host. `at` es la hora del servidor del host.
+- No hay evento para un stream con un `id` de más de 200 caracteres.
+- El host no espera la respuesta del addon y no repite un pedido que falló.
+- Sin eventos: la copia sin conexión y un invitado de "Ver juntos". En la app,
+  un fallo antes de abrir el vídeo (por ejemplo, el debrid no resuelve el
+  magnet) tampoco genera un evento.
+- Un addon enlaza un evento con su respuesta por el `id` del stream. Un `id`
+  distinto en cada respuesta permite saber qué pedido de streams lo originó.
 
 ---
 

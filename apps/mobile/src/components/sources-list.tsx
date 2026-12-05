@@ -4,6 +4,7 @@ import { Check, Globe2 } from 'lucide-react-native';
 import { ScrollView, View } from 'react-native';
 import { useTvFocus, tvFocusRing } from '@/hooks/use-tv-focus';
 import { apiFetch } from '@/lib/api';
+import { registerPlaybackEventSources } from '@/lib/playback-events';
 import {
   registerPlaybackHeaders,
   SUPPORTED_PLAYBACK_HEADERS,
@@ -25,6 +26,8 @@ export interface StreamSource {
   cached?: boolean;
   /** Cabeceras que el reproductor debe enviar al pedir el vídeo. */
   headers?: Record<string, string>;
+  /** Id del stream para los avisos al addon (`lib/playback-events`). */
+  eventId?: string;
 }
 
 // Espejo de QUALITY_LABELS de apps/web/src/lib/stream-quality.ts. No hay paquete
@@ -93,6 +96,7 @@ export function sourcesQueryOptions(
       // Antes de entregar la lista: el reproductor y el prewarm buscan las
       // cabeceras por la URL de la fuente.
       registerPlaybackHeaders(data.sources ?? []);
+      registerPlaybackEventSources(data.sources ?? []);
       return data;
     },
     // Las URLs de addons/debrid pueden caducar o cambiar, así que la ventana de

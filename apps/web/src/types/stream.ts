@@ -21,6 +21,11 @@ export interface StreamSource {
    */
   cached?: boolean;
   description?: string;
+  /**
+   * Id que el addon puso en el stream. Solo llega si el addon Onevid declara
+   * `events`: el reproductor lo devuelve en `POST /api/stream/events`.
+   */
+  eventId?: string;
   extra?: Record<string, unknown>;
   /**
    * Nombre real del archivo cuando la `url` no lo dice (p. ej. nuestro endpoint

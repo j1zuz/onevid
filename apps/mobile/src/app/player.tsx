@@ -120,6 +120,12 @@ import {
   type OfflineDownloadControl,
 } from '@/lib/offline-videos';
 import {
+  type PlaybackEventSource,
+  type PlaybackFailureReason,
+  playbackEventSourceFor,
+  reportPlaybackEvent,
+} from '@/lib/playback-events';
+import {
   type PlaybackHeaders,
   playbackHeadersFor,
   requestHeadersFor,
@@ -1029,6 +1035,7 @@ export default function PlayerScreen() {
           url={state.url}
           sourceKind={sourceKindFor(state.rawUrl, isLive)}
           playbackHeaders={playbackHeadersFor(state.rawUrl)}
+          playbackEventSource={playbackEventSourceFor(state.rawUrl)}
           title={title}
           subtitle={subtitle}
           mediaId={mediaId}
@@ -1290,6 +1297,7 @@ export function Player({
   url,
   sourceKind,
   playbackHeaders,
+  playbackEventSource,
   title,
   subtitle,
   mediaId,
@@ -1328,6 +1336,8 @@ export function Player({
   sourceKind?: VlcSourceKind;
   /** Cabeceras que la fuente exige al pedir el vídeo (addons Onevid). */
   playbackHeaders?: PlaybackHeaders;
+  /** Destino de los avisos `started` y `failed` (addons Onevid con eventos). */
+  playbackEventSource?: PlaybackEventSource;
   title?: string;
   subtitle?: string;
   /** Contexto de contenido para telemetría de rendimiento del reproductor. */
@@ -1757,6 +1767,19 @@ export function Player({
   // lista de fuentes se refresca a mitad de reproducción un objeto nuevo
   // cambiaría `vlcOptions` y reiniciaría el stream.
   const [mediaHeaders] = useState(playbackHeaders);
+  // Fijo por montaje, como las cabeceras: el player se monta de nuevo en cada
+  // fuente, así que hay un `started` y un `failed` como máximo por intento.
+  const [eventSource] = useState(playbackEventSource);
+  const startedEventSent = useRef(false);
+  const failedEventSent = useRef(false);
+  const reportFailedEvent = useCallback(
+    (reason: PlaybackFailureReason) => {
+      if (failedEventSent.current) return;
+      failedEventSent.current = true;
+      reportPlaybackEvent(eventSource, 'failed', reason);
+    },
+    [eventSource],
+  );
   const vlcOptions = useMemo(() => {
     const base = vlcOptionsForSource(
       sourceKind ?? (live ? 'live' : 'direct'),
@@ -1819,6 +1842,10 @@ export function Player({
     if (firstFrame) {
       firstFrameRef.current = true;
       clearTimeout(startTimer.current);
+      if (!startedEventSent.current) {
+        startedEventSent.current = true;
+        reportPlaybackEvent(eventSource, 'started');
+      }
       // Tiempo hasta el primer fotograma de esta fuente: métrica clave de
       // rendimiento percibido del reproductor.
       track('player_first_frame', {
@@ -1844,7 +1871,7 @@ export function Player({
       });
       onReveal?.();
     }
-  }, [firstFrame, onReveal, mediaType, mediaId, live, sourceKind]);
+  }, [firstFrame, onReveal, mediaType, mediaId, live, sourceKind, eventSource]);
 
   // Reanuda desde la posición guardada una vez que hay imagen (VLC ya abrió el
   // medio). Una sola vez por fuente y solo si vale la pena (> 30 s).
@@ -1893,6 +1920,7 @@ export function Player({
     }
     firedUnplayable.current = true;
     clearTimeout(startTimer.current);
+    reportFailedEvent(reason === 'timeout' ? 'TIMEOUT' : 'UNKNOWN');
     // Momento de la decisión de salto: la sonda tarda hasta 6 s en resolver, y
     // msSinceBufferGrowth debe medirse contra AHORA, no contra cuando respondió.
     const decidedAt = Date.now();
@@ -1928,7 +1956,7 @@ export function Player({
       });
     }
     onUnplayable?.();
-  }, [onUnplayable, url, mediaHeaders, mediaType, mediaId, startTimeoutMs]);
+  }, [onUnplayable, url, mediaHeaders, mediaType, mediaId, startTimeoutMs, reportFailedEvent]);
 
   useEffect(() => {
     reportUnplayableRef.current = reportUnplayable;
@@ -2392,6 +2420,7 @@ export function Player({
         retryLivePlayback();
         return;
       }
+      reportFailedEvent('UNKNOWN');
       setErrorMsg(humanizePlaybackError(message));
       setRawError(message || 'EncounteredError (sin mensaje)');
       // Funde la carátula única para que se vea esta tarjeta de error.
@@ -2410,6 +2439,7 @@ export function Player({
       retryLivePlayback,
       url,
       mediaHeaders,
+      reportFailedEvent,
     ],
   );
 

@@ -336,6 +336,27 @@ describe("toStreamSource", () => {
 });
 
 describe("fetchOnevidStreams", () => {
+  test("una fuente lleva `eventId` solo si el addon declara eventos", async () => {
+    const addon = sdkAddon(() => [
+      HTTP_STREAM,
+      { ...HTTP_STREAM, id: "x".repeat(201) },
+    ]);
+    const item = buildOnevidMediaRef("movie", REF, IMDB);
+    const plain = await fetchOnevidStreams(addon.fetch, ADDON, item, null);
+    expect(plain.streams.map((source) => source.eventId)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    const withEvents = await fetchOnevidStreams(addon.fetch, ADDON, item, null, {
+      events: true,
+    });
+    // Un id demasiado largo no vuelve al addon; la fuente sigue.
+    expect(withEvents.streams.map((source) => source.eventId)).toEqual([
+      "a",
+      undefined,
+    ]);
+  });
+
   test("un stream con cabeceras llega solo si el cliente las declara", async () => {
     const addon = sdkAddon(() => [
       {

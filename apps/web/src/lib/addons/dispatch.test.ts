@@ -273,6 +273,23 @@ describe("fetchAddonSources con addons Onevid", () => {
     }).then((result) => ({ ...result, telemetry }));
   }
 
+  test("solo un addon que declara eventos da `eventId` en sus fuentes", async () => {
+    const stream: Stream = {
+      id: "release-1",
+      playback: { kind: "http", uri: "https://cdn.example.com/a.mkv" },
+    };
+    const plain = await runMixed([ONEVID], mixedFetch(() => [stream]));
+    expect(plain.sources[0]?.eventId).toBeUndefined();
+    const withEvents = await runMixed(
+      [{ ...ONEVID, capabilities: { streams: true, events: true } }],
+      mixedFetch(() => [stream])
+    );
+    expect(withEvents.sources[0]).toMatchObject({
+      addonId: "addon-onevid",
+      eventId: "release-1",
+    });
+  });
+
   test("un addon Onevid se consulta solo por su protocolo", async () => {
     const mixed = mixedFetch(() => []);
     await runMixed(
@@ -646,5 +663,21 @@ describe("fetchOwnIdSources", () => {
         url: "https://cdn.example.com/e.mkv",
       },
     ]);
+    expect(sources[0]?.eventId).toBeUndefined();
+
+    const withEvents = await fetchOwnIdSources({
+      addon: {
+        ...addon,
+        capabilities: { streams: true, events: true },
+        supportsOnevid: true,
+      },
+      debridProvider: null,
+      episode: 2,
+      fetchImpl,
+      rawId: "serie-1",
+      season: 1,
+      type: "series",
+    });
+    expect(withEvents.sources[0]?.eventId).toBe("e");
   });
 });

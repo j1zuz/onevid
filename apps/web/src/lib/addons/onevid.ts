@@ -55,6 +55,12 @@ export interface OnevidStreamsResult extends AddonStreamsResult {
 export const STREAMS_DEADLINE_MS = 9000;
 const TIMEOUT_MARGIN_MS = 1000;
 
+/**
+ * Un `id` de stream más largo no vuelve al addon en un evento: el host lo
+ * entrega al cliente y lo recibe de vuelta.
+ */
+export const MAX_EVENT_STREAM_ID_LENGTH = 200;
+
 const NUMERIC_ID_RE = /^\d+$/;
 const IMDB_ID_RE = /^tt\d+$/;
 const NON_ALPHANUMERIC_RE = /[^a-z0-9]/g;
@@ -327,6 +333,8 @@ export function nextEpisodeOf(item: MediaRef): MediaRef | undefined {
 
 export interface OnevidStreamsOptions {
   deadlineMs?: number;
+  /** El addon declara `events`: cada fuente lleva su `eventId`. */
+  events?: boolean;
   /** Cabeceras de `playback.headers` que el cliente sabe enviar. */
   playbackHeaders?: readonly string[];
 }
@@ -339,7 +347,11 @@ export async function fetchOnevidStreams(
   debridProvider: DebridProvider | null,
   options: OnevidStreamsOptions = {}
 ): Promise<OnevidStreamsResult> {
-  const { deadlineMs = STREAMS_DEADLINE_MS, playbackHeaders } = options;
+  const {
+    deadlineMs = STREAMS_DEADLINE_MS,
+    events = false,
+    playbackHeaders,
+  } = options;
   // El cuerpo se lee mientras llega: si el plazo termina, las fuentes que el
   // addon ya envió (NDJSON) se conservan.
   const client = postClient(fetchImpl, addon, {
@@ -374,6 +386,9 @@ export async function fetchOnevidStreams(
     }
     const source = toStreamSource(stream, debridProvider, playbackHeaders);
     if (source) {
+      if (events && stream.id.length <= MAX_EVENT_STREAM_ID_LENGTH) {
+        source.eventId = stream.id;
+      }
       streams.push(source);
     } else {
       droppedUnsupported += 1;

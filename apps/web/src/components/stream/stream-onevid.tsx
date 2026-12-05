@@ -45,6 +45,7 @@ import {
   useMediaBunny,
 } from "@/hooks/use-mediabunny";
 import { useNextEpisode } from "@/hooks/use-next-episode";
+import { usePlaybackEvents } from "@/hooks/use-playback-events";
 import { useWatchProgress } from "@/hooks/use-video-progress";
 import {
   findActiveSkipInterval,
@@ -361,6 +362,12 @@ export function StreamOnevid({
   const [mediaBunnyRestart, setMediaBunnyRestart] = useState(0);
   const [offlineMediaUrl, setOfflineMediaUrl] = useState<string | null>(null);
   const offlineKey = offlineStorageKey(contentType, rawId);
+  // La copia sin conexión no prueba nada de la fuente del addon, y un invitado
+  // de "Ver juntos" no es dueño del addon.
+  const reportPlaybackEvent = usePlaybackEvents(
+    selectedSource,
+    !offlineMediaUrl && (!watchRoom || watchRoom.isHost)
+  );
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [arePlayerControlsVisible, setArePlayerControlsVisible] =
     useState(false);
@@ -736,6 +743,7 @@ export function StreamOnevid({
           reason: isSeeking ? "seek" : hasPlayed ? "buffering" : "startup",
           timeoutMs,
         });
+        reportPlaybackEvent("failed", hasPlayed ? "BUFFERING" : "TIMEOUT");
         setIsBuffering(false);
         setPlaybackError(
           hasPlayed
@@ -758,6 +766,7 @@ export function StreamOnevid({
     isSeeking,
     mixedContentBlocked,
     playbackError,
+    reportPlaybackEvent,
     t,
   ]);
 
@@ -904,6 +913,7 @@ export function StreamOnevid({
       // Sin MSE este formato no se puede convertir: reintentar el <video>
       // nativo con el mismo archivo repite el error. Se avisa ya, sin bucle.
       if (transcodeUnavailable) {
+        reportPlaybackEvent("failed", "UNSUPPORTED");
         setIsBuffering(false);
         setPlaybackError(error.message);
         return;
@@ -920,6 +930,7 @@ export function StreamOnevid({
         }, 300);
         return;
       }
+      reportPlaybackEvent("failed");
       setIsBuffering(false);
       setPlaybackError(error.message);
     },
@@ -934,6 +945,7 @@ export function StreamOnevid({
       offlineMediaUrl,
       playbackEngine,
       playbackRetry,
+      reportPlaybackEvent,
       restartPlayback,
       sourceCodecHint,
       sourceFilename,
@@ -1859,6 +1871,7 @@ export function StreamOnevid({
               setIsBuffering(false);
               setIsSeeking(false);
               setHasPlayed(true);
+              reportPlaybackEvent("started");
               if (pendingSeekSec.current !== null) {
                 const vid = document.querySelector<HTMLVideoElement>(
                   ".stream-video-player-root video"
