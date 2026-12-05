@@ -61,6 +61,9 @@ defines:
 | `catalog(query, context)` | `GET /v1/catalog/{type}/{id}` | `catalogs` |
 | `subtitles(item, context)` | `POST /v1/subtitles` | `subtitles` |
 | `prefetch(item, context)` | `POST /v1/streams` | — |
+| `liveChannels(query, context)` | `POST /v1/live/channels` | `live.channels` |
+| `liveEpg(query, context)` | `POST /v1/live/epg` | `live.epg` |
+| `events(events, context)` | `POST /v1/events` | `events` |
 | — | `GET /v1/manifest` | siempre |
 
 Reglas útiles:
@@ -91,6 +94,50 @@ async streams(item, { emit, signal }) {
 - Para pedir un token, declara `auth: { type: "bearer", required: true }` y
   valida el token en el handler `authorize`.
 
+### Live TV
+
+`liveChannels` devuelve una página de canales. `liveEpg` devuelve la guía de
+los canales que pide el host, y necesita `liveChannels`.
+
+```ts
+const addon = createAddon(definition, {
+  async liveChannels({ cursor, limit }) {
+    const page = await tv.channels({ after: cursor, limit });
+    return { channels: page.items, nextCursor: page.next };
+  },
+  async liveEpg({ channelIds, window }) {
+    return tv.guide(channelIds, window.start, window.end);
+  },
+});
+```
+
+- `limit` siempre tiene un valor: 500 si el host no lo envía, 1000 como máximo.
+- Sin `nextCursor`, el host entiende que no hay más páginas.
+- `liveEpg` recibe como máximo 50 canales, sin repetidos, y una ventana de 48
+  horas como máximo. Un pedido mayor recibe `BAD_REQUEST`.
+- El SDK quita de la respuesta de `liveEpg` los canales que el host no pidió.
+- Una página o una guía inválida no se envía: el host recibe `INTERNAL` y el
+  fallo llega a `onError`.
+
+### Eventos
+
+`events` recibe lo que pasó con los streams que entregó tu addon: `started`,
+`failed` (con `reason`) y `played` (con `positionMs`). Necesita `streams`.
+
+```ts
+events(events) {
+  for (const event of events) {
+    if (event.type === "failed") ranking.penalize(event.streamId);
+  }
+}
+```
+
+- El `streamId` es el `id` que tu addon puso en el stream. Para saber qué
+  release falló, usa un `id` que tu addon pueda reconocer.
+- El pedido no trae token ni identidad del usuario, y no pasa por
+  `authorize`. El contexto no tiene `token`.
+- Un pedido trae de 1 a 100 eventos. El SDK salta un evento que no entiende.
+
 Hay un ejemplo completo con catálogo y subtítulos en
 [`examples/hello-addon`](https://github.com/j1zuz/onevid/tree/main/packages/sdk/examples/hello-addon).
 
@@ -109,6 +156,9 @@ const { streams, errors, dropped } = await client.streams({
 
 El cliente es tolerante: un stream inválido se descarta y se cuenta en
 `dropped`; los demás siguen. Puedes pasar tu propio `fetch` en las opciones.
+
+El cliente también tiene `catalog`, `subtitles`, `liveChannels`, `liveEpg` y
+`events`. `client.events` no envía el token.
 
 `client.streams` pide NDJSON y acepta JSON. Con `deadlineMs`, el cliente cierra
 la conexión al acabar el plazo y devuelve los streams que llegaron, más un

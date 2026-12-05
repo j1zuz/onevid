@@ -9,7 +9,12 @@ import {
   type CatalogPage,
   CatalogPageSchema,
   type ClientInfo,
+  type EpgChannel,
   ErrorSchema,
+  type LiveChannelsPage,
+  LiveChannelsPageSchema,
+  LiveEpgRequestSchema,
+  LiveEpgResponseSchema,
   type Manifest,
   type ManifestInput,
   ManifestSchema,
@@ -17,6 +22,7 @@ import {
   MediaRefSchema,
   type MediaType,
   type OnevidError,
+  type PlaybackEvent,
   PROTOCOL,
   PROTOCOL_VERSION,
   type Stream,
@@ -32,6 +38,11 @@ export { OnevidAddonError, type OnevidAddonErrorOptions } from "../errors";
 const DEFAULT_MAX_ITEMS = 10;
 const DEFAULT_MAX_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 50;
+const DEFAULT_CHANNELS_PAGE_SIZE = 500;
+const MAX_CHANNELS_PAGE_SIZE = 1000;
+const MAX_EPG_CHANNELS = 50;
+const MAX_EPG_WINDOW_MS = 48 * 60 * 60 * 1000;
+const MAX_EVENTS = 100;
 const MAX_BODY_CHARS = 64 * 1024;
 /** Parte del `deadlineMs` del cliente que se da a los handlers. El resto es margen para que la respuesta llegue a tiempo. */
 const DEADLINE_SHARE = 0.9;
@@ -92,6 +103,22 @@ export interface CatalogQuery {
   type: MediaType;
 }
 
+export interface ChannelsQuery {
+  cursor?: string;
+  /** Entre 1 y 1000. Por defecto 500. */
+  limit: number;
+}
+
+export interface EpgQuery {
+  /** Sin repetidos. Como máximo 50. */
+  channelIds: string[];
+  /** Fechas ISO con zona horaria. Como máximo 48 horas. */
+  window: { end: string; start: string };
+}
+
+/** Un pedido de eventos no lleva token: el addon no sabe de quién viene. */
+export type EventsContext = Omit<RequestContext, "token">;
+
 /** Streams de un ítem más los fallos parciales (por ejemplo, una fuente caída). */
 export interface StreamsResult {
   errors?: OnevidError[];
@@ -105,6 +132,28 @@ export interface AddonHandlers {
     query: CatalogQuery,
     context: RequestContext
   ) => Awaitable<CatalogPage>;
+  /**
+   * Recibe lo que pasó al reproducir tus streams: `started`, `failed` o
+   * `played`, con el `id` del stream. Necesita el handler `streams`. No se
+   * llama a `authorize`.
+   */
+  events?: (
+    events: PlaybackEvent[],
+    context: EventsContext
+  ) => Awaitable<void>;
+  /** Una página de canales de Live TV. */
+  liveChannels?: (
+    query: ChannelsQuery,
+    context: RequestContext
+  ) => Awaitable<LiveChannelsPage>;
+  /**
+   * Programación de los canales pedidos en una ventana de tiempo. Necesita el
+   * handler `liveChannels`. Un canal sin programación puede faltar.
+   */
+  liveEpg?: (
+    query: EpgQuery,
+    context: RequestContext
+  ) => Awaitable<EpgChannel[]>;
   /** Recibe los errores inesperados. Por defecto se escriben con `console.error`. */
   onError?: (error: unknown) => void;
   /**
@@ -173,9 +222,26 @@ function buildManifest(
     maxPageSize = DEFAULT_MAX_PAGE_SIZE,
     ...identity
   } = definition;
-  if (!(handlers.streams || handlers.catalog || handlers.subtitles)) {
+  if (handlers.liveEpg && !handlers.liveChannels) {
     throw new OnevidProtocolError(
-      "createAddon needs at least one handler: streams, catalog or subtitles"
+      "The liveEpg handler needs the liveChannels handler"
+    );
+  }
+  if (handlers.events && !handlers.streams) {
+    throw new OnevidProtocolError(
+      "The events handler needs the streams handler"
+    );
+  }
+  if (
+    !(
+      handlers.streams ||
+      handlers.catalog ||
+      handlers.subtitles ||
+      handlers.liveChannels
+    )
+  ) {
+    throw new OnevidProtocolError(
+      "createAddon needs at least one handler: streams, catalog, subtitles or liveChannels"
     );
   }
   const hasCatalogs = (definition.catalogs?.length ?? 0) > 0;
@@ -199,6 +265,10 @@ function buildManifest(
         catalogs: { maxPageSize, pagination: "cursor" },
       }),
       ...(handlers.subtitles && { subtitles: true }),
+      ...(handlers.liveChannels && {
+        live: { channels: true, ...(handlers.liveEpg && { epg: true }) },
+      }),
+      ...(handlers.events && { events: true }),
     },
     protocol: PROTOCOL,
     protocolVersion: PROTOCOL_VERSION,
@@ -400,6 +470,25 @@ export function createAddon(
         retryable: false,
       });
     });
+  }
+
+  /** Valida lo que devolvió un handler de una sola respuesta. Un dato inválido da `INTERNAL`. */
+  function checked<T>(
+    schema: z.ZodType<T>,
+    value: unknown,
+    name: string,
+    label: string
+  ): T {
+    const parsed = schema.safeParse(stripNulls(value));
+    if (parsed.success) {
+      return parsed.data;
+    }
+    const problem = new OnevidProtocolError(
+      `The handler returned an invalid ${name}`,
+      describeIssues(parsed.error, label)
+    );
+    onError(problem);
+    throw new OnevidAddonError("INTERNAL", problem.message);
   }
 
   async function authorize(request: Request): Promise<RequestContext> {
@@ -680,16 +769,99 @@ export function createAddon(
       },
       context
     );
-    const parsed = CatalogPageSchema.safeParse(stripNulls(page));
-    if (!parsed.success) {
-      const problem = new OnevidProtocolError(
-        "The handler returned an invalid catalog page",
-        describeIssues(parsed.error, "page")
-      );
-      onError(problem);
-      throw new OnevidAddonError("INTERNAL", problem.message);
+    return json(checked(CatalogPageSchema, page, "catalog page", "page"));
+  }
+
+  async function handleLiveChannels(request: Request): Promise<Response> {
+    const run = handlers.liveChannels;
+    if (!run) {
+      throw new OnevidAddonError("NOT_FOUND", "This addon has no live channels");
     }
-    return json(parsed.data);
+    const context = await authorize(request);
+    const { cursor, limit = DEFAULT_CHANNELS_PAGE_SIZE } =
+      tolerantSchemas.liveChannelsRequest.parse(
+        stripNulls(await readBody(request))
+      );
+    const page = await run(
+      { cursor, limit: Math.min(limit, MAX_CHANNELS_PAGE_SIZE) },
+      context
+    );
+    return json(checked(LiveChannelsPageSchema, page, "channels page", "page"));
+  }
+
+  async function handleLiveEpg(request: Request): Promise<Response> {
+    const run = handlers.liveEpg;
+    if (!run) {
+      throw new OnevidAddonError(
+        "NOT_FOUND",
+        "This addon has no programme guide"
+      );
+    }
+    const context = await authorize(request);
+    const query = LiveEpgRequestSchema.safeParse(
+      stripNulls(await readBody(request))
+    );
+    if (!query.success) {
+      const [message] = describeIssues(query.error, "request");
+      throw new OnevidAddonError("BAD_REQUEST", message);
+    }
+    const { window } = query.data;
+    const channelIds = [...new Set(query.data.channelIds)];
+    if (channelIds.length > MAX_EPG_CHANNELS) {
+      throw new OnevidAddonError(
+        "BAD_REQUEST",
+        `\`channelIds\` has more than ${MAX_EPG_CHANNELS} entries`
+      );
+    }
+    if (Date.parse(window.end) - Date.parse(window.start) > MAX_EPG_WINDOW_MS) {
+      throw new OnevidAddonError(
+        "BAD_REQUEST",
+        "`window` is longer than 48 hours"
+      );
+    }
+    const guide = checked(
+      LiveEpgResponseSchema,
+      { channels: await run({ channelIds, window }, context), window },
+      "programme guide",
+      "guide"
+    );
+    return json({
+      ...guide,
+      channels: guide.channels.filter((row) =>
+        channelIds.includes(row.channelId)
+      ),
+    });
+  }
+
+  async function handleEvents(request: Request): Promise<Response> {
+    const run = handlers.events;
+    if (!run) {
+      throw new OnevidAddonError("NOT_FOUND", "This addon has no events");
+    }
+    // Sin `authorize`: un evento con token uniría lo que se reproduce con una
+    // cuenta.
+    const { events: entries } = await readBody(request);
+    if (!Array.isArray(entries) || entries.length === 0) {
+      throw new OnevidAddonError(
+        "BAD_REQUEST",
+        "`events` must be a list with at least one entry"
+      );
+    }
+    if (entries.length > MAX_EVENTS) {
+      throw new OnevidAddonError(
+        "BAD_REQUEST",
+        `\`events\` has more than ${MAX_EVENTS} entries`
+      );
+    }
+    // Un evento que este SDK no entiende se salta: el host puede ser más nuevo.
+    const events = entries.flatMap((entry) => {
+      const parsed = tolerantSchemas.playbackEvent.safeParse(stripNulls(entry));
+      return parsed.success ? [parsed.data] : [];
+    });
+    if (events.length > 0) {
+      await run(events, { request, signal: request.signal });
+    }
+    return json({ accepted: events.length });
   }
 
   function route(
@@ -718,6 +890,18 @@ export function createAddon(
     if (resource === "catalog" && rest.length === 2) {
       expects("GET");
       return handleCatalog(request, url, rest[0], rest[1]);
+    }
+    if (resource === "live" && rest.length === 1 && rest[0] === "channels") {
+      expects("POST");
+      return handleLiveChannels(request);
+    }
+    if (resource === "live" && rest.length === 1 && rest[0] === "epg") {
+      expects("POST");
+      return handleLiveEpg(request);
+    }
+    if (resource === "events" && rest.length === 0) {
+      expects("POST");
+      return handleEvents(request);
     }
     throw new OnevidAddonError("NOT_FOUND", "This route does not exist");
   }

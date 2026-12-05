@@ -5,6 +5,11 @@ import { z } from "zod/v4";
 import {
   CatalogPageSchema,
   ErrorResponseSchema,
+  EventsRequestSchema,
+  LiveChannelsPageSchema,
+  LiveChannelsRequestSchema,
+  LiveEpgRequestSchema,
+  LiveEpgResponseSchema,
   ManifestSchema,
   MediaRefSchema,
   StreamSchema,
@@ -19,6 +24,26 @@ const SCHEMAS = {
   "error-response": {
     schema: ErrorResponseSchema,
     title: "Onevid error response",
+  },
+  "events-request": {
+    schema: EventsRequestSchema,
+    title: "Onevid events request",
+  },
+  "live-channels-page": {
+    schema: LiveChannelsPageSchema,
+    title: "Onevid live channels page",
+  },
+  "live-channels-request": {
+    schema: LiveChannelsRequestSchema,
+    title: "Onevid live channels request",
+  },
+  "live-epg-request": {
+    schema: LiveEpgRequestSchema,
+    title: "Onevid live EPG request",
+  },
+  "live-epg-response": {
+    schema: LiveEpgResponseSchema,
+    title: "Onevid live EPG response",
   },
   manifest: { schema: ManifestSchema, title: "Onevid manifest" },
   "media-ref": { schema: MediaRefSchema, title: "Onevid media reference" },

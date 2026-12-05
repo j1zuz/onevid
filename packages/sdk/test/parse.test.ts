@@ -7,6 +7,8 @@ import {
   OnevidProtocolError,
   parseCatalogPage,
   parseErrorResponse,
+  parseLiveChannelsPage,
+  parseLiveEpgResponse,
   parseManifest,
   parseStreamsResponse,
   parseSubtitlesResponse,
@@ -375,6 +377,72 @@ describe("parseSubtitlesResponse", () => {
     ]);
     expect(result.dropped).toBe(3);
     expect(result.errors).toEqual([{ code: "RATE_LIMITED", retryAfterMs: 5000 }]);
+  });
+});
+
+describe("parseLiveChannelsPage", () => {
+  test("descarta un canal inválido y quita un campo opcional inválido", () => {
+    const result = parseLiveChannelsPage({
+      channels: [
+        {
+          id: "c1",
+          name: "Canal 1",
+          logo: "http://tv.example.com/logo.png",
+          group: "Deportes",
+          tvgId: null,
+          playback: { kind: "hls", uri: "https://tv.example.com/c1.m3u8" },
+        },
+        { id: "c2", name: "Sin vídeo" },
+        { id: "c3", name: "Magnet", playback: { kind: "magnet", uri: MAGNET } },
+        { id: "c4", name: "", playback: { kind: "http", uri: "https://tv.example.com/c4" } },
+        {
+          id: "c5",
+          name: "Cabeceras rotas",
+          playback: { kind: "http", uri: "https://tv.example.com/c5", headers: { referer: 1 } },
+        },
+      ],
+      nextCursor: null,
+    });
+    expect(result.channels).toEqual([
+      {
+        id: "c1",
+        name: "Canal 1",
+        group: "Deportes",
+        playback: { kind: "hls", uri: "https://tv.example.com/c1.m3u8" },
+      },
+    ]);
+    expect(result.dropped).toBe(4);
+    expect(result.nextCursor).toBeUndefined();
+  });
+
+  test("sin lista `channels` la respuesta es inválida", () => {
+    expect(() => parseLiveChannelsPage({ items: [] })).toThrow(OnevidProtocolError);
+    expect(parseLiveChannelsPage({ channels: [], nextCursor: "2" }).nextCursor).toBe("2");
+  });
+});
+
+describe("parseLiveEpgResponse", () => {
+  test("un programa inválido se descarta dentro de su canal", () => {
+    const good = {
+      id: "p1",
+      title: "Partido",
+      start: "2026-11-14T01:00:00Z",
+      end: "2026-11-14T03:00:00+01:00",
+    };
+    const result = parseLiveEpgResponse({
+      window: "no importa",
+      channels: [
+        {
+          channelId: "c1",
+          programmes: [good, { ...good, id: "p2", start: "mañana" }, { ...good, id: "p3", description: 7 }],
+        },
+        { programmes: [good] },
+      ],
+    });
+    expect(result.channels).toEqual([
+      { channelId: "c1", programmes: [good, { ...good, id: "p3" }] },
+    ]);
+    expect(result.dropped).toBe(1);
   });
 });
 

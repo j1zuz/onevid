@@ -638,6 +638,242 @@ describe("createAddon: catálogos", () => {
   });
 });
 
+describe("createAddon: Live TV", () => {
+  const CHANNEL = {
+    id: "c1",
+    name: "Canal 1",
+    playback: { kind: "hls" as const, uri: "https://tv.example.com/c1.m3u8" },
+  };
+  const WINDOW = {
+    start: "2026-11-14T00:00:00Z",
+    end: "2026-11-14T06:00:00Z",
+  };
+  const PROGRAMME = {
+    id: "p1",
+    title: "Partido",
+    start: "2026-11-14T01:00:00Z",
+    end: "2026-11-14T03:00:00Z",
+  };
+
+  test("el manifest declara `live` según los handlers", () => {
+    const channelsOnly = demoAddon({ liveChannels: () => ({ channels: [] }) });
+    expect(channelsOnly.addon.manifest.capabilities).toEqual({
+      live: { channels: true },
+    });
+    const withGuide = demoAddon({
+      liveChannels: () => ({ channels: [] }),
+      liveEpg: () => [],
+    });
+    expect(withGuide.addon.manifest.capabilities).toEqual({
+      live: { channels: true, epg: true },
+    });
+    expect(() => createAddon(DEFINITION, { liveEpg: () => [] })).toThrow(
+      "The liveEpg handler needs the liveChannels handler"
+    );
+  });
+
+  test("canales: el handler recibe el cursor y un límite acotado", async () => {
+    const queries: unknown[] = [];
+    const { client } = demoAddon({
+      liveChannels(query) {
+        queries.push(query);
+        return query.cursor
+          ? { channels: [{ ...CHANNEL, id: "c2" }] }
+          : { channels: [CHANNEL], nextCursor: "2" };
+      },
+    });
+    const first = await client.liveChannels();
+    expect(first.channels).toEqual([CHANNEL]);
+    expect(first.nextCursor).toBe("2");
+    const second = await client.liveChannels({ cursor: "2", limit: 5000 });
+    expect(second.channels).toHaveLength(1);
+    expect(second.nextCursor).toBeUndefined();
+    expect(queries).toEqual([
+      { cursor: undefined, limit: 500 },
+      { cursor: "2", limit: 1000 },
+    ]);
+  });
+
+  test("canales: una página inválida del handler da `INTERNAL`", async () => {
+    const { client, problems } = demoAddon({
+      liveChannels: () => ({
+        channels: [
+          { ...CHANNEL, playback: { kind: "magnet" as never, uri: MAGNET } },
+        ],
+      }),
+    });
+    const error = await requestError(client.liveChannels());
+    expect(error.status).toBe(500);
+    expect(error.error?.code).toBe("INTERNAL");
+    expect(problems).toHaveLength(1);
+  });
+
+  test("guía: el handler recibe los canales sin repetidos y la ventana", async () => {
+    const queries: unknown[] = [];
+    const { client } = demoAddon({
+      liveChannels: () => ({ channels: [CHANNEL] }),
+      liveEpg(query) {
+        queries.push(query);
+        return [
+          { channelId: "c1", programmes: [PROGRAMME] },
+          // Un canal que nadie pidió no llega al cliente.
+          { channelId: "otro", programmes: [PROGRAMME] },
+        ];
+      },
+    });
+    const guide = await client.liveEpg({
+      channelIds: ["c1", "c2", "c1"],
+      window: WINDOW,
+    });
+    expect(queries).toEqual([{ channelIds: ["c1", "c2"], window: WINDOW }]);
+    expect(guide.channels).toEqual([
+      { channelId: "c1", programmes: [PROGRAMME] },
+    ]);
+  });
+
+  test("guía: pedidos fuera de los límites dan `BAD_REQUEST`", async () => {
+    const { client } = demoAddon({
+      liveChannels: () => ({ channels: [] }),
+      liveEpg: () => [],
+    });
+    const many = Array.from({ length: 51 }, (_, index) => `c${index}`);
+    for (const request of [
+      { channelIds: many, window: WINDOW },
+      { channelIds: [], window: WINDOW },
+      {
+        channelIds: ["c1"],
+        window: { start: WINDOW.start, end: "2026-11-17T00:00:00Z" },
+      },
+      { channelIds: ["c1"], window: { start: WINDOW.end, end: WINDOW.start } },
+      { channelIds: ["c1"], window: { start: "ayer", end: WINDOW.end } },
+    ]) {
+      const error = await requestError(client.liveEpg(request));
+      expect(error.status).toBe(400);
+      expect(error.error?.code).toBe("BAD_REQUEST");
+    }
+  });
+
+  test("guía: un programa inválido del handler da `INTERNAL`", async () => {
+    const { client, problems } = demoAddon({
+      liveChannels: () => ({ channels: [] }),
+      liveEpg: () => [
+        { channelId: "c1", programmes: [{ ...PROGRAMME, title: " " }] },
+      ],
+    });
+    const error = await requestError(
+      client.liveEpg({ channelIds: ["c1"], window: WINDOW })
+    );
+    expect(error.error?.code).toBe("INTERNAL");
+    expect(problems).toHaveLength(1);
+  });
+
+  test("el token también protege los canales y la guía", async () => {
+    const { addon } = demoAddon(
+      { liveChannels: () => ({ channels: [] }), liveEpg: () => [] },
+      { auth: { type: "bearer", required: true } }
+    );
+    const anonymous = connect(addon).client;
+    expect((await requestError(anonymous.liveChannels())).status).toBe(401);
+    expect(
+      (
+        await requestError(
+          anonymous.liveEpg({ channelIds: ["c1"], window: WINDOW })
+        )
+      ).status
+    ).toBe(401);
+  });
+});
+
+describe("createAddon: eventos", () => {
+  const STARTED = {
+    type: "started" as const,
+    streamId: "a",
+    at: "2026-11-14T10:00:00Z",
+  };
+
+  test("el manifest declara `events` y el handler necesita `streams`", () => {
+    const { addon } = demoAddon({
+      events: () => undefined,
+      streams: () => [],
+    });
+    expect(addon.manifest.capabilities.events).toBe(true);
+    expect(() =>
+      createAddon(DEFINITION, {
+        events: () => undefined,
+        liveChannels: () => ({ channels: [] }),
+      })
+    ).toThrow("The events handler needs the streams handler");
+  });
+
+  test("el pedido no lleva token y no pasa por `authorize`", async () => {
+    const received: unknown[] = [];
+    let authorized = 0;
+    const { addon } = demoAddon(
+      {
+        authorize() {
+          authorized += 1;
+          return false;
+        },
+        events(events, context) {
+          received.push(events, "token" in context);
+        },
+        streams: () => [],
+      },
+      { auth: { type: "bearer", required: true } }
+    );
+    const { client, requests } = connect(addon, { token: "secreto" });
+    const failed = {
+      type: "failed" as const,
+      streamId: "a",
+      at: "2026-11-14T10:00:12Z",
+      reason: "BUFFERING" as const,
+    };
+    await client.events([STARTED, failed]);
+    expect(requests[0].headers.get("authorization")).toBeNull();
+    expect(authorized).toBe(0);
+    expect(received).toEqual([[STARTED, failed], false]);
+  });
+
+  test("un evento que el SDK no entiende se salta", async () => {
+    const received: unknown[] = [];
+    const { fetch } = demoAddon({
+      events(events) {
+        received.push(...events);
+      },
+      streams: () => [],
+    });
+    const response = await fetch(`${BASE}/v1/events`, {
+      body: JSON.stringify({
+        events: [
+          STARTED,
+          { ...STARTED, type: "paused" },
+          { ...STARTED, streamId: "" },
+          // Un motivo desconocido no invalida el evento.
+          { ...STARTED, type: "failed", reason: "ALIENS" },
+        ],
+      }),
+      method: "POST",
+    });
+    expect(await response.json()).toEqual({ accepted: 2 });
+    expect(received).toEqual([STARTED, { ...STARTED, type: "failed" }]);
+  });
+
+  test("lista vacía, lista demasiado larga y addon sin eventos", async () => {
+    const { client } = demoAddon({
+      events: () => undefined,
+      streams: () => [],
+    });
+    expect((await requestError(client.events([]))).status).toBe(400);
+    expect(
+      (await requestError(client.events(Array(101).fill(STARTED)))).status
+    ).toBe(400);
+    const silent = demoAddon({ streams: () => [] });
+    const error = await requestError(silent.client.events([STARTED]));
+    expect(error.status).toBe(404);
+    expect(error.error?.code).toBe("NOT_FOUND");
+  });
+});
+
 describe("createAddon: token", () => {
   const auth = { type: "bearer" as const, required: true };
 
@@ -694,6 +930,10 @@ describe("createAddon: rutas", () => {
       ["/v1/manifest/extra", "GET"],
       ["/v1/subtitles", "POST"],
       ["/v1/catalog/movie/top", "GET"],
+      ["/v1/live/channels", "POST"],
+      ["/v1/live/epg", "POST"],
+      ["/v1/live/otra", "POST"],
+      ["/v1/events", "POST"],
     ]) {
       const response = await fetch(`${BASE}${path}`, { method });
       expect(response.status).toBe(404);

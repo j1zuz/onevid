@@ -462,6 +462,16 @@ POST /v1/live/channels     → lista de canales
 POST /v1/live/epg          → programación de una ventana
 ```
 
+El pedido de canales tiene dos campos opcionales:
+
+```json
+{ "cursor": "2", "limit": 500 }
+```
+
+- `limit`: de 1 a 1000. Sin `limit`, el addon usa 500.
+- `cursor`: el `nextCursor` de la página anterior. Sin `nextCursor` (o con
+  `null`) no hay más páginas.
+
 ```json
 {
   "channels": [
@@ -477,6 +487,25 @@ POST /v1/live/epg          → programación de una ventana
   "nextCursor": null
 }
 ```
+
+Un canal lleva `playback` con `kind` `hls`, `dash`, `http` o `live`, una `uri`
+`https://` y, si hace falta, `headers`. No hay canales `magnet`.
+
+El pedido de guía dice los canales y la ventana:
+
+```json
+{
+  "channelIds": ["c1", "c2"],
+  "window": { "start": "2026-11-14T00:00:00Z", "end": "2026-11-14T06:00:00Z" }
+}
+```
+
+- `channelIds`: de 1 a 50 ids.
+- `window`: `end` es posterior a `start`, y la ventana dura 48 horas como
+  máximo.
+- Un pedido fuera de estos límites recibe `BAD_REQUEST`.
+- La respuesta trae solo canales del pedido. Un canal sin programas puede
+  faltar.
 
 ```json
 {
@@ -514,7 +543,17 @@ POST /v1/events
 }
 ```
 
-- Solo si `capabilities.events: true`.
+- Solo si `capabilities.events: true`. Un addon con eventos también declara
+  `streams`.
+- `type`: `started` (el vídeo empezó), `failed` (la reproducción falló) o
+  `played` (hasta dónde llegó el usuario, en `positionMs`).
+- `reason`, solo en `failed`: `BUFFERING`, `DECODE`, `EXPIRED`, `NETWORK`,
+  `TIMEOUT`, `UNSUPPORTED` o `UNKNOWN`.
+- `streamId` es el `id` que el addon puso en el stream. Es opaco para el host.
+- Un pedido trae de 1 a 100 eventos. La respuesta es `{ "accepted": n }`. El
+  addon salta un evento que no entiende.
+- El pedido **no lleva el token** del addon. Un token identifica a un usuario,
+  y los eventos son anónimos.
 - **Nunca** se envía identidad de usuario, IP ni título visto. El addon recibe un
   `streamId` opaco y nada más.
 - Sirve para que un addon sepa qué releases fallan y mejore su ranking, sin

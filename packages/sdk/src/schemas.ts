@@ -49,6 +49,19 @@ export const AVAILABILITY_STATES = [
   "unknown",
 ] as const;
 export const SUBTITLE_FORMATS = ["srt", "vtt", "ass", "pgs"] as const;
+/** Un canal es un stream continuo: no puede ser un `magnet`. */
+export const LIVE_PLAYBACK_KINDS = ["hls", "dash", "http", "live"] as const;
+export const EVENT_TYPES = ["started", "failed", "played"] as const;
+/** Motivo de un evento `failed`. Lista fija: no lleva texto del reproductor. */
+export const EVENT_REASONS = [
+  "BUFFERING",
+  "DECODE",
+  "EXPIRED",
+  "NETWORK",
+  "TIMEOUT",
+  "UNSUPPORTED",
+  "UNKNOWN",
+] as const;
 export const ERROR_CODES = [
   "PROVIDER_TIMEOUT",
   "PROVIDER_ERROR",
@@ -282,6 +295,49 @@ function buildSchemas(lenient: boolean) {
     runtimeMs: opt(count),
   });
 
+  const liveChannel = z.object({
+    id: text,
+    name: label,
+    logo: opt(httpsUrl),
+    group: opt(z.string()),
+    tvgId: opt(z.string()),
+    playback: z.object({
+      kind: z.enum(LIVE_PLAYBACK_KINDS),
+      uri: httpUrl,
+      // Sin `opt`, igual que en un stream: quitarlas dejaría un canal que no
+      // se puede reproducir.
+      headers: z.record(z.string(), z.string()).optional(),
+    }),
+  });
+
+  const timeWindow = z
+    .object({ start: timestamp, end: timestamp })
+    .refine(
+      (window) => Date.parse(window.end) > Date.parse(window.start),
+      "`end` must be after `start`"
+    );
+
+  const programme = z.object({
+    id: text,
+    title: label,
+    description: opt(z.string()),
+    start: timestamp,
+    end: timestamp,
+  });
+
+  const epgChannel = z.object({
+    channelId: text,
+    programmes: list(programme),
+  });
+
+  const playbackEvent = z.object({
+    type: z.enum(EVENT_TYPES),
+    streamId: text,
+    at: timestamp,
+    reason: opt(z.enum(EVENT_REASONS)),
+    positionMs: opt(count),
+  });
+
   const manifest = z.object({
     protocol: z.literal(PROTOCOL),
     protocolVersion: z
@@ -374,8 +430,29 @@ function buildSchemas(lenient: boolean) {
     }),
     error,
     errorResponse: z.object({ error }),
+    epgChannel,
+    eventsRequest: z.object({ events: z.array(playbackEvent).min(1) }),
+    liveChannel,
+    liveChannelsPage: z.object({
+      channels: z.array(liveChannel),
+      nextCursor: opt(text),
+    }),
+    liveChannelsRequest: z.object({
+      cursor: opt(text),
+      limit: opt(positiveInt),
+    }),
+    liveEpgRequest: z.object({
+      channelIds: z.array(text).min(1),
+      window: timeWindow,
+    }),
+    liveEpgResponse: z.object({
+      window: timeWindow,
+      channels: z.array(epgChannel),
+    }),
     manifest,
     mediaRef,
+    playbackEvent,
+    programme,
     stats,
     stream,
     streamsOptions: z.object(streamsOptions),
@@ -410,8 +487,17 @@ export const CatalogItemSchema = strict.catalogItem;
 export const CatalogPageSchema = strict.catalogPage;
 export const ErrorResponseSchema = strict.errorResponse;
 export const ErrorSchema = strict.error;
+export const EpgChannelSchema = strict.epgChannel;
+export const EventsRequestSchema = strict.eventsRequest;
+export const LiveChannelSchema = strict.liveChannel;
+export const LiveChannelsPageSchema = strict.liveChannelsPage;
+export const LiveChannelsRequestSchema = strict.liveChannelsRequest;
+export const LiveEpgRequestSchema = strict.liveEpgRequest;
+export const LiveEpgResponseSchema = strict.liveEpgResponse;
 export const ManifestSchema = strict.manifest;
 export const MediaRefSchema = strict.mediaRef;
+export const PlaybackEventSchema = strict.playbackEvent;
+export const ProgrammeSchema = strict.programme;
 export const StreamSchema = strict.stream;
 export const StreamsRequestSchema = strict.streamsRequest;
 export const StreamsResponseSchema = strict.streamsResponse;
@@ -422,6 +508,16 @@ export const SubtitlesResponseSchema = strict.subtitlesResponse;
 export type AvailabilityState = (typeof AVAILABILITY_STATES)[number];
 export type CatalogItem = z.output<typeof CatalogItemSchema>;
 export type CatalogPage = z.output<typeof CatalogPageSchema>;
+export type EpgChannel = z.output<typeof EpgChannelSchema>;
+export type EventReason = (typeof EVENT_REASONS)[number];
+export type EventType = (typeof EVENT_TYPES)[number];
+export type EventsRequest = z.output<typeof EventsRequestSchema>;
+export type LiveChannel = z.output<typeof LiveChannelSchema>;
+export type LiveChannelsPage = z.output<typeof LiveChannelsPageSchema>;
+export type LiveChannelsRequest = z.output<typeof LiveChannelsRequestSchema>;
+export type LiveEpgRequest = z.output<typeof LiveEpgRequestSchema>;
+export type LiveEpgResponse = z.output<typeof LiveEpgResponseSchema>;
+export type LivePlaybackKind = (typeof LIVE_PLAYBACK_KINDS)[number];
 /** Manifest ya validado: `protocolVersion` siempre tiene valor. */
 export type Manifest = z.output<typeof ManifestSchema>;
 /** Manifest tal como viaja: `protocolVersion` es opcional. */
@@ -430,7 +526,9 @@ export type MediaRef = z.output<typeof MediaRefSchema>;
 export type MediaType = (typeof MEDIA_TYPES)[number];
 export type OnevidError = z.output<typeof ErrorSchema>;
 export type OnevidErrorCode = (typeof ERROR_CODES)[number];
+export type PlaybackEvent = z.output<typeof PlaybackEventSchema>;
 export type PlaybackKind = (typeof PLAYBACK_KINDS)[number];
+export type Programme = z.output<typeof ProgrammeSchema>;
 export type Resolution = (typeof RESOLUTIONS)[number];
 export type Stream = z.output<typeof StreamSchema>;
 export type StreamStats = z.output<typeof strict.stats>;

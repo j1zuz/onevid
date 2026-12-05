@@ -1,19 +1,26 @@
 import { OnevidProtocolError } from "../errors";
 import {
   type ParsedCatalogPage,
+  type ParsedLiveChannels,
+  type ParsedLiveEpg,
   type ParsedStreams,
   type ParsedSubtitles,
   parseCatalogPage,
   parseErrorResponse,
+  parseLiveChannelsPage,
+  parseLiveEpgResponse,
   parseManifest,
   parseStreamLines,
   parseStreamsResponse,
   parseSubtitlesResponse,
 } from "../parse";
 import type {
+  LiveChannelsRequest,
+  LiveEpgRequest,
   Manifest,
   MediaType,
   OnevidError,
+  PlaybackEvent,
   StreamsRequest,
   SubtitlesRequest,
 } from "../schemas";
@@ -51,6 +58,19 @@ export interface OnevidClient {
     request: CatalogRequest,
     options?: CallOptions
   ): Promise<ParsedCatalogPage>;
+  /**
+   * Envía eventos de reproducción. No envía el token, aunque el cliente lo
+   * tenga: el addon no debe saber de quién es el evento.
+   */
+  events(events: PlaybackEvent[], options?: CallOptions): Promise<void>;
+  liveChannels(
+    request?: LiveChannelsRequest,
+    options?: CallOptions
+  ): Promise<ParsedLiveChannels>;
+  liveEpg(
+    request: LiveEpgRequest,
+    options?: CallOptions
+  ): Promise<ParsedLiveEpg>;
   manifest(options?: CallOptions): Promise<Manifest>;
   streams(
     request: StreamsRequest,
@@ -168,10 +188,11 @@ export function createClient(options: ClientOptions): OnevidClient {
     path: string,
     signal: AbortSignal | undefined,
     body: unknown,
-    accept: string
+    accept: string,
+    anonymous = false
   ): Promise<Response> {
     const headers: Record<string, string> = { accept };
-    if (options.token) {
+    if (options.token && !anonymous) {
       headers.authorization = `Bearer ${options.token}`;
     }
     if (body !== undefined) {
@@ -274,6 +295,27 @@ export function createClient(options: ClientOptions): OnevidClient {
       return parseCatalogPage(
         await send(search ? `${path}?${search}` : path, call)
       );
+    },
+    async events(events, call) {
+      const response = await open(
+        "/v1/events",
+        call?.signal,
+        { events },
+        JSON_TYPE,
+        true
+      );
+      if (!response.ok) {
+        await readJson(response);
+      }
+      await response.body?.cancel().catch(() => undefined);
+    },
+    async liveChannels(request = {}, call) {
+      return parseLiveChannelsPage(
+        await send("/v1/live/channels", call, request)
+      );
+    },
+    async liveEpg(request, call) {
+      return parseLiveEpgResponse(await send("/v1/live/epg", call, request));
     },
     async manifest(call) {
       return parseManifest(await send("/v1/manifest", call));

@@ -2,6 +2,8 @@ import type { z } from "zod/v4";
 import { OnevidProtocolError } from "./errors";
 import {
   type CatalogItem,
+  type EpgChannel,
+  type LiveChannel,
   type Manifest,
   type OnevidError,
   PROTOCOL,
@@ -267,6 +269,52 @@ export function parseCatalogPage(input: unknown): ParsedCatalogPage {
         ? total
         : undefined,
   };
+}
+
+export interface ParsedLiveChannels {
+  channels: LiveChannel[];
+  dropped: number;
+  issues: string[];
+  /** Ausente significa que no hay más páginas. */
+  nextCursor?: string;
+}
+
+/** Lee la respuesta de `POST /v1/live/channels`. */
+export function parseLiveChannelsPage(input: unknown): ParsedLiveChannels {
+  const data = requireRecord(input, "channels page");
+  const { dropped, issues, items } = parseItems(
+    requireList(data, "channels", "channels page"),
+    tolerantSchemas.liveChannel,
+    "channels"
+  );
+  const { nextCursor } = data;
+  return {
+    channels: items,
+    dropped,
+    issues,
+    nextCursor:
+      typeof nextCursor === "string" && nextCursor !== ""
+        ? nextCursor
+        : undefined,
+  };
+}
+
+export interface ParsedLiveEpg {
+  /** Una fila por canal. Un programa inválido se descarta dentro de su fila. */
+  channels: EpgChannel[];
+  dropped: number;
+  issues: string[];
+}
+
+/** Lee la respuesta de `POST /v1/live/epg`. */
+export function parseLiveEpgResponse(input: unknown): ParsedLiveEpg {
+  const data = requireRecord(input, "EPG response");
+  const { dropped, issues, items } = parseItems(
+    requireList(data, "channels", "EPG response"),
+    tolerantSchemas.epgChannel,
+    "channels"
+  );
+  return { channels: items, dropped, issues };
 }
 
 export interface ParsedSubtitles {
