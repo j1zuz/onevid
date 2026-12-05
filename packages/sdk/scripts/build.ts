@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   readdirSync,
@@ -23,7 +24,10 @@ const ENTRIES = {
   ".": "index",
   "./client": "client/index",
   "./server": "server/index",
+  "./testing": "testing/index",
 };
+/** El binario `onevid-check`. No es una entrada: al importarlo se ejecuta. */
+const BIN = "testing/cli";
 
 function run(args: string[]) {
   const result = spawnSync(process.execPath, args, {
@@ -81,6 +85,7 @@ run([
 fixRelativeImports(DIST);
 
 run(["scripts/generate-schema.ts"]);
+chmodSync(join(DIST, `${BIN}.js`), 0o755);
 cpSync(join(ROOT, "schema"), join(DIST, "schema"), { recursive: true });
 cpSync(join(ROOT, "README.md"), join(DIST, "README.md"));
 cpSync(join(ROOT, "LICENSE"), join(DIST, "LICENSE"));
@@ -94,6 +99,7 @@ const manifest = {
   keywords: ["onevid", "addon", "sdk", "streaming"],
   type: "module",
   sideEffects: false,
+  bin: { "onevid-check": `./${BIN}.js` },
   exports: {
     ...Object.fromEntries(
       Object.entries(ENTRIES).map(([subpath, entry]) => [

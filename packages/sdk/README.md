@@ -165,6 +165,65 @@ la conexión al acabar el plazo y devuelve los streams que llegaron, más un
 error `DEADLINE_EXCEEDED`. Para eso, tu `fetch` debe entregar el cuerpo
 mientras llega.
 
+## Comprobar tu addon
+
+`onevid-check` hace pedidos reales a tu addon y valida cada respuesta contra
+el protocolo. El informe tiene una sección por insignia de conformidad.
+
+Añade un script a tu `package.json` y ejecútalo con `npm run check`:
+
+```json
+{ "scripts": { "check": "onevid-check http://localhost:8787" } }
+```
+
+```text
+PASS  Manifest
+  ok    GET /v1/manifest gives a valid manifest without a token: Hello 1.0.0, protocolVersion 1
+PASS  Streams
+  ok    POST /v1/streams gives a valid JSON response: 1 stream
+  ok    POST /v1/streams gives valid NDJSON: 1 stream, then `done`
+----  Live TV: The manifest does not declare this capability
+
+Badges: Manifest, Streams
+```
+
+- Solo se prueban las capacidades que declara el manifest.
+- El código de salida es `0` si ninguna comprobación falló, `1` si una falló
+  y `2` si el comando está mal escrito. Un aviso (`warn`) no cambia el código.
+- `----` significa que la insignia no se pudo verificar. El texto dice el
+  motivo.
+- Los streams y los subtítulos se piden para el primer ítem de tu primer
+  catálogo. Sin catálogos, se piden para la película abierta "Sintel". Para
+  otro título: `--item '{"type":"movie","ids":{"imdb":"tt1727587"}}'`.
+- Si tu addon pide un token, ponlo en la variable `ONEVID_TOKEN`.
+- `--json` imprime el informe como JSON. `--timeout <ms>` cambia el plazo de
+  cada pedido (20 segundos por defecto).
+- Una URL `http://` solo se acepta para `localhost`, con un aviso.
+- Los pedidos son reales. Tu addon busca streams de verdad y, si declara
+  `events`, recibe eventos de prueba con el `streamId` `onevid-check`.
+
+Fuera de un proyecto, el comando es
+`npx --package @onevid/sdk onevid-check <url>`.
+
+También puedes usar la suite en tus pruebas, sin red:
+
+```ts
+import { formatReport, runConformance } from "@onevid/sdk/testing";
+import worker from "./addon";
+
+const report = await runConformance(
+  (url, init) => worker.fetch(new Request(url, init)),
+  "https://addon.test",
+  { item: { type: "movie", ids: { imdb: "tt1727587" } } }
+);
+if (!report.ok) {
+  throw new Error(formatReport(report));
+}
+```
+
+`report.badges` tiene una entrada por insignia, con `status` (`pass`, `fail`
+o `skip`) y la lista de comprobaciones.
+
 ## Sub-rutas
 
 | Import | Contenido |
@@ -172,6 +231,7 @@ mientras llega.
 | `@onevid/sdk` | Tipos, esquemas zod y funciones `parse*` |
 | `@onevid/sdk/server` | `createAddon`, `OnevidAddonError` |
 | `@onevid/sdk/client` | `createClient`, `OnevidRequestError` |
+| `@onevid/sdk/testing` | `runConformance`, `formatReport` |
 | `@onevid/sdk/schema/*.json` | JSON Schema de cada mensaje |
 
 ## Licencia

@@ -9,10 +9,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./server": "./src/server/index.ts",
-    "./client": "./src/client/index.ts"
+    "./client": "./src/client/index.ts",
+    "./testing": "./src/testing/index.ts"
   },
   "scripts": {
     "build": "bun scripts/build.ts",
+    "check": "bun src/testing/cli.ts",
     "schema": "bun scripts/generate-schema.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit"

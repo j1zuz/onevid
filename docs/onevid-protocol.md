@@ -613,6 +613,19 @@ La suite de conformidad hace requests reales y valida contra el JSON Schema
 (`packages/sdk/schema/`). Un addon sin la insignia **Manifest** no aparece en la
 tienda.
 
+La suite es `runConformance` de `@onevid/sdk/testing`. El comando
+`onevid-check <url>` la ejecuta e imprime el informe. Reglas de la suite:
+
+- Solo prueba las capacidades que declara el manifest.
+- Valida en modo estricto: un campo opcional inválido es un fallo, aunque el
+  host lo tolere.
+- Una insignia queda sin verificar, y no en rojo, cuando no hay dato que
+  examinar. Ejemplos: el addon no dio ningún stream para el título de prueba,
+  el addon pide un token y la suite no lo tiene, o el addon declara
+  `live.channels` sin `live.epg`.
+- **Disponibilidad** no se declara en el manifest: se gana si al menos un
+  stream de la respuesta trae `availability`.
+
 ---
 
 ## 10 bis. Límites del host en la primera entrega
