@@ -148,7 +148,7 @@ export function onevidAddonCan(
  * Los POST no siguen redirecciones: ni el cuerpo ni el token deben llegar a
  * otro destino.
  */
-function postClient(
+export function postClient(
   fetchImpl: AddonFetch,
   addon: OnevidEndpoint,
   options?: AddonFetchOptions

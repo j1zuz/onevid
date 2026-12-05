@@ -3,7 +3,8 @@ export interface LiveTvSourceSummary {
   id: string;
   name: string;
   channelCount: number;
-  type: "m3u" | "xtream";
+  /** `addon`: un addon Onevid con Live TV. Se gestiona en la lista de addons. */
+  type: "addon" | "m3u" | "xtream";
   hasEpg: boolean;
 }
 

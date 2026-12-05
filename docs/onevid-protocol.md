@@ -489,7 +489,7 @@ El pedido de canales tiene dos campos opcionales:
 ```
 
 Un canal lleva `playback` con `kind` `hls`, `dash`, `http` o `live`, una `uri`
-`https://` y, si hace falta, `headers`. No hay canales `magnet`.
+`http(s)://` y, si hace falta, `headers`. No hay canales `magnet`.
 
 El pedido de guía dice los canales y la ventana:
 
@@ -687,7 +687,23 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
   `catalogs`, `auth` y el tiempo de vida. No cambia la URL ni el token.
 - Si el addon no responde, si el manifest no es válido o si tiene otro `id`, el
   host conserva los datos anteriores y espera otro tiempo de vida.
-- Aún no se usan: Live TV y eventos.
+- Live TV: un addon que declara `live.channels` es una fuente de Live TV del
+  usuario, junto a sus listas M3U y Xtream. No cuenta para el máximo de 10
+  fuentes. Se quita al quitar el addon.
+- El host pide los canales en páginas de 1000, con 10 páginas y 5000 canales
+  como máximo, y los guarda 10 minutos. Si una página posterior falla, usa las
+  que llegaron.
+- Se descarta un canal con `kind: "dash"`, con `playback.headers`, con una
+  `uri` que no es `https://` o con credenciales en la `uri`: el reproductor de
+  Live TV no los abre.
+- Se descarta un canal con un `id` de más de 200 caracteres, con espacios al
+  principio o al final, o que contiene `::`. El host guarda un canal favorito
+  como `<fuente>::<canal>`.
+- Un `logo` que no es `https://` se quita; el canal sigue.
+- Guía: el host pide como máximo 12 canales y 6 horas por llamada, y solo a un
+  addon que declara `live.epg`. Muestra como máximo 20 programas por canal.
+- El host no usa `tvgId` de un canal de addon: la guía viene del propio addon.
+- Aún no se usan: eventos.
 
 ---
 
