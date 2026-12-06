@@ -6,6 +6,15 @@ datos tipados: el SDK pone las rutas, la validación, los lotes y los errores.
 La especificación completa está en
 [`docs/onevid-protocol.md`](https://github.com/j1zuz/onevid/blob/main/docs/onevid-protocol.md).
 
+Guías para autores:
+
+- [Inicio rápido](https://github.com/j1zuz/onevid/blob/main/docs/sdk/inicio-rapido.md):
+  tu primer addon, del código a la instalación en OneVid.
+- [Referencia](https://github.com/j1zuz/onevid/blob/main/docs/sdk/referencia.md):
+  cada handler, cada objeto, los errores y los límites.
+- [De Stremio a Onevid](https://github.com/j1zuz/onevid/blob/main/docs/sdk/de-stremio-a-onevid.md):
+  pasar un addon de Stremio al protocolo Onevid.
+
 ## Instalación
 
 ```sh
