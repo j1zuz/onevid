@@ -695,8 +695,12 @@ de la especificación. Lo más importante para un autor:
   texto. Escribe el campo.
 - **Plazo:** OneVid envía `deadlineMs: 9000` y pide NDJSON. Pasado ese tiempo
   usa lo que llegó.
+- **Prefetch:** en un episodio, OneVid envía el episodio siguiente según TMDB.
+  Al final de una temporada es el primer episodio de la siguiente. En el último
+  episodio de la serie no envía `prefetch`.
 - **Cabeceras:** OneVid entrega solo `Referer` y `User-Agent`, y solo a la app
-  móvil. La web oculta un stream con cabeceras. Un `magnet` con cabeceras se
+  móvil. La web muestra un stream con cabeceras desactivado, con la etiqueta
+  "Solo en la app", y nunca lo abre sola. Un `magnet` con cabeceras se
   descarta.
 - **Streams `live`:** se descartan en películas y series. Para canales, usa
   Live TV.
@@ -706,7 +710,9 @@ de la especificación. Lo más importante para un autor:
   filtros.
 - **Live TV:** OneVid descarta un canal con `kind: "dash"`, con cabeceras o
   con una `uri` que no es `https://`.
-- **Eventos:** OneVid envía `started` y `failed`. Aún no envía `played`.
+- **Eventos:** OneVid envía `started`, `failed` y `played`. Envía `played` una
+  vez por fuente, cuando el usuario deja la fuente (otra fuente, cierre del
+  reproductor o de la app).
 - **Manifest:** OneVid lo lee de nuevo cuando pasa `cache.manifestTtlSeconds`
   (entre 1 hora y 7 días; 24 horas por defecto). Para publicar un cambio no
   hace falta reinstalar el addon.

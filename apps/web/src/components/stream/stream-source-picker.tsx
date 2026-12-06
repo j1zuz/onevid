@@ -45,6 +45,14 @@ function getStreamLines(source: StreamWithAddon): string[] {
   ].filter((line): line is string => Boolean(line?.trim()));
 }
 
+/**
+ * La fuente pide cabeceras (`Referer`, `User-Agent`) que el navegador no deja
+ * enviar. La app móvil sí las envía.
+ */
+function needsPlaybackHeaders(source: StreamWithAddon): boolean {
+  return Object.keys(source.headers ?? {}).length > 0;
+}
+
 function SourceItem({
   isActive,
   onSelect,
@@ -56,22 +64,31 @@ function SourceItem({
 }) {
   const { t } = useTranslation();
   const lines = getStreamLines(source);
+  const appOnly = needsPlaybackHeaders(source);
+  const select = () => {
+    if (!appOnly) {
+      onSelect(source);
+    }
+  };
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: clickable list item needs div for layout
     <div
+      aria-disabled={appOnly || undefined}
       className={cn(
-        "relative cursor-pointer rounded-lg border p-2.5 text-left outline-none transition-[border-color,box-shadow,filter]",
+        "relative rounded-lg border p-2.5 text-left outline-none transition-[border-color,box-shadow,filter]",
+        appOnly ? "cursor-not-allowed opacity-50" : "cursor-pointer",
         isActive
           ? "border-primary/60 bg-accent"
-          : "border-border/50 bg-background hover:border-primary/40"
+          : "border-border/50 bg-background",
+        !(isActive || appOnly) && "hover:border-primary/40"
       )}
       data-dpad-focusable
-      onClick={() => onSelect(source)}
+      onClick={select}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          onSelect(source);
+          select();
         }
       }}
       role="button"
@@ -82,7 +99,7 @@ function SourceItem({
           {/* La calidad la resuelve el servidor y es la que manda en el orden
               de esta lista; se muestra aparte para que se pueda leer de un
               vistazo sin buscarla dentro del texto del addon. */}
-          {(source.quality || source.cached) && (
+          {(source.quality || source.cached || appOnly) && (
             <div className="flex flex-wrap items-center gap-1">
               {source.quality && (
                 <Badge variant="secondary">
@@ -92,6 +109,7 @@ function SourceItem({
               {/* El addon confirmó que la fuente arranca sin esperar una
                   descarga del debrid. */}
               {source.cached && <Badge variant="outline">{t("En caché")}</Badge>}
+              {appOnly && <Badge variant="outline">{t("Solo en la app")}</Badge>}
             </div>
           )}
           {lines.map((line, index) => (
@@ -146,7 +164,13 @@ export function StreamSourcePicker({
     fetch("/api/stream/sources", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: contentId, type: contentType }),
+      // Con las cabeceras, el servidor también entrega las fuentes que solo
+      // la app puede abrir. La lista las muestra desactivadas.
+      body: JSON.stringify({
+        id: contentId,
+        playbackHeaders: ["referer", "user-agent"],
+        type: contentType,
+      }),
       signal: controller.signal,
     })
       .then((res) =>

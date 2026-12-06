@@ -9,6 +9,7 @@ import { withAddon } from "./normalize";
 import {
   buildOnevidMediaRef,
   buildOnevidOwnMediaRef,
+  type EpisodeRef,
   fetchOnevidStreams,
   onevidAddonCan,
 } from "./onevid";
@@ -108,6 +109,8 @@ export async function fetchAddonSources(opts: {
   debridProvider: DebridProvider | null;
   fetchImpl: AddonFetch;
   imdbId: string | undefined;
+  /** El episodio siguiente según TMDB, para el `prefetch` de los addons Onevid. */
+  nextEpisode?: EpisodeRef | null;
   /** Cabeceras de `playback.headers` que el cliente sabe enviar. */
   playbackHeaders?: readonly string[];
   ref: ParsedStreamRef;
@@ -120,6 +123,7 @@ export async function fetchAddonSources(opts: {
     debridProvider,
     fetchImpl,
     imdbId,
+    nextEpisode,
     playbackHeaders,
     ref,
     telemetry,
@@ -136,6 +140,7 @@ export async function fetchAddonSources(opts: {
           debridProvider,
           {
             events: onevidAddonCan(addon.capabilities, "events"),
+            nextEpisode,
             playbackHeaders,
           }
         );

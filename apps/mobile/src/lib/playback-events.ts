@@ -1,6 +1,7 @@
 /**
  * Avisos de reproducción para un addon Onevid que declara eventos: `started`
- * cuando la fuente da imagen y `failed` cuando el reproductor la abandona. El
+ * cuando la fuente da imagen, `failed` cuando el reproductor la abandona y
+ * `played` (hasta dónde llegó el usuario) al dejar la fuente. El
  * aviso va al servidor de Onevid, que lo pasa al addon sin datos del usuario.
  *
  * Solo una fuente con `eventId` genera avisos. Igual que las cabeceras, se
@@ -46,13 +47,18 @@ export function playbackEventSourceFor(
   return registry.get(rawUrl);
 }
 
-/** Envía un aviso. No espera la respuesta y nunca lanza. */
+/**
+ * Envía un aviso. No espera la respuesta y nunca lanza. `positionMs` solo
+ * cuenta en `played`.
+ */
 export function reportPlaybackEvent(
   source: PlaybackEventSource | undefined,
-  type: 'started' | 'failed',
+  type: 'started' | 'failed' | 'played',
   reason?: PlaybackFailureReason,
+  positionMs?: number,
 ): void {
   if (!source) return;
+  if (type === 'played' && !(positionMs !== undefined && positionMs > 0)) return;
   apiFetch('/api/stream/events', {
     method: 'POST',
     body: JSON.stringify({
@@ -62,6 +68,7 @@ export function reportPlaybackEvent(
           type,
           streamId: source.eventId,
           ...(type === 'failed' && { reason: reason ?? 'UNKNOWN' }),
+          ...(type === 'played' && { positionMs: Math.round(positionMs ?? 0) }),
         },
       ],
     }),

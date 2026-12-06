@@ -42,6 +42,7 @@ import {
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   BackHandler,
   Platform,
   Pressable,
@@ -1872,6 +1873,26 @@ export function Player({
       onReveal?.();
     }
   }, [firstFrame, onReveal, mediaType, mediaId, live, sourceKind, eventSource]);
+
+  // `played`: hasta dónde llegó el usuario. Una vez por fuente, al dejarla
+  // (el player se monta de nuevo en cada fuente) o al pasar la app a segundo
+  // plano, donde el sistema puede cerrarla sin aviso.
+  const playedEventSent = useRef(false);
+  useEffect(() => {
+    const sendPlayed = () => {
+      if (!startedEventSent.current || playedEventSent.current) return;
+      if (!(timeRef.current > 0)) return;
+      playedEventSent.current = true;
+      reportPlaybackEvent(eventSource, 'played', undefined, timeRef.current);
+    };
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'background') sendPlayed();
+    });
+    return () => {
+      subscription.remove();
+      sendPlayed();
+    };
+  }, [eventSource]);
 
   // Reanuda desde la posición guardada una vez que hay imagen (VLC ya abrió el
   // medio). Una sola vez por fuente y solo si vale la pena (> 30 s).

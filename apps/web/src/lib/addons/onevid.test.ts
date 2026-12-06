@@ -15,6 +15,7 @@ import {
   fetchOnevidStreams,
   fetchOnevidSubtitles,
   onevidAddonCan,
+  nextEpisodeFromSeasons,
   nextEpisodeOf,
   onevidCatalogRawId,
   STREAMS_DEADLINE_MS,
@@ -409,6 +410,69 @@ describe("fetchOnevidStreams", () => {
       items: [episode],
       prefetch: [{ ...episode, episode: 6 }],
       deadlineMs: STREAMS_DEADLINE_MS,
+    });
+  });
+
+  test("con TMDB, al final de la temporada el `prefetch` es el primero de la siguiente", async () => {
+    const addon = sdkAddon(() => []);
+    const finale = buildOnevidMediaRef(
+      "series",
+      { tmdbId: "1399", season: 1, episode: 10 },
+      "tt0944947"
+    );
+    await fetchOnevidStreams(addon.fetch, ADDON, finale, null, {
+      nextEpisode: { season: 2, episode: 1 },
+    });
+    expect(addon.calls[0].body).toEqual({
+      items: [finale],
+      prefetch: [{ ...finale, season: 2, episode: 1 }],
+      deadlineMs: STREAMS_DEADLINE_MS,
+    });
+  });
+
+  test("en el último episodio de la serie no hay `prefetch`", async () => {
+    const addon = sdkAddon(() => []);
+    const last = buildOnevidMediaRef(
+      "series",
+      { tmdbId: "1399", season: 8, episode: 6 },
+      "tt0944947"
+    );
+    await fetchOnevidStreams(addon.fetch, ADDON, last, null, {
+      nextEpisode: null,
+    });
+    expect(addon.calls[0].body).toEqual({
+      items: [last],
+      deadlineMs: STREAMS_DEADLINE_MS,
+    });
+  });
+
+  describe("nextEpisodeFromSeasons", () => {
+    const seasons = [
+      { season: 1, episodes: 10 },
+      { season: 2, episodes: 0 },
+      { season: 3, episodes: 8 },
+    ];
+
+    test("dentro de la temporada es el episodio siguiente", () => {
+      expect(nextEpisodeFromSeasons(seasons, 1, 4)).toEqual({
+        season: 1,
+        episode: 5,
+      });
+    });
+
+    test("al final salta las temporadas sin episodios", () => {
+      expect(nextEpisodeFromSeasons(seasons, 1, 10)).toEqual({
+        season: 3,
+        episode: 1,
+      });
+    });
+
+    test("el último episodio de la serie da null", () => {
+      expect(nextEpisodeFromSeasons(seasons, 3, 8)).toBeNull();
+    });
+
+    test("una temporada que no está en la lista da undefined", () => {
+      expect(nextEpisodeFromSeasons(seasons, 9, 1)).toBeUndefined();
     });
   });
 

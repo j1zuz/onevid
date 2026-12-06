@@ -410,7 +410,7 @@ interface TmdbTvDetail extends TmdbTvResult {
   episode_run_time?: number[];
   networks?: TmdbTvNetwork[];
   number_of_seasons?: number;
-  seasons?: { season_number: number; name: string }[];
+  seasons?: { season_number: number; name: string; episode_count?: number }[];
   status?: string;
 }
 
@@ -1527,6 +1527,25 @@ export async function findImdbId(
     3600
   );
   return data.imdb_id || undefined;
+}
+
+/** Episodios de cada temporada de una serie, sin la temporada 0 (especiales). */
+export async function fetchTvSeasonEpisodeCounts(
+  token: string,
+  tmdbId: string
+): Promise<{ episodes: number; season: number }[]> {
+  const detail = await tmdbFetch<TmdbTvDetail>(
+    token,
+    `/3/tv/${tmdbId}`,
+    undefined,
+    3600
+  );
+  return (detail.seasons ?? [])
+    .filter((season) => season.season_number > 0)
+    .map((season) => ({
+      episodes: season.episode_count ?? 0,
+      season: season.season_number,
+    }));
 }
 
 interface TmdbFindResponse {

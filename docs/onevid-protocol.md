@@ -635,8 +635,10 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
 - `playback.headers`: el host entrega un stream con cabeceras solo a un cliente
   que declara las cabeceras que sabe enviar (campo `playbackHeaders` de
   `POST /api/stream/sources`). La app móvil declara `referer` y `user-agent`.
-  La web no declara ninguna, porque un navegador no puede enviar esas
-  cabeceras en una petición de vídeo: la web oculta esos streams.
+  Un navegador no puede enviar esas cabeceras en una petición de vídeo. Por
+  eso solo la lista de fuentes de la web las declara: muestra esos streams
+  desactivados, con la etiqueta "Solo en la app". El reproductor de la web no
+  las declara y nunca abre uno de esos streams.
 - El host solo entrega `Referer` y `User-Agent`. Un stream que pide otra
   cabecera (`Cookie`, `Authorization`, etc.) se descarta. El valor debe ser
   ASCII visible, de 1 a 2048 caracteres.
@@ -669,8 +671,10 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
 - El host pide un ítem por llamada. Un stream con `item` distinto de `0` se
   descarta. El host aún no tiene una pantalla que pida varios títulos a la
   vez.
-- En un episodio, el host envía en `prefetch` el episodio siguiente de la
-  misma temporada (`episode + 1`). No comprueba que exista.
+- En un episodio, el host envía en `prefetch` el episodio siguiente según
+  TMDB: el siguiente de la misma temporada o, al final de una temporada, el
+  primero de la siguiente temporada con episodios. En el último episodio de la
+  serie no envía `prefetch`. Si TMDB no responde, envía `episode + 1`.
 - El host pide NDJSON y envía `deadlineMs: 9000`. Pasado ese tiempo cierra la
   conexión y usa las fuentes que llegaron. Un addon que responde JSON normal
   pierde todas sus fuentes si pasa del plazo.
@@ -718,9 +722,10 @@ El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
 - El host no usa `tvgId` de un canal de addon: la guía viene del propio addon.
 - Eventos: el host envía eventos solo a un addon que declara `events`, y solo
   de las fuentes que ese addon dio. Cada pedido lleva un evento.
-- El host envía `started` cuando la fuente da imagen y `failed` cuando el
-  reproductor la abandona. Envía como máximo uno de cada tipo por intento de
-  reproducción. Aún no envía `played`.
+- El host envía `started` cuando la fuente da imagen, `failed` cuando el
+  reproductor la abandona y `played` cuando el usuario deja una fuente que
+  empezó (otra fuente, cierre del reproductor, de la página o de la app).
+  Envía como máximo uno de cada tipo por intento de reproducción.
 - Motivos que el host usa en `failed`: `TIMEOUT` (la fuente no arrancó a
   tiempo), `BUFFERING` (se detuvo después de arrancar, solo en la web),
   `UNSUPPORTED` (el navegador no puede reproducir el formato) y `UNKNOWN`.

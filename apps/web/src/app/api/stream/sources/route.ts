@@ -10,6 +10,8 @@ import {
 } from "@/lib/addons/dispatch";
 import { parseStreamId } from "@/lib/addons/normalize";
 import {
+  type EpisodeRef,
+  nextEpisodeFromSeasons,
   onevidAddonCan,
   parsePlaybackHeaderNames,
 } from "@/lib/addons/onevid";
@@ -32,7 +34,7 @@ import {
   type QualityPref,
   sortSourcesByQuality,
 } from "@/lib/stream-quality";
-import { findImdbId } from "@/lib/tmdb";
+import { fetchTvSeasonEpisodeCounts, findImdbId } from "@/lib/tmdb";
 import type { AggregatedStreamResponse, StreamType } from "@/types/stream";
 import { safeFetch } from "@/utils/ssrf-guard";
 
@@ -106,6 +108,32 @@ async function resolveImdbId(
   return await findImdbId(ctx.tmdbToken, ref.tmdbId, type).catch(
     () => undefined
   );
+}
+
+/**
+ * El episodio siguiente según TMDB, para el `prefetch` de los addons Onevid.
+ * `undefined` si no se puede saber; el addon recibe entonces una suposición.
+ */
+async function resolveNextEpisode(
+  ctx: UserContext,
+  ref: ParsedStreamRef,
+  type: StreamType
+): Promise<EpisodeRef | null | undefined> {
+  if (
+    type !== "series" ||
+    ref.season === undefined ||
+    ref.episode === undefined ||
+    !(ctx.tmdbToken && NUMERIC_ID_RE.test(ref.tmdbId))
+  ) {
+    return;
+  }
+  const seasons = await fetchTvSeasonEpisodeCounts(
+    ctx.tmdbToken,
+    ref.tmdbId
+  ).catch(() => undefined);
+  return seasons
+    ? nextEpisodeFromSeasons(seasons, ref.season, ref.episode)
+    : undefined;
 }
 
 export async function POST(request: Request) {
@@ -222,7 +250,12 @@ export async function POST(request: Request) {
       .map(withAddonToken);
 
     // Resolve IMDb once and pass to addons (better matching on Stremio-style).
-    const imdbId = await resolveImdbId(ctx, ref, type);
+    const [imdbId, nextEpisode] = await Promise.all([
+      resolveImdbId(ctx, ref, type),
+      addons.some((addon) => addon.supportsOnevid)
+        ? resolveNextEpisode(ctx, ref, type)
+        : undefined,
+    ]);
 
     const telemetry = createDispatchTelemetry();
     const startedAt = Date.now();
@@ -231,6 +264,7 @@ export async function POST(request: Request) {
       debridProvider: ctx.debridProvider,
       fetchImpl: safeFetch,
       imdbId,
+      nextEpisode,
       playbackHeaders,
       ref,
       telemetry,

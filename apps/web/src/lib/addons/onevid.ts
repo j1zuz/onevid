@@ -314,27 +314,64 @@ function requestFailure(error: unknown): OnevidStreamsResult {
   );
 }
 
+export interface EpisodeRef {
+  episode: number;
+  season: number;
+}
+
 /**
- * Lo que el usuario pedirá después: el episodio siguiente de la misma
- * temporada. Es solo una pista para la caché del addon. El host no sabe aquí
- * si la temporada tiene ese episodio; un addon bien hecho ignora uno que no
- * existe.
+ * El episodio que sigue a `season`/`episode`, con los episodios de cada
+ * temporada (de TMDB). Al final de una temporada es el primero de la
+ * siguiente temporada con episodios. `null` en el último episodio de la serie;
+ * `undefined` si la temporada no está en la lista.
  */
-export function nextEpisodeOf(item: MediaRef): MediaRef | undefined {
+export function nextEpisodeFromSeasons(
+  seasons: readonly { episodes: number; season: number }[],
+  season: number,
+  episode: number
+): EpisodeRef | null | undefined {
+  const current = seasons.find((entry) => entry.season === season);
+  if (!current) {
+    return;
+  }
+  if (episode < current.episodes) {
+    return { season, episode: episode + 1 };
+  }
+  const following = seasons
+    .filter((entry) => entry.season > season && entry.episodes > 0)
+    .sort((a, b) => a.season - b.season)[0];
+  return following ? { season: following.season, episode: 1 } : null;
+}
+
+/**
+ * Lo que el usuario pedirá después. Es solo una pista para la caché del
+ * addon. Con `next` (de TMDB) es exacto; `null` es el último episodio de la
+ * serie y no hay pista. Sin `next`, el host supone el episodio siguiente de la
+ * misma temporada; un addon bien hecho ignora uno que no existe.
+ */
+export function nextEpisodeOf(
+  item: MediaRef,
+  next?: EpisodeRef | null
+): MediaRef | undefined {
   if (
     item.type !== "series" ||
     item.season === undefined ||
-    item.episode === undefined
+    item.episode === undefined ||
+    next === null
   ) {
     return;
   }
-  return { ...item, episode: item.episode + 1 };
+  return next
+    ? { ...item, ...next }
+    : { ...item, episode: item.episode + 1 };
 }
 
 export interface OnevidStreamsOptions {
   deadlineMs?: number;
   /** El addon declara `events`: cada fuente lleva su `eventId`. */
   events?: boolean;
+  /** El episodio siguiente según TMDB. Ver `nextEpisodeOf`. */
+  nextEpisode?: EpisodeRef | null;
   /** Cabeceras de `playback.headers` que el cliente sabe enviar. */
   playbackHeaders?: readonly string[];
 }
@@ -350,6 +387,7 @@ export async function fetchOnevidStreams(
   const {
     deadlineMs = STREAMS_DEADLINE_MS,
     events = false,
+    nextEpisode,
     playbackHeaders,
   } = options;
   // El cuerpo se lee mientras llega: si el plazo termina, las fuentes que el
@@ -359,7 +397,7 @@ export async function fetchOnevidStreams(
     timeoutMs: deadlineMs + TIMEOUT_MARGIN_MS,
   });
 
-  const next = nextEpisodeOf(item);
+  const next = nextEpisodeOf(item, nextEpisode);
   let parsed: Awaited<ReturnType<typeof client.streams>>;
   try {
     parsed = await client.streams({

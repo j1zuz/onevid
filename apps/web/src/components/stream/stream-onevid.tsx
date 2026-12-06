@@ -366,7 +366,8 @@ export function StreamOnevid({
   // de "Ver juntos" no es dueño del addon.
   const reportPlaybackEvent = usePlaybackEvents(
     selectedSource,
-    !offlineMediaUrl && (!watchRoom || watchRoom.isHost)
+    !offlineMediaUrl && (!watchRoom || watchRoom.isHost),
+    latestProgressRef
   );
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [arePlayerControlsVisible, setArePlayerControlsVisible] =
