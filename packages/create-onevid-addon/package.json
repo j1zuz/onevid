@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "description": "Crea un addon del protocolo Onevid para Cloudflare Workers.",
   "license": "Apache-2.0",
-  "private": true,
   "type": "module",
   "keywords": ["onevid", "addon", "cloudflare-workers"],
   "bin": {
