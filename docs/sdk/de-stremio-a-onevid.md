@@ -35,7 +35,7 @@ ese prefijo. Por eso las dos pueden vivir en el mismo servidor y bajo la misma
 URL base:
 
 ```ts
-import { createAddon } from "@onevid/sdk/server";
+import { createAddon } from "@j1zuz/onevid-sdk/server";
 
 const onevid = createAddon(definition, handlers);
 
@@ -284,7 +284,7 @@ cifrado y no lo muestra otra vez. Ver
 2. Comprueba la parte Onevid:
 
    ```sh
-   npx --package @onevid/sdk onevid-check https://tu-addon.example \
+   npx --package @j1zuz/onevid-sdk onevid-check https://tu-addon.example \
      --item '{"type":"movie","ids":{"imdb":"tt1727587"}}'
    ```
 

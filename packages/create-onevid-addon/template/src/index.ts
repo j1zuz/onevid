@@ -1,5 +1,5 @@
-import type { CatalogItem, Stream } from "@onevid/sdk";
-import { createAddon, OnevidAddonError } from "@onevid/sdk/server";
+import type { CatalogItem, Stream } from "@j1zuz/onevid-sdk";
+import { createAddon, OnevidAddonError } from "@j1zuz/onevid-sdk/server";
 
 /**
  * Datos de ejemplo: películas abiertas de la Blender Foundation (licencia

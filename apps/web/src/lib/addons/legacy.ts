@@ -2,7 +2,7 @@
  * Protocolo propio antiguo ("legacy"): `GET /manifest` con
  * `supported_endpoints.streams` y `GET /streams?tmdbID=…`. Se conserva tal
  * cual para los addons ya instalados; el protocolo nativo nuevo vive en
- * `@onevid/sdk`.
+ * `@j1zuz/onevid-sdk`.
  */
 
 import type { DebridProvider } from "@/lib/debrid";

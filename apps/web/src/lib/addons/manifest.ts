@@ -5,7 +5,7 @@ import {
   OnevidProtocolError,
   PROTOCOL_VERSION,
   parseManifest,
-} from "@onevid/sdk";
+} from "@j1zuz/onevid-sdk";
 import type { AddonCatalogRef } from "@/lib/onevid-feed";
 import { isSafeFetchUrl } from "@/utils/ssrf-guard";
 import type { AddonFetch, OnevidAuth, OnevidCapabilities } from "./types";

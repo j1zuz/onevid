@@ -1,6 +1,6 @@
 // @ts-expect-error -- Bun provides this runner at runtime; this repo does not install Bun type declarations.
 import { describe, expect, test } from "bun:test";
-import { createAddon } from "@onevid/sdk/server";
+import { createAddon } from "@j1zuz/onevid-sdk/server";
 import {
   AddonManifestError,
   fetchManifest,

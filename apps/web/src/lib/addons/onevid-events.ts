@@ -13,7 +13,7 @@ import {
   type EventType,
   type PlaybackEvent,
   PlaybackEventSchema,
-} from "@onevid/sdk";
+} from "@j1zuz/onevid-sdk";
 import { MAX_EVENT_STREAM_ID_LENGTH, postClient } from "./onevid";
 import type { AddonFetch } from "./types";
 

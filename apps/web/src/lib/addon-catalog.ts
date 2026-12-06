@@ -9,7 +9,7 @@
  * traer el id de TMDB: esos son títulos normales, no ítems propios del addon.
  */
 
-import type { CatalogItem } from "@onevid/sdk";
+import type { CatalogItem } from "@j1zuz/onevid-sdk";
 import { encodeAddonMediaId } from "@/lib/addon-media";
 import {
   extendOnevidCatalog,

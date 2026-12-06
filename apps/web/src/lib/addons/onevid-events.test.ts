@@ -1,7 +1,7 @@
 // @ts-expect-error -- Bun provides this runner at runtime; this repo does not install Bun type declarations.
 import { describe, expect, test } from "bun:test";
-import type { PlaybackEvent } from "@onevid/sdk";
-import { type AddonHandlers, createAddon } from "@onevid/sdk/server";
+import type { PlaybackEvent } from "@j1zuz/onevid-sdk";
+import { type AddonHandlers, createAddon } from "@j1zuz/onevid-sdk/server";
 import {
   MAX_EVENTS_PER_REQUEST,
   parsePlaybackEventsInput,

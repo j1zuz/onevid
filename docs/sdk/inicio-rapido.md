@@ -16,7 +16,7 @@ película abierta de la Blender Foundation.
 mkdir hello-onevid && cd hello-onevid
 npm init -y
 npm pkg set type=module
-npm install @onevid/sdk zod
+npm install @j1zuz/onevid-sdk zod
 ```
 
 El paquete es solo ESM. Necesita `zod` 3.25 o superior.
@@ -36,7 +36,7 @@ Con el atajo, ve directamente al [paso 5](#5-haz-un-pedido) después de
 Crea `src/addon.ts`:
 
 ```ts
-import { createAddon, OnevidAddonError } from "@onevid/sdk/server";
+import { createAddon, OnevidAddonError } from "@j1zuz/onevid-sdk/server";
 
 const addon = createAddon(
   {

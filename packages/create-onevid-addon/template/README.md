@@ -1,7 +1,7 @@
 # onevid-addon
 
 Un addon del protocolo Onevid para Cloudflare Workers, hecho con
-[`@onevid/sdk`](https://www.npmjs.com/package/@onevid/sdk).
+[`@j1zuz/onevid-sdk`](https://www.npmjs.com/package/@j1zuz/onevid-sdk).
 
 ## Comandos
 

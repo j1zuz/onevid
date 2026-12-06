@@ -2,7 +2,7 @@
 
 Protocolo nativo de addons de OneVid.
 
-Estado: **en implementación**. El SDK vive en `packages/sdk` (`@onevid/sdk`) y el
+Estado: **en implementación**. El SDK vive en `packages/sdk` (`@j1zuz/onevid-sdk`) y el
 plan de trabajo en `docs/sdk/PLAN.md`. Este documento es el contrato.
 
 Nombres: el protocolo se llama **Onevid**. El protocolo propio anterior
@@ -613,7 +613,7 @@ La suite de conformidad hace requests reales y valida contra el JSON Schema
 (`packages/sdk/schema/`). Un addon sin la insignia **Manifest** no aparece en la
 tienda.
 
-La suite es `runConformance` de `@onevid/sdk/testing`. El comando
+La suite es `runConformance` de `@j1zuz/onevid-sdk/testing`. El comando
 `onevid-check <url>` la ejecuta e imprime el informe. Reglas de la suite:
 
 - Solo prueba las capacidades que declara el manifest.

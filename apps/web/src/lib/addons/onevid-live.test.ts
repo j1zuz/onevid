@@ -1,11 +1,11 @@
 // @ts-expect-error -- Bun provides this runner at runtime; this repo does not install Bun type declarations.
 import { describe, expect, test } from "bun:test";
-import type { LiveChannel } from "@onevid/sdk";
+import type { LiveChannel } from "@j1zuz/onevid-sdk";
 import {
   type AddonHandlers,
   createAddon,
   OnevidAddonError,
-} from "@onevid/sdk/server";
+} from "@j1zuz/onevid-sdk/server";
 import { LIVE_TV_MAX_CHANNELS } from "@/lib/live-tv";
 import { buildLiveSavedId, parseLiveSavedId } from "@/lib/live-tv-saved";
 import {

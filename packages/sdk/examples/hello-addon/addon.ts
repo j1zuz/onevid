@@ -1,5 +1,5 @@
-import type { CatalogItem, Stream, SubtitleTrack } from "@onevid/sdk";
-import { createAddon, OnevidAddonError } from "@onevid/sdk/server";
+import type { CatalogItem, Stream, SubtitleTrack } from "@j1zuz/onevid-sdk";
+import { createAddon, OnevidAddonError } from "@j1zuz/onevid-sdk/server";
 
 /**
  * Addon de ejemplo con datos fijos. Usa solo películas abiertas de la

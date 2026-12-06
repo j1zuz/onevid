@@ -1,7 +1,7 @@
 // @ts-expect-error -- Bun provides this runner at runtime; this repo does not install Bun type declarations.
 import { describe, expect, test } from "bun:test";
-import type { Stream } from "@onevid/sdk";
-import { createAddon, OnevidAddonError } from "@onevid/sdk/server";
+import type { Stream } from "@j1zuz/onevid-sdk";
+import { createAddon, OnevidAddonError } from "@j1zuz/onevid-sdk/server";
 import { buildDebridResolveUrl } from "@/lib/debrid";
 import {
   DEFAULT_QUALITY_ORDER,

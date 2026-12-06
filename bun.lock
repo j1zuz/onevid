@@ -94,11 +94,11 @@
         "@better-auth/infra": "0.4.25",
         "@emoji-mart/data": "^1.2.1",
         "@emoji-mart/react": "^1.1.1",
+        "@j1zuz/onevid-sdk": "workspace:*",
         "@mediabunny/aac-encoder": "^1.66.0",
         "@mediabunny/ac3": "^1.66.0",
         "@mediabunny/dts": "^1.66.0",
         "@mediabunny/truehd": "^1.66.0",
-        "@onevid/sdk": "workspace:*",
         "@react-email/components": "1.0.12",
         "@react-email/render": "2.2.0",
         "@videojs/hlsjs-video": "^10.2.0",
@@ -156,17 +156,17 @@
       "name": "create-onevid-addon",
       "version": "0.1.0",
       "bin": {
-        "create-onevid-addon": "./index.js",
+        "create-onevid-addon": "index.js",
       },
       "devDependencies": {
-        "@onevid/sdk": "workspace:*",
+        "@j1zuz/onevid-sdk": "workspace:*",
         "@types/node": "26.6.6",
         "typescript": "catalog:",
         "zod": "3.25.76",
       },
     },
     "packages/sdk": {
-      "name": "@onevid/sdk",
+      "name": "@j1zuz/onevid-sdk",
       "version": "0.1.0",
       "devDependencies": {
         "@types/node": "26.6.6",
@@ -697,6 +697,8 @@
 
     "@isaacs/ttlcache": ["@isaacs/ttlcache@1.4.1", "", {}, "sha512-RQgQ4uQ+pLbqXfOmieB91ejmLwvSgv9nLx6sT6sD83s7umBypgg+OIBOBbEUiJXrfpnp9j0mRhYYdzp9uqq3lA=="],
 
+    "@j1zuz/onevid-sdk": ["@j1zuz/onevid-sdk@workspace:packages/sdk"],
+
     "@jest/schemas": ["@jest/schemas@29.6.3", "", { "dependencies": { "@sinclair/typebox": "^0.27.8" } }, "sha512-mo5j5X+jIZmJQveBKeS/clAueipV7KgiX1vMgCxam1RNYiqE1w62n0/tJJnHtjW8ZHcQco5gY85jA3mi0L+nSA=="],
 
     "@jest/types": ["@jest/types@29.6.3", "", { "dependencies": { "@jest/schemas": "^29.6.3", "@types/istanbul-lib-coverage": "^2.0.0", "@types/istanbul-reports": "^3.0.0", "@types/node": "*", "@types/yargs": "^17.0.8", "chalk": "^4.0.0" } }, "sha512-u3UPsIilWKOM3F9CXtrG8LEJmNxwoCQC/XVj4IKYXvvpx7QIi/Kg1LI5uDmDpKlac62NUtX7eLjRh+jVZcLOzw=="],
@@ -770,8 +772,6 @@
     "@noxcturnal/noxcturnal-win32-arm64-msvc": ["@noxcturnal/noxcturnal-win32-arm64-msvc@0.1.11", "", { "os": "win32", "cpu": "arm64" }, "sha512-Q0Q0ll/qPzakp/GBmVDB/XthqyCkfM2CE5gZ78t9Ix/bkZDe5O0G7OyNkXRsGu49VcorxoGbBgSyF6CK+OaYlQ=="],
 
     "@noxcturnal/noxcturnal-win32-x64-msvc": ["@noxcturnal/noxcturnal-win32-x64-msvc@0.1.11", "", { "os": "win32", "cpu": "x64" }, "sha512-as4HUwZkQegCcGoFzaLzlZbBqdx8BGgFhAoQsTsdJCUbNTxVH0f3R/AcRLOUJ6odfko0E2SSuJc70FI0zQ/IDg=="],
-
-    "@onevid/sdk": ["@onevid/sdk@workspace:packages/sdk"],
 
     "@opentelemetry/api": ["@opentelemetry/api@1.9.1", "", {}, "sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q=="],
 

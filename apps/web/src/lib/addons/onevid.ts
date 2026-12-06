@@ -1,6 +1,6 @@
 /**
  * Protocolo Onevid: streams, catálogos y subtítulos con datos tipados. El
- * transporte y la validación son del SDK (`@onevid/sdk/client`); este módulo
+ * transporte y la validación son del SDK (`@j1zuz/onevid-sdk/client`); este módulo
  * solo convierte cada dato a la forma que ya consumen la web y la app.
  *
  * Límites del host en esta entrega: ver "Límites del host" en
@@ -17,8 +17,8 @@ import {
   OnevidProtocolError,
   type Resolution,
   type Stream,
-} from "@onevid/sdk";
-import { createClient, OnevidRequestError } from "@onevid/sdk/client";
+} from "@j1zuz/onevid-sdk";
+import { createClient, OnevidRequestError } from "@j1zuz/onevid-sdk/client";
 import type { DebridProvider } from "@/lib/debrid";
 import type { QualityTier, StreamSource, StreamType } from "@/types/stream";
 import { rewriteMagnetUrl } from "./normalize";

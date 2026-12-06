@@ -7,7 +7,7 @@
   "type": "module",
   "keywords": ["onevid", "addon", "cloudflare-workers"],
   "bin": {
-    "create-onevid-addon": "./index.js"
+    "create-onevid-addon": "index.js"
   },
   "files": ["index.js", "template"],
   "engines": {
@@ -18,7 +18,7 @@
     "typecheck": "tsc --noEmit -p template && tsc --noEmit"
   },
   "devDependencies": {
-    "@onevid/sdk": "workspace:*",
+    "@j1zuz/onevid-sdk": "workspace:*",
     "@types/node": "26.6.6",
     "typescript": "catalog:",
     "zod": "3.25.76"

@@ -7,11 +7,11 @@
 **Decisiones del dueño (confirmadas).**
 1. Crear un protocolo propio de addons más un SDK para autores.
 2. El nombre es **Onevid** (no "OneVLP v1"). Identificador de protocolo: `onevid`, **sin número**. La versión va en un campo separado y opcional del manifest, `protocolVersion` (número, valor por defecto 1). El SDK lo escribe por el autor.
-3. El SDK se publica en npm con el nombre `@onevid/sdk`.
+3. El SDK se publica en npm con el nombre `@j1zuz/onevid-sdk`.
 4. Los protocolos que ya funcionan siguen funcionando sin cambios para los addons instalados: Stremio y el protocolo antiguo propio ("legacy": `GET /manifest` + `GET /streams?tmdbID=...`).
 5. Este plan se guarda como Markdown en el repo, con lista de control, para que otro agente pueda continuar.
 
-**Resultado esperado.** Un autor instala `@onevid/sdk`, escribe un addon con datos tipados y lo instala en onevid. El servidor de onevid habla tres protocolos (Onevid, Stremio, legacy) y entrega a web y móvil la misma respuesta de hoy.
+**Resultado esperado.** Un autor instala `@j1zuz/onevid-sdk`, escribe un addon con datos tipados y lo instala en onevid. El servidor de onevid habla tres protocolos (Onevid, Stremio, legacy) y entrega a web y móvil la misma respuesta de hoy.
 
 **Base técnica.** El borrador `docs/onevlp.md` es el contrato inicial. Se renombra y se corrige (sección 4).
 
@@ -29,8 +29,8 @@
 - Pruebas: `bun test`, archivos `*.test.ts` junto al código (ejemplo: `apps/web/src/lib/debrid.test.ts`). No hay pruebas del código de addons.
 - PostHog en servidor: `posthogServerCapture({distinctId, event, properties})` en `apps/web/src/lib/posthog-server.ts`. No lanza errores. Hoy no hay eventos en rutas de addons.
 - Secretos: `apps/web/src/lib/secret-box.ts` (`encryptSecret`, `decryptSecret`).
-- npm: `@onevid/sdk`, `onevid-sdk`, `onevid`, `create-onevid-addon` no tienen paquetes publicados (consulta del 2026-12-01). No se pudo confirmar si el prefijo `onevid` está libre.
-- **Nombre decidido: `@onevid/sdk`.** El usuario npm del dueño es `j1zuz`. El dueño crea la organización `onevid` en npmjs.com (menú del avatar → "Add Organization" → plan gratis). Si npm rechaza el nombre, se usa `@j1zuz/onevid-sdk` (no necesita organización) y se cambia el nombre en `packages/sdk/package.json`, `transpilePackages`, imports y documentación.
+- npm: `@j1zuz/onevid-sdk`, `onevid-sdk`, `onevid`, `create-onevid-addon` no tienen paquetes publicados (consulta del 2026-12-01). No se pudo confirmar si el prefijo `onevid` está libre.
+- **Nombre final: `@j1zuz/onevid-sdk`** (decisión del dueño, 2026-12-05). La organización `onevid` no existe en npm, y el dueño eligió la alternativa con su usuario npm `j1zuz`, que no necesita organización. Antes el nombre previsto era `@onevid/sdk`; las líneas antiguas del registro (sección 9) aún lo usan.
 - Rarezas actuales que **no** se deben "arreglar" en este trabajo:
   - El endpoint legacy `/streams` se llama para todos los addons, sin leer `supports_streams` (`sources/route.ts:466-468`).
   - Los streams de Stremio que solo traen `infoHash` se descartan.
@@ -42,16 +42,16 @@ Verificado en la fase 1: `zod` no está declarado en `apps/web` (dependencia fan
 
 ## 3. Arquitectura
 
-### 3.1 Paquete `packages/sdk` → npm `@onevid/sdk`
+### 3.1 Paquete `packages/sdk` → npm `@j1zuz/onevid-sdk`
 
 Un solo paquete, solo ESM, con sub-rutas:
 
 | Sub-ruta | Contenido | Usuario |
 |---|---|---|
-| `@onevid/sdk` | `PROTOCOL` (`"onevid"`), `PROTOCOL_VERSION` (`1`), tipos (`Manifest`, `MediaRef`, `Stream`, `StreamsRequest`, `StreamsResponse`, `CatalogPage`, `SubtitleTrack`, `OnevidError`), esquemas zod, `parseManifest` (estricto), `parseStreamsResponse` y `parseCatalogPage` (tolerantes: devuelven `{items, errors, dropped}`) | todos |
-| `@onevid/sdk/server` | `createAddon(manifest, handlers)` → `(Request) => Promise<Response>`; `OnevidAddonError` | autores de addons |
-| `@onevid/sdk/client` | `createClient({baseUrl, fetch, token?})` con `manifest()`, `streams()`, `catalog()`, `subtitles()`; `detectProtocol` | servidor de onevid |
-| `@onevid/sdk/testing` | `runConformance(fetch, baseUrl, options?)`, `formatReport` + bin `onevid-check` | autores |
+| `@j1zuz/onevid-sdk` | `PROTOCOL` (`"onevid"`), `PROTOCOL_VERSION` (`1`), tipos (`Manifest`, `MediaRef`, `Stream`, `StreamsRequest`, `StreamsResponse`, `CatalogPage`, `SubtitleTrack`, `OnevidError`), esquemas zod, `parseManifest` (estricto), `parseStreamsResponse` y `parseCatalogPage` (tolerantes: devuelven `{items, errors, dropped}`) | todos |
+| `@j1zuz/onevid-sdk/server` | `createAddon(manifest, handlers)` → `(Request) => Promise<Response>`; `OnevidAddonError` | autores de addons |
+| `@j1zuz/onevid-sdk/client` | `createClient({baseUrl, fetch, token?})` con `manifest()`, `streams()`, `catalog()`, `subtitles()`; `detectProtocol` | servidor de onevid |
+| `@j1zuz/onevid-sdk/testing` | `runConformance(fetch, baseUrl, options?)`, `formatReport` + bin `onevid-check` | autores |
 
 Árbol:
 
@@ -74,7 +74,7 @@ Decisiones y motivo:
 - **`fetch` inyectable en el cliente.** El servidor de onevid pasa `(u, i) => safeFetch(u, i, opts)`. El SDK no conoce el guardia SSRF.
 - **zod como `peerDependency` (`^3.25.0 || ^4.0.0`), importado desde `zod/v4`.** Motivo: el zod que queda en la raíz del monorepo es 3.25.76 y `apps/web` lo usa sin declararlo; una dependencia `^4` cambiaría esa versión. `zod/v4` existe en zod 3.25 y en zod 4, con la misma API. Regla de tolerancia: se valida el sobre con `z.array(z.unknown())`, luego `safeParse` por elemento; un elemento inválido se descarta, no la respuesta. Enums opcionales desconocidos → `undefined`. `playback.kind` desconocido → se descarta ese stream.
 - **Solo ESM.** CJS doble puede crear dos instancias de los esquemas.
-- **Dentro del monorepo se consume el código fuente** (`exports` → `./src/*.ts`, `@onevid/sdk` en `transpilePackages`). Para npm, `scripts/build.ts` usa `tsc` (un archivo de salida por archivo fuente, sin empaquetar), añade `.js` a los imports relativos, escribe un `dist/package.json` propio y comprueba que `dist/` exporta lo mismo que `src/`. Se publica desde `dist/`. No se usa `bun build --splitting`: en Bun 1.4.0 genera una entrada raíz rota (exporta nombres que no importa).
+- **Dentro del monorepo se consume el código fuente** (`exports` → `./src/*.ts`, `@j1zuz/onevid-sdk` en `transpilePackages`). Para npm, `scripts/build.ts` usa `tsc` (un archivo de salida por archivo fuente, sin empaquetar), añade `.js` a los imports relativos, escribe un `dist/package.json` propio y comprueba que `dist/` exporta lo mismo que `src/`. Se publica desde `dist/`. No se usa `bun build --splitting`: en Bun 1.4.0 genera una entrada raíz rota (exporta nombres que no importa).
 - **Los adaptadores Stremio y legacy NO van en el paquete público.** Son código del host. Viven en `apps/web/src/lib/addons/`.
 - **`apps/mobile` no depende del SDK.** Motivo: no tocar el fingerprint OTA.
 
@@ -83,7 +83,7 @@ Decisiones y motivo:
 ```
 legacy.ts     # URL + parser del protocolo antiguo
 stremio.ts    # URLs + parsers de stream/catalog/subtitles de Stremio
-onevid.ts     # uso de @onevid/sdk/client + mapper a NormalizedSource
+onevid.ts     # uso de @j1zuz/onevid-sdk/client + mapper a NormalizedSource
 manifest.ts   # detección de protocolo e instalación
 dispatch.ts   # decide qué protocolo usar por addon y agrega resultados
 normalize.ts  # NormalizedSource -> StreamWithAddon (forma actual)
@@ -115,7 +115,7 @@ Rama: `posthog/onevid-sdk` desde `dev`. Un commit local al final de cada fase, c
 
 ### Fase H — Documento de relevo (primer paso de la ejecución)
 - [x] Crear `docs/sdk/PLAN.md` con este plan completo, las casillas de las fases y la sección "Registro de progreso" (sección 9).
-- [ ] Preguntar al dueño si ya creó la organización `onevid` en npm. Anotar el resultado y el nombre final del paquete en `docs/sdk/PLAN.md`. Esto no bloquea las fases 0 a 5.
+- [x] Preguntar al dueño si ya creó la organización `onevid` en npm. Anotar el resultado y el nombre final del paquete en `docs/sdk/PLAN.md`. (No la creó. Nombre final: `@j1zuz/onevid-sdk`, ver sección 2.)
 - [x] Commit.
 
 ### Fase 0 — Pruebas de caracterización (sin cambio de comportamiento)
@@ -134,7 +134,7 @@ Objetivo: un addon de ejemplo y un cliente que hablan entre ellos.
 - [x] `packages/sdk/examples/hello-addon` (datos fijos: películas abiertas de la Blender Foundation).
 - [x] `scripts/build.ts` con `tsc` (ver 3.1); generar `schema/*.json` con `bun run schema`.
 - [x] Pruebas: parseo tolerante, enums desconocidos, manifest estricto, cliente↔servidor en memoria, prueba de deriva de `schema/*.json`.
-- [x] Añadir `@onevid/sdk` a `apps/web/package.json` (`workspace:*`) y a `transpilePackages`.
+- [x] Añadir `@j1zuz/onevid-sdk` a `apps/web/package.json` (`workspace:*`) y a `transpilePackages`.
 - Hecho cuando: `bun test` pasa en `packages/sdk`; `npm pack --dry-run` sobre `dist/` no muestra `src/` ni `workspace:`.
 - Las fases 0 y 1 no dependen una de la otra.
 
@@ -164,7 +164,7 @@ Objetivo: los addons Onevid entregan fuentes en la respuesta actual.
 - Hecho cuando: las pruebas de fase 0 siguen en verde y pasa una prueba con addons mixtos (Onevid + Stremio + legacy).
 - No debe cambiar: la forma de `AggregatedStreamResponse`.
 - Decisiones de esta fase:
-  - `fetchOnevidStreams` usa el cliente del SDK (`@onevid/sdk/client`) con el `fetch` del host. Nunca lanza.
+  - `fetchOnevidStreams` usa el cliente del SDK (`@j1zuz/onevid-sdk/client`) con el `fetch` del host. Nunca lanza.
   - Un addon con `supportsOnevid` recibe solo `POST /v1/streams`. Los demás addons siguen el camino antiguo sin cambios.
   - `NOT_FOUND` no es un fallo: el addon no tiene el título. Un error parcial con fuentes tampoco es un fallo.
   - El texto de error que ve el usuario es del host, más el código (`… (RATE_LIMITED)`). El `message` del addon no se muestra.
@@ -209,7 +209,7 @@ Límites conocidos de esta fase:
 - [x] `/testing` + bin `onevid-check <url>` (informe por capacidad). (`runConformance(fetch, baseUrl, options)` y `formatReport`; la lógica del comando está en `src/testing/command.ts` para poder probarla; `cli.ts` es solo el binario.)
 - [x] Documentación de autor: `packages/sdk/README.md` y `docs/sdk/` (inicio rápido, referencia, guía "de Stremio a Onevid"). (Los bloques de código largos de las guías tienen una copia en `packages/sdk/examples/_docs/`, que `tsc --noEmit` comprueba.)
 - [x] Plantilla para Cloudflare Workers; después `create-onevid-addon`. (Paquete `packages/create-onevid-addon`: `index.js` sin dependencias copia `template/` y pone el nombre de la carpeta en `package.json`, `wrangler.jsonc`, `src/index.ts` y `README.md`. La prueba pasa la plantilla por `runConformance`. Para publicar: quitar `"private": true` y usar `bun publish`, que cambia `workspace:*` y `catalog:` de `devDependencies`; `npm publish` los copia sin cambio.)
-- [ ] Publicación: versión `0.1.0`, licencia Apache-2.0, `npm publish --access public` desde `packages/sdk/dist`. **El dueño (usuario npm `j1zuz`, dueño de la organización `onevid`) inicia sesión en npm y aprueba cada publicación.** El agente no publica sin esa aprobación explícita.
+- [ ] Publicación: versión `0.1.0`, licencia Apache-2.0, `npm publish --access public` desde `packages/sdk/dist`. **El dueño (usuario npm `j1zuz`) inicia sesión en npm y aprueba cada publicación.** El agente no publica sin esa aprobación explícita.
 
 ## 6. Medición del éxito (PostHog, proyecto 219666)
 

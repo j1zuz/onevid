@@ -1,5 +1,5 @@
-import type { CatalogItem, MediaRef, Stream, SubtitleTrack } from "@onevid/sdk";
-import { createAddon } from "@onevid/sdk/server";
+import type { CatalogItem, MediaRef, Stream, SubtitleTrack } from "@j1zuz/onevid-sdk";
+import { createAddon } from "@j1zuz/onevid-sdk/server";
 
 interface StremioStream {
   behaviorHints?: {

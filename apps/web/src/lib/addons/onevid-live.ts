@@ -6,7 +6,7 @@
  * Límites del host: ver "Límites del host" en `docs/onevid-protocol.md`.
  */
 
-import type { LiveChannel } from "@onevid/sdk";
+import type { LiveChannel } from "@j1zuz/onevid-sdk";
 import {
   LIVE_TV_MAX_CHANNELS,
   type LiveTvChannel,

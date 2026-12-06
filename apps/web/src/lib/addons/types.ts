@@ -1,4 +1,4 @@
-import type { Manifest } from "@onevid/sdk";
+import type { Manifest } from "@j1zuz/onevid-sdk";
 import type { StreamSource } from "@/types/stream";
 
 /**

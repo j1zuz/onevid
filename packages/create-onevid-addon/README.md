@@ -1,7 +1,7 @@
 # create-onevid-addon
 
 Crea un addon del protocolo [Onevid](https://github.com/j1zuz/onevid/blob/main/docs/onevid-protocol.md)
-para Cloudflare Workers, hecho con `@onevid/sdk`.
+para Cloudflare Workers, hecho con `@j1zuz/onevid-sdk`.
 
 ```sh
 npm create onevid-addon mi-addon

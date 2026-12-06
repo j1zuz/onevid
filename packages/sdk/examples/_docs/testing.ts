@@ -1,4 +1,4 @@
-import { formatReport, runConformance } from "@onevid/sdk/testing";
+import { formatReport, runConformance } from "@j1zuz/onevid-sdk/testing";
 import worker from "./quick";
 
 const report = await runConformance(

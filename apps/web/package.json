@@ -29,7 +29,7 @@
     "@mediabunny/ac3": "^1.66.0",
     "@mediabunny/dts": "^1.66.0",
     "@mediabunny/truehd": "^1.66.0",
-    "@onevid/sdk": "workspace:*",
+    "@j1zuz/onevid-sdk": "workspace:*",
     "@react-email/components": "1.0.12",
     "@react-email/render": "2.2.0",
     "@videojs/hlsjs-video": "^10.2.0",

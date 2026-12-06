@@ -1,5 +1,5 @@
-import type { CatalogItem, Stream, SubtitleTrack } from "@onevid/sdk";
-import { createAddon, OnevidAddonError } from "@onevid/sdk/server";
+import type { CatalogItem, Stream, SubtitleTrack } from "@j1zuz/onevid-sdk";
+import { createAddon, OnevidAddonError } from "@j1zuz/onevid-sdk/server";
 
 declare const providers: {
   name: string;

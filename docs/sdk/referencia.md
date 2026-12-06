@@ -1,6 +1,6 @@
 # Referencia del SDK
 
-Esta página describe `@onevid/sdk` desde el lado del autor de un addon. El
+Esta página describe `@j1zuz/onevid-sdk` desde el lado del autor de un addon. El
 contrato del protocolo está en
 [`docs/onevid-protocol.md`](../onevid-protocol.md).
 
@@ -19,11 +19,11 @@ contrato del protocolo está en
 
 | Import | Contenido | Para quién |
 |---|---|---|
-| `@onevid/sdk/server` | `createAddon`, `OnevidAddonError` y los tipos de los handlers | Autores de addons |
-| `@onevid/sdk/testing` | `runConformance`, `formatReport` y el comando `onevid-check` | Autores de addons |
-| `@onevid/sdk` | Tipos (`Stream`, `MediaRef`, `CatalogItem`…), esquemas zod, funciones `parse*` y listas de valores (`RESOLUTIONS`, `VIDEO_CODECS`…) | Todos |
-| `@onevid/sdk/client` | `createClient`, `OnevidRequestError` | Un host que lee addons |
-| `@onevid/sdk/schema/*.json` | JSON Schema de cada mensaje | Otros lenguajes |
+| `@j1zuz/onevid-sdk/server` | `createAddon`, `OnevidAddonError` y los tipos de los handlers | Autores de addons |
+| `@j1zuz/onevid-sdk/testing` | `runConformance`, `formatReport` y el comando `onevid-check` | Autores de addons |
+| `@j1zuz/onevid-sdk` | Tipos (`Stream`, `MediaRef`, `CatalogItem`…), esquemas zod, funciones `parse*` y listas de valores (`RESOLUTIONS`, `VIDEO_CODECS`…) | Todos |
+| `@j1zuz/onevid-sdk/client` | `createClient`, `OnevidRequestError` | Un host que lee addons |
+| `@j1zuz/onevid-sdk/schema/*.json` | JSON Schema de cada mensaje | Otros lenguajes |
 
 El paquete es solo ESM. Necesita `zod` 3.25 o superior como dependencia de tu
 proyecto.
@@ -31,7 +31,7 @@ proyecto.
 ## `createAddon(definition, handlers)`
 
 ```ts
-import { createAddon } from "@onevid/sdk/server";
+import { createAddon } from "@j1zuz/onevid-sdk/server";
 
 const addon = createAddon(definition, handlers);
 ```
@@ -361,10 +361,10 @@ onError(error) {
 
 ## Objetos
 
-Los tipos están en `@onevid/sdk`:
+Los tipos están en `@j1zuz/onevid-sdk`:
 
 ```ts
-import type { CatalogItem, MediaRef, Stream, SubtitleTrack } from "@onevid/sdk";
+import type { CatalogItem, MediaRef, Stream, SubtitleTrack } from "@j1zuz/onevid-sdk";
 ```
 
 Regla general: si no conoces un dato, no lo escribas. No lo inventes y no lo
@@ -498,7 +498,7 @@ Un `EpgChannel` es `{ channelId, programmes }`. Cada programa:
 Para decir que algo falló, lanza un `OnevidAddonError`:
 
 ```ts
-import { OnevidAddonError } from "@onevid/sdk/server";
+import { OnevidAddonError } from "@j1zuz/onevid-sdk/server";
 
 throw new OnevidAddonError("RATE_LIMITED", "Too many requests", {
   retryAfterMs: 30_000,
@@ -610,7 +610,7 @@ npx onevid-check <url> [opciones]
 ```
 
 Fuera de un proyecto con el SDK instalado:
-`npx --package @onevid/sdk onevid-check <url>`.
+`npx --package @j1zuz/onevid-sdk onevid-check <url>`.
 
 | Opción | Descripción |
 |---|---|
@@ -646,7 +646,7 @@ Qué hace:
 no usa la red:
 
 ```ts
-import { formatReport, runConformance } from "@onevid/sdk/testing";
+import { formatReport, runConformance } from "@j1zuz/onevid-sdk/testing";
 import worker from "./addon";
 
 const report = await runConformance(

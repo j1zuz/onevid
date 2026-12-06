@@ -1,4 +1,4 @@
-# @onevid/sdk
+# @j1zuz/onevid-sdk
 
 SDK del protocolo de addons **Onevid**. Con este paquete escribes un addon con
 datos tipados: el SDK pone las rutas, la validación, los lotes y los errores.
@@ -18,7 +18,7 @@ Guías para autores:
 ## Instalación
 
 ```sh
-npm install @onevid/sdk zod
+npm install @j1zuz/onevid-sdk zod
 ```
 
 El paquete es solo ESM. Necesita `zod` 3.25 o superior.
@@ -26,7 +26,7 @@ El paquete es solo ESM. Necesita `zod` 3.25 o superior.
 ## Un addon mínimo
 
 ```ts
-import { createAddon, OnevidAddonError } from "@onevid/sdk/server";
+import { createAddon, OnevidAddonError } from "@j1zuz/onevid-sdk/server";
 
 const addon = createAddon(
   {
@@ -153,7 +153,7 @@ Hay un ejemplo completo con catálogo y subtítulos en
 ## Leer un addon (lado del host)
 
 ```ts
-import { createClient } from "@onevid/sdk/client";
+import { createClient } from "@j1zuz/onevid-sdk/client";
 
 const client = createClient({ baseUrl: "https://addon.example.com" });
 
@@ -212,12 +212,12 @@ Badges: Manifest, Streams
   `events`, recibe eventos de prueba con el `streamId` `onevid-check`.
 
 Fuera de un proyecto, el comando es
-`npx --package @onevid/sdk onevid-check <url>`.
+`npx --package @j1zuz/onevid-sdk onevid-check <url>`.
 
 También puedes usar la suite en tus pruebas, sin red:
 
 ```ts
-import { formatReport, runConformance } from "@onevid/sdk/testing";
+import { formatReport, runConformance } from "@j1zuz/onevid-sdk/testing";
 import worker from "./addon";
 
 const report = await runConformance(
@@ -237,11 +237,11 @@ o `skip`) y la lista de comprobaciones.
 
 | Import | Contenido |
 |---|---|
-| `@onevid/sdk` | Tipos, esquemas zod y funciones `parse*` |
-| `@onevid/sdk/server` | `createAddon`, `OnevidAddonError` |
-| `@onevid/sdk/client` | `createClient`, `OnevidRequestError` |
-| `@onevid/sdk/testing` | `runConformance`, `formatReport` |
-| `@onevid/sdk/schema/*.json` | JSON Schema de cada mensaje |
+| `@j1zuz/onevid-sdk` | Tipos, esquemas zod y funciones `parse*` |
+| `@j1zuz/onevid-sdk/server` | `createAddon`, `OnevidAddonError` |
+| `@j1zuz/onevid-sdk/client` | `createClient`, `OnevidRequestError` |
+| `@j1zuz/onevid-sdk/testing` | `runConformance`, `formatReport` |
+| `@j1zuz/onevid-sdk/schema/*.json` | JSON Schema de cada mensaje |
 
 ## Licencia
 

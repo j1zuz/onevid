@@ -1,9 +1,9 @@
 # SDK de Onevid: documentación para autores
 
-Con `@onevid/sdk` escribes un addon para OneVid con datos tipados. El SDK pone
+Con `@j1zuz/onevid-sdk` escribes un addon para OneVid con datos tipados. El SDK pone
 las rutas, la validación, los lotes y los errores. Tú escribes los handlers.
 
-> **Estado.** El paquete `@onevid/sdk` todavía no está en npm. La versión
+> **Estado.** El paquete `@j1zuz/onevid-sdk` todavía no está en npm. La versión
 > `0.1.0` se publica cuando el dueño del proyecto lo apruebe. Hasta entonces,
 > el SDK se usa desde este repositorio (`packages/sdk`).
 

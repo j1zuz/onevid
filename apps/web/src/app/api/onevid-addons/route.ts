@@ -1,6 +1,6 @@
 import { count, desc, eq } from "drizzle-orm";
 import { headers } from "next/headers";
-import { type CapabilityName, hasCapability } from "@onevid/sdk";
+import { type CapabilityName, hasCapability } from "@j1zuz/onevid-sdk";
 import { summarizeAddonAuth } from "@/lib/addons/auth";
 import {
   AddonManifestError,

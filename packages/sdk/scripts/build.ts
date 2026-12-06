@@ -99,7 +99,7 @@ const manifest = {
   keywords: ["onevid", "addon", "sdk", "streaming"],
   type: "module",
   sideEffects: false,
-  bin: { "onevid-check": `./${BIN}.js` },
+  bin: { "onevid-check": `${BIN}.js` },
   exports: {
     ...Object.fromEntries(
       Object.entries(ENTRIES).map(([subpath, entry]) => [

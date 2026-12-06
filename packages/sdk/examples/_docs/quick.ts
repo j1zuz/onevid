@@ -1,4 +1,4 @@
-import { createAddon, OnevidAddonError } from "@onevid/sdk/server";
+import { createAddon, OnevidAddonError } from "@j1zuz/onevid-sdk/server";
 
 const addon = createAddon(
   {
