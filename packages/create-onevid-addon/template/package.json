@@ -1,0 +1,20 @@
+{
+  "name": "onevid-addon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "onevid-check http://localhost:8787",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@onevid/sdk": "^0.1.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "wrangler": "^4.0.0"
+  }
+}

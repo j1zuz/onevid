@@ -21,6 +21,16 @@ npm install @onevid/sdk zod
 
 El paquete es solo ESM. Necesita `zod` 3.25 o superior.
 
+**Atajo para Cloudflare Workers.** Este comando crea un proyecto completo,
+con `wrangler.jsonc`, un catálogo y streams de ejemplo:
+
+```sh
+npm create onevid-addon hello-onevid
+```
+
+Con el atajo, ve directamente al [paso 5](#5-haz-un-pedido) después de
+`npm install` y `npm run dev`.
+
 ## 3. Escribe el addon
 
 Crea `src/addon.ts`:
