@@ -3,10 +3,9 @@
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
 import { cn } from "@workspace/ui/lib/utils";
-import { FilmIcon, GlobeIcon, RotateCcwIcon } from "lucide-react";
+import { FilmIcon, GlobeIcon, RotateCcwIcon, SplinePointer } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import { MysticEye } from "@/components/mystic-eye";
 import { type MediaBunnyState, useMediaBunny } from "@/hooks/use-mediabunny";
 import type { MimeType } from "@/types/stream";
 import { getMimeType, needsMediaBunny } from "@/utils/stream-codec";
@@ -267,7 +266,7 @@ export function LocalVideoPlayer() {
           // En móvil el alto lo marca el contenido. A partir de `sm` el panel
           // ocupa el alto disponible (`flex-1`) en vez de una relación 16:9
           // fija, para que el modo local quepa en una sola pantalla sin scroll.
-          "relative flex flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed bg-repeat px-4 py-6 text-center transition-colors sm:flex-1 sm:px-6 sm:py-8 bg-size-[48px_48px]",
+          "relative flex flex-col items-center justify-center overflow-hidden rounded-xl border border-solid bg-repeat px-4 py-6 text-center transition-colors sm:flex-1 sm:px-6 sm:py-8 bg-size-[48px_48px]",
           dragging ? "border-primary bg-primary/5" : "border-border"
         )}
         style={{ backgroundImage: "url(/pattern-tile.svg)" }}
@@ -288,9 +287,11 @@ export function LocalVideoPlayer() {
           onClick={() => inputRef.current?.click()}
           type="button"
         >
-          <MysticEye
-            className="aspect-3/2 w-28 sm:w-44"
-            label="Reproductor místico"
+          {/* Mismo icono que el botón "Stream" del header (SplinePointer). */}
+          <SplinePointer
+            aria-hidden="true"
+            className="size-9 text-foreground/80 sm:size-10"
+            strokeWidth={1.25}
           />
           <span className="flex flex-col gap-1">
             <span className="font-medium text-sm">

@@ -1,6 +1,9 @@
 import { headers } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { clientIp } from "@/lib/client-ip";
+import { checkRateLimitDb } from "@/lib/rate-limit-db";
+import { rateLimitResponse } from "@/lib/rate-limit";
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
 import { getServerT } from "@/lib/server-t";
 import { getTmdbLocale, TmdbAuthError } from "@/lib/tmdb";
@@ -43,10 +46,15 @@ function pickLogo(
 
 export async function GET(request: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
+  const userId = session?.user?.id ?? null;
 
-  if (!session?.user?.id) {
-    return NextResponse.json({ logo: null });
-  }
+  // El logo es parte de la ficha pública: se sirve también a visitantes.
+  const limited = await checkRateLimitDb(
+    userId ? `tmdb-logo:${userId}` : `tmdb-logo:ip:${clientIp(request)}`,
+    60,
+    60_000
+  );
+  if (!limited.ok) return rateLimitResponse(limited.retryAfter);
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id")?.trim();

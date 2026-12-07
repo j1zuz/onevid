@@ -14,6 +14,7 @@ import {
   listOfflineMedia,
   type OfflineMediaEntry,
 } from "@/hooks/use-mediabunny";
+import { HEADER_BOTTOM_CORNERS_CLASS } from "@/lib/header-frame-classes";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 import { tmdbImage } from "@/lib/tmdb";
 
@@ -73,8 +74,8 @@ export default function OfflinePage() {
   }, [load]);
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-1 flex-col border-border border-x border-dashed bg-background px-4 pb-10 md:px-6">
-      <section className="sticky top-0 z-10 flex items-center gap-3 border-border border-b border-dashed bg-background/95 py-3 backdrop-blur">
+    <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pb-10 md:px-6">
+      <section className={`sticky top-0 z-10 flex items-center gap-3 bg-background/95 py-3 backdrop-blur ${HEADER_BOTTOM_CORNERS_CLASS}`}>
         <a
           aria-label={t("Volver al inicio")}
           className="rounded border border-transparent p-1"

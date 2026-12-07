@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { ExploreMovieGrid } from "@/components/explore-movie-grid";
+import { GuestLoginPrompt } from "./guest-login-prompt";
 import { OneVidHeader } from "./onevid-header";
 import { useOneVidProfiles } from "./onevid-profile-context";
 import { PosterCard, VIEW_ALL_GRID_CLASS } from "./poster-card";
@@ -392,7 +393,14 @@ export function LibrarySurface({ headerProps }: { headerProps: HeaderProps }) {
           data-dpad-poster-grid
           ref={scrollAreaRef}
         >
-          <LibraryContent />
+          {headerProps.isGuest ? (
+            <GuestLoginPrompt
+              description="Inicia sesión para guardar favoritos y ver después en todos tus dispositivos."
+              title="Tu biblioteca te espera"
+            />
+          ) : (
+            <LibraryContent />
+          )}
         </div>
       </div>
     </div>

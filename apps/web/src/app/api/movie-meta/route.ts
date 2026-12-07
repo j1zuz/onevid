@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { clientIp } from "@/lib/client-ip";
 import { activeProfileIsKids } from "@/lib/onevid-profile";
 import { checkRateLimitDb } from "@/lib/rate-limit-db";
 import { rateLimitResponse } from "@/lib/rate-limit";
@@ -14,11 +15,16 @@ export async function GET(request: NextRequest) {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
+  const userId = session?.user?.id ?? null;
 
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  const limited = await checkRateLimitDb(`tmdb-movie-meta:${session.user.id}`, 60, 60_000);
+  // Ficha pública: funciona sin sesión (con límite por IP).
+  const limited = await checkRateLimitDb(
+    userId
+      ? `tmdb-movie-meta:${userId}`
+      : `tmdb-movie-meta:ip:${clientIp(request)}`,
+    60,
+    60_000
+  );
   if (!limited.ok) return rateLimitResponse(limited.retryAfter);
 
   const { searchParams } = new URL(request.url);
@@ -32,7 +38,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Invalid id format" }, { status: 400 });
   }
 
-  const kids = await activeProfileIsKids(session.user.id, request);
+  const kids = userId ? await activeProfileIsKids(userId, request) : false;
   const token = getTmdbReadToken();
 
   if (!token) {

@@ -8,7 +8,7 @@ const ITEM_CLASS = "w-64 shrink-0 snap-start sm:w-72";
 /** Esqueleto de una fila del feed (compatible con server y client). */
 export function FeedRowSkeleton() {
   return (
-    <section className="flex flex-col gap-3 px-2">
+    <section className="flex flex-col gap-3">
       <Skeleton className="h-7 w-40" />
       <div className={ROW_CLASS}>
         {Array.from({ length: FEED_ROW_ITEM_LIMIT }).map((_, index) => (

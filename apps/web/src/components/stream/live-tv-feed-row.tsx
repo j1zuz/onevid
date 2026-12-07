@@ -131,8 +131,8 @@ export function LiveTvFeedRow({ section }: { section: FeedSection }) {
   }, [section.liveGroup, section.liveSourceId]);
 
   return (
-    <section className="flex flex-col gap-3 px-2">
-      <div className="flex items-baseline justify-between gap-2 px-1">
+    <section className="flex flex-col gap-3">
+      <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-semibold text-lg md:text-xl">{section.title}</h2>
         {section.href ? (
           <TransitionLink

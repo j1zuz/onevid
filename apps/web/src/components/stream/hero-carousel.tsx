@@ -87,7 +87,7 @@ export function HeroCarousel({ items }: { items: MediaMeta[] }) {
       // nunca quede en 0 de alto si el aspect-ratio no llega a calcularse
       // dentro del contenedor flex-col que la envuelve. En móvil no hay
       // aspect-ratio en la sección: el alto lo marca el póster.
-      className="relative mb-2 w-full overflow-hidden rounded-(--radius) border border-border/70 bg-muted md:aspect-21/9 md:min-h-96"
+      className="relative mb-2 w-full overflow-hidden rounded-(--radius) border border-border/70 bg-muted/40 md:aspect-21/9 md:min-h-96"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
@@ -97,7 +97,7 @@ export function HeroCarousel({ items }: { items: MediaMeta[] }) {
         data-dpad-no-hover
         href={`/home/detail/${active.type}/${encodeURIComponent(active.id)}`}
       >
-        <div className="relative aspect-4/5 w-full md:absolute md:inset-0 md:aspect-auto md:h-full">
+        <div className="relative aspect-4/5 w-full md:absolute md:inset-0 md:aspect-auto">
           {/* Sin motion/react para esto: la imagen siempre visible de
               entrada (opacity-100 fijo), sin depender de que una animación
               JS termine de aplicarse para que se vea algo. El `key` sigue

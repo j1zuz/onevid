@@ -1,47 +1,44 @@
 import { TransitionLink } from "glimm/next";
-import { MonitorPlayIcon } from "lucide-react";
+import { SplinePointer } from "lucide-react";
 import { headers } from "next/headers";
 import { buttonVariants } from "@workspace/ui/components/button";
+import { cn } from "@workspace/ui/lib/utils";
 import Footer from "@/components/footer";
-import { LoginDialog } from "@/components/login-dialog";
 import { LocalVideoPlayer } from "@/components/stream/local-video-player";
 import { TvDeviceLogin } from "@/components/tv/tv-device-login";
 import { auth } from "@/lib/auth";
+import { HEADER_BOTTOM_CORNERS_CLASS } from "@/lib/header-frame-classes";
 import { isTvUserAgent } from "@/lib/tv";
 
-// Sin sesión, onevid arranca en MODO LOCAL (reproductor de video del
-// dispositivo, sin configuración) — igual que la app móvil con useAppSurface.
-// El header solo lleva un botón "Iniciar sesión" (abre un diálogo) para
-// desbloquear el catálogo.
+// / es la pantalla de entrada con el reproductor local y el botón "Streaming"
+// que entra al catálogo. Es accesible tanto con sesión como sin ella (como en
+// hackw): el botón es el mismo en ambos casos.
 //
-// Con sesión, esta ruta normalmente redirige a /home: eso lo decide el proxy
-// (src/proxy.ts), ANTES de que este componente corra, así que si llegamos
-// hasta acá con sesión es porque el proxy dejó pasar la navegación (el link
-// "Modo local" del catálogo). Acá solo se usa la sesión para elegir qué
-// mostrar en el header (login vs. volver al catálogo).
+// Un TV sin sesión no puede escribir email/contraseña con el mando, así que va
+// al login por código de dispositivo (como la app móvil).
 export default async function RootPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tv?: string; local?: string }>;
+  searchParams: Promise<{ tv?: string }>;
 }) {
   const requestHeaders = await headers();
   const session = await auth.api.getSession({ headers: requestHeaders });
 
-  // En una TV no se puede escribir email/contraseña con el mando, así que el
-  // login inicial va por código de dispositivo (como la app móvil): la TV
-  // muestra un código y el usuario lo aprueba desde el teléfono en /device.
-  // `?tv=1` fuerza este modo para probarlo en el navegador de escritorio.
-  const { tv, local } = await searchParams;
-  const isTv =
-    local !== "1" &&
-    (isTvUserAgent(requestHeaders.get("user-agent")) || tv === "1");
+  // `?tv=1` fuerza el modo TV para probarlo en el navegador de escritorio.
+  const { tv } = await searchParams;
+  const isTv = isTvUserAgent(requestHeaders.get("user-agent")) || tv === "1";
   if (isTv && !session) {
     return <TvDeviceLogin />;
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-1 flex-col border-border border-x border-dashed bg-background px-4 md:px-6">
-      <header className="-mx-4 md:-mx-6 sticky top-0 z-20 flex items-center justify-between border-border border-b border-dashed bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 md:px-6">
+    <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-1 flex-col border-border border-x border-solid bg-background px-4 md:px-6">
+      <header
+        className={cn(
+          "-mx-4 sticky top-0 z-20 flex items-center justify-between bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 md:-mx-6 md:px-6",
+          HEADER_BOTTOM_CORNERS_CLASS
+        )}
+      >
         <div className="flex items-center gap-2">
           {/* biome-ignore lint/performance/noImgElement: logo SVG estático local */}
           <img
@@ -53,17 +50,15 @@ export default async function RootPage({
           />
           <span className="font-semibold text-sm">Onevid</span>
         </div>
-        {session ? (
-          <TransitionLink
-            className={buttonVariants({ variant: "outline" })}
-            href="/home"
-          >
-            <MonitorPlayIcon data-icon="inline-start" />
-            Volver al modo stream
-          </TransitionLink>
-        ) : (
-          <LoginDialog />
-        )}
+        <TransitionLink
+          className={cn(buttonVariants(), "btn-primary")}
+          data-dpad-focusable
+          data-dpad-primary
+          href="/home"
+        >
+          <SplinePointer data-icon="inline-start" />
+          Streaming
+        </TransitionLink>
       </header>
 
       <main className="flex min-h-0 flex-1 flex-col pt-6 pb-8">

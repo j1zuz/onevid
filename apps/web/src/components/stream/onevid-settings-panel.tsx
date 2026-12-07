@@ -240,9 +240,9 @@ function ProfilesView() {
 
 /**
  * Panel de "Configuración": vive en la página /home/account (no en un Drawer
- * del header). "Account"/"Modo local"/"Cerrar sesión" siguen en el dropdown
- * del avatar; acá van perfiles, idioma y cuenta/catálogo — las demás
- * configuraciones que no caben en ese dropdown.
+ * del header). "Cuenta"/"Cerrar sesión" siguen en el dropdown del avatar; acá
+ * van perfiles, idioma y cuenta/catálogo — las demás configuraciones que no
+ * caben en ese dropdown.
  */
 export function OneVidSettingsPanel({
   debrid,

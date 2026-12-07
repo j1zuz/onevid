@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, type ComponentProps } from "react";
+import { GuestLoginPrompt } from "./guest-login-prompt";
 import { OneVidHeader } from "./onevid-header";
 import { OneVidLiveTv } from "./onevid-live-tv";
 import { LiveTvSearchProvider } from "./live-tv-search";
@@ -21,7 +22,14 @@ export function LiveTvSurface({ headerProps }: { headerProps: HeaderProps }) {
             className="no-scrollbar flex h-full flex-col gap-8 overflow-y-auto pt-4"
             ref={scrollAreaRef}
           >
-            <OneVidLiveTv />
+            {headerProps.isGuest ? (
+              <GuestLoginPrompt
+                description="Inicia sesión para configurar tus fuentes de canales y ver la guía en vivo."
+                title="Live TV con tu cuenta"
+              />
+            ) : (
+              <OneVidLiveTv />
+            )}
           </div>
         </div>
       </div>

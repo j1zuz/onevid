@@ -359,8 +359,12 @@ export async function resolveFeedSection(
   const topTen = row.catalog === "trending" && row.networkId == null;
   let allTrending: MediaMeta[] | undefined;
   if (topTen && trendingPromise) {
+    // `trendingAll` es el Top mixto de TMDB (películas + series en una sola
+    // página de 20). Solo sirve para calcular los puestos del Top 10: NO se
+    // usa como fuente de items de la fila, porque una página mixta puede
+    // contener solo 2-3 series y la fila quedaría corta (mostraba 3 en vez
+    // de 4). Los items salen del endpoint del tipo (trendingTv/trendingMovies).
     allTrending = await trendingPromise.catch(() => [] as MediaMeta[]);
-    items = allTrending.filter((item) => item.type === row.type);
   }
 
   const limitedItems = itemsPerRow ? items.slice(0, itemsPerRow) : items;

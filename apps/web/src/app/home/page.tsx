@@ -9,9 +9,9 @@ import {
 import { desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import { HomeFeedSkeleton, LiveTvSkeleton, LibrarySkeleton } from "@/app/home/loading";
+import { LoginDialog } from "@/components/login-dialog";
 import { SetupStepper } from "@/components/stepper-onevid";
 import { FeedRow } from "@/components/stream/feed-row";
 import { FeedRowSkeleton } from "@/components/stream/feed-row-skeleton";
@@ -108,10 +108,11 @@ export default async function OneVidPage({
   searchParams: SearchParams;
 }) {
   const session = await auth.api.getSession({ headers: await headers() });
-
-  if (!session) {
-    redirect("/");
-  }
+  // /home ya no exige sesión: sin cuenta se navega el catálogo como visitante
+  // (catálogo global de TMDB, feed por defecto) y solo las acciones de cuenta
+  // (perfiles, guardar, ajustes, reproducir) piden login.
+  const userId = session?.user?.id ?? null;
+  const isGuest = !userId;
 
   // Resolve the surface up front so the Suspense fallback matches the page
   // the user actually reloaded: without this, /home?surface=live flashes the
@@ -119,17 +120,19 @@ export default async function OneVidPage({
   // searchParams is already parsed by the framework.
   const params = await searchParams;
 
-  const profileRows = await db
-    .select({
-      id: oneVidProfile.id,
-      name: oneVidProfile.name,
-      avatar: oneVidProfile.avatar,
-      isKids: oneVidProfile.isKids,
-      pinHash: oneVidProfile.pinHash,
-    })
-    .from(oneVidProfile)
-    .where(eq(oneVidProfile.userId, session.user.id))
-    .orderBy(oneVidProfile.createdAt);
+  const profileRows = userId
+    ? await db
+        .select({
+          id: oneVidProfile.id,
+          name: oneVidProfile.name,
+          avatar: oneVidProfile.avatar,
+          isKids: oneVidProfile.isKids,
+          pinHash: oneVidProfile.pinHash,
+        })
+        .from(oneVidProfile)
+        .where(eq(oneVidProfile.userId, userId))
+        .orderBy(oneVidProfile.createdAt)
+    : [];
   // Expose only a boolean lock flag per profile; never the hash.
   const profiles = profileRows.map(({ pinHash, ...p }) => ({
     ...p,
@@ -148,10 +151,11 @@ export default async function OneVidPage({
   // pedir el PIN en vez de seguir como si el perfil estuviera verificado y
   // cosechar 403 en cada ruta de datos.
   const verifiedProfileId =
+    userId &&
     activeProfileRow &&
     profileSessionVerified(
       cookieStore.get(PROFILE_TOKEN_COOKIE)?.value ?? null,
-      session.user.id,
+      userId,
       activeProfileRow
     )
       ? activeProfileRow.id
@@ -177,9 +181,10 @@ export default async function OneVidPage({
         }
       >
         <OneVidContent
+          isGuest={isGuest}
           kids={kids}
           searchParams={searchParams}
-          userId={session.user.id}
+          userId={userId}
         />
       </Suspense>
     </OneVidProfileProvider>
@@ -198,47 +203,55 @@ async function FeedRowServer({
 }
 
 async function OneVidContent({
+  isGuest,
   kids,
   searchParams,
   userId,
 }: {
+  isGuest: boolean;
   kids: boolean;
   searchParams: SearchParams;
-  userId: string;
+  userId: string | null;
 }) {
   const { locale: appLocale, t } = await getServerT();
-  scheduleManifestRefresh(userId);
+  if (userId) {
+    scheduleManifestRefresh(userId);
+  }
 
   const [params, oneVidRow, addonRows] = await Promise.all([
     searchParams,
-    db
-      .select({
-        debridProvider: oneVid.debridProvider,
-        realDebridApiKey: oneVid.realDebridApiKey,
-        torboxApiKey: oneVid.torboxApiKey,
-        setupCompleted: oneVid.setupCompleted,
-        feedRows: oneVid.feedRows,
-        discoverRows: oneVid.discoverRows,
-      })
-      .from(oneVid)
-      .where(eq(oneVid.userId, userId))
-      .limit(1),
-    db
-      .select({
-        id: oneVidAddon.id,
-        baseUrl: oneVidAddon.baseUrl,
-        manifestId: oneVidAddon.manifestId,
-        manifestName: oneVidAddon.manifestName,
-        manifestVersion: oneVidAddon.manifestVersion,
-        supportsStreams: oneVidAddon.supportsStreams,
-        supportsOnevid: oneVidAddon.supportsOnevid,
-        catalogs: oneVidAddon.catalogs,
-        authToken: oneVidAddon.authToken,
-        manifestAuth: oneVidAddon.manifestAuth,
-      })
-      .from(oneVidAddon)
-      .where(eq(oneVidAddon.userId, userId))
-      .orderBy(desc(oneVidAddon.createdAt)),
+    userId
+      ? db
+          .select({
+            debridProvider: oneVid.debridProvider,
+            realDebridApiKey: oneVid.realDebridApiKey,
+            torboxApiKey: oneVid.torboxApiKey,
+            setupCompleted: oneVid.setupCompleted,
+            feedRows: oneVid.feedRows,
+            discoverRows: oneVid.discoverRows,
+          })
+          .from(oneVid)
+          .where(eq(oneVid.userId, userId))
+          .limit(1)
+      : Promise.resolve([]),
+    userId
+      ? db
+          .select({
+            id: oneVidAddon.id,
+            baseUrl: oneVidAddon.baseUrl,
+            manifestId: oneVidAddon.manifestId,
+            manifestName: oneVidAddon.manifestName,
+            manifestVersion: oneVidAddon.manifestVersion,
+            supportsStreams: oneVidAddon.supportsStreams,
+            supportsOnevid: oneVidAddon.supportsOnevid,
+            catalogs: oneVidAddon.catalogs,
+            authToken: oneVidAddon.authToken,
+            manifestAuth: oneVidAddon.manifestAuth,
+          })
+          .from(oneVidAddon)
+          .where(eq(oneVidAddon.userId, userId))
+          .orderBy(desc(oneVidAddon.createdAt))
+      : Promise.resolve([]),
   ]);
 
   // Token de lectura global del dueño; ningún usuario conecta su TMDB.
@@ -254,7 +267,10 @@ async function OneVidContent({
       hasRealDebrid: Boolean(realDebridKey),
     }),
   };
-  const setupCompleted = oneVidRow[0]?.setupCompleted ?? false;
+  // Un visitante no tiene setup: ve el catálogo global con el feed por defecto.
+  const setupCompleted = isGuest
+    ? true
+    : (oneVidRow[0]?.setupCompleted ?? false);
   // `null` = nunca configuró el feed (columna NULL): el paso 2 sale sin
   // completar y /home usa el preset por defecto.
   const parsedFeedRows = parseFeedRows(oneVidRow[0]?.feedRows);
@@ -341,6 +357,7 @@ async function OneVidContent({
     feedConfigured,
     feedRows,
     debrid,
+    isGuest,
     setupCompleted,
     surface,
   };
@@ -348,7 +365,7 @@ async function OneVidContent({
   // Live TV is independent of the TMDB catalog and streaming addons.
   if (params.surface === "live") {
     return (
-      <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-dashed bg-background px-4 pt-0 pb-0 md:px-6">
+      <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6">
         <LiveTvSurface headerProps={headerProps} />
       </main>
     );
@@ -357,7 +374,7 @@ async function OneVidContent({
   // Biblioteca: favoritos y "Ver después" del perfil activo, sin catálogo.
   if (params.surface === "library") {
     return (
-      <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-dashed bg-background px-4 pt-0 pb-0 md:px-6">
+      <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6">
         <LibrarySurface headerProps={headerProps} />
       </main>
     );
@@ -366,8 +383,31 @@ async function OneVidContent({
   // El catálogo se desbloquea al completar el setup. `tmdbToken` (el token
   // global del dueño) se comprueba también para narrow a non-null más abajo.
   if (!(tmdbToken && setupCompleted)) {
+    // Un visitante no puede completar el setup (no tiene cuenta): si el
+    // catálogo no está disponible, se le dice sin ofrecerle el stepper.
+    if (isGuest) {
+      return (
+        <main className="mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
+          <OneVidHeader {...headerProps} />
+          <section className="mt-8 rounded-xl bg-background p-8">
+            <Empty className="min-h-0 border-0 p-0">
+              <EmptyHeader>
+                <EmptyTitle>El catálogo no está disponible</EmptyTitle>
+                <EmptyDescription>
+                  Vuelve a intentarlo en unos momentos o inicia sesión con tu
+                  cuenta.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <LoginDialog />
+              </EmptyContent>
+            </Empty>
+          </section>
+        </main>
+      );
+    }
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-dashed bg-background px-4 pt-0 pb-6 md:px-6">
+      <main className="mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
         <OneVidHeader {...headerProps} />
         <section className="mt-8 rounded-xl bg-background p-8">
           <Empty className="min-h-0 border-0 p-0">
@@ -523,9 +563,10 @@ async function OneVidContent({
     // (stream) por debajo del carrusel: el cliente las envuelve en <Suspense>,
     // así el primer pintado no espera a las N filas de TMDB. Cualquier fallo
     // deja el feed vacío en vez de propagar al cliente.
-    const liveSourceList = surfaceRows.some((row) => row.type === "live")
-      ? await listLiveTvSources(userId)
-      : [];
+    const liveSourceList =
+      userId && surfaceRows.some((row) => row.type === "live")
+        ? await listLiveTvSources(userId)
+        : [];
     const liveSourcesById =
       liveSourceList.length > 0
         ? new Map(liveSourceList.map((s) => [s.id, s.name]))
@@ -545,7 +586,7 @@ async function OneVidContent({
       liveSourceIds,
       newestLiveSourceId,
     );
-    if (repairedFeed || repairedDiscover) {
+    if (userId && (repairedFeed || repairedDiscover)) {
       await db
         .update(oneVid)
         .set({
@@ -605,7 +646,7 @@ async function OneVidContent({
 
   if (loadError === "auth") {
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-dashed bg-background px-4 pt-0 pb-6 md:px-6">
+      <main className="mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
         <OneVidHeader {...headerProps} />
         <section className="mt-8 rounded-xl bg-background p-8">
           <Empty className="min-h-0 border-0 p-0">
@@ -616,14 +657,16 @@ async function OneVidContent({
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-              <SetupStepper
-                discoverRows={discoverRows}
-                feedConfigured={feedConfigured}
-                feedRows={feedRows}
-                debrid={debrid}
-                initialAddons={addons}
-                setupCompleted={false}
-              />
+              {!isGuest && (
+                <SetupStepper
+                  discoverRows={discoverRows}
+                  feedConfigured={feedConfigured}
+                  feedRows={feedRows}
+                  debrid={debrid}
+                  initialAddons={addons}
+                  setupCompleted={false}
+                />
+              )}
             </EmptyContent>
           </Empty>
         </section>
@@ -633,7 +676,7 @@ async function OneVidContent({
 
   if (loadError === "network") {
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-dashed bg-background px-4 pt-0 pb-6 md:px-6">
+      <main className="mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
         <OneVidHeader {...headerProps} />
         <section className="mt-8 rounded-xl bg-background p-8">
           <Empty className="min-h-0 border-0 p-0">
@@ -651,7 +694,7 @@ async function OneVidContent({
   }
 
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-dashed bg-background px-4 pt-0 pb-0 md:px-6">
+    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6">
       <OneVidPageClient
         addons={addons}
         discoverRows={discoverRows}
@@ -660,6 +703,7 @@ async function OneVidContent({
         feedRowsContent={feedRowsContent}
         debrid={debrid}
         heroItems={heroItems}
+        isGuest={isGuest}
         posters={posters}
         postersTopTenRanks={postersTopTenRanks}
         postersAreTopTen={

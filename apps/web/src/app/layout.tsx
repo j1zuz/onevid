@@ -1,4 +1,5 @@
 import { CookieConsent } from "@/components/cookie-consent";
+import { LoginPromptProvider } from "@/components/login-dialog";
 import { OfflineIndicator } from "@/components/offline/offline-indicator";
 import { AuthCacheGuard } from "@/components/pwa/auth-cache-guard";
 import { ServiceWorkerRegistrar } from "@/components/pwa/service-worker-registrar";
@@ -91,9 +92,11 @@ export default async function RootLayout({
           <DpadNavigation />
           <OnevidI18nProvider initialLocale={initialLocale}>
             <NuqsAdapter>
-              {children}
-              <CookieConsent />
-              <OfflineIndicator />
+              <LoginPromptProvider>
+                {children}
+                <CookieConsent />
+                <OfflineIndicator />
+              </LoginPromptProvider>
             </NuqsAdapter>
             <ServiceWorkerRegistrar />
             <AuthCacheGuard />

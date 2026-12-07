@@ -13,6 +13,7 @@ import {
 import { ExploreMovieGrid } from "@/components/explore-movie-grid";
 import type { OneVidAddonSummary } from "@/components/stepper-onevid";
 import { ContinueWatchingRow } from "@/components/stream/continue-watching-row";
+import { GuestLoginPrompt } from "@/components/stream/guest-login-prompt";
 import { HeroCarousel } from "@/components/stream/hero-carousel";
 import { OneVidHeader } from "@/components/stream/onevid-header";
 import { ScrollTopFade } from "@/components/stream/scroll-top-fade";
@@ -69,6 +70,8 @@ interface OneVidPageClientProps {
   feedRowsContent?: ReactNode;
   /** Hero destacado (trending película/serie), solo modo feed. */
   heroItems: MediaMeta[];
+  /** Sin sesión: no hay perfiles ni progreso personal que mostrar. */
+  isGuest?: boolean;
   /** Modo "Ver todo": grilla completa de una sola fila. */
   posters?: MediaMeta[];
   /** La grilla corresponde a la fila general de tendencias. */
@@ -88,6 +91,7 @@ export function OneVidPageClient({
   feedRows,
   feedRowsContent,
   heroItems,
+  isGuest = false,
   posters,
   postersAreTopTen = false,
   postersTopTenRanks = {},
@@ -133,6 +137,7 @@ export function OneVidPageClient({
         discoverRows={discoverRows}
         feedConfigured={feedConfigured}
         feedRows={feedRows}
+        isGuest={isGuest}
         onMovieSelect={handleMovieSelect}
         surface={surface}
         setupCompleted={setupCompleted}
@@ -158,7 +163,14 @@ export function OneVidPageClient({
           {continueViewAll ? (
             <>
               <BackToHomeHeader title={t("Continuar viendo")} />
-              <ContinueWatchingRow fullView />
+              {isGuest ? (
+                <GuestLoginPrompt
+                  description="Inicia sesión para retomar los títulos que dejaste a medias."
+                  title="Continúa donde lo dejaste"
+                />
+              ) : (
+                <ContinueWatchingRow fullView />
+              )}
             </>
           ) : viewAllTitle ? (
             // "Ver todo" de una fila del catálogo: sin Continuar viendo
@@ -175,11 +187,11 @@ export function OneVidPageClient({
                 // -mt-4 para acercarlo al header: cancela el padding
                 // superior del contenedor con scroll (py-4) sin tocar el
                 // espaciado del resto de las filas.
-                <div className="-mt-4 px-2">
+                <div className="-mt-4">
                   <HeroCarousel items={heroItems} />
                 </div>
               )}
-              <ContinueWatchingRow />
+              {isGuest ? null : <ContinueWatchingRow />}
               {mainContent}
             </>
           )}

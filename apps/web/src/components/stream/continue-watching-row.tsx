@@ -111,9 +111,9 @@ export function ContinueWatchingRow({
 
   if (items === null) {
     return (
-      <section className="flex flex-col gap-3 px-2">
+      <section className="flex flex-col gap-3">
         {!fullView && (
-          <h2 className="px-1 font-semibold text-lg md:text-xl">
+          <h2 className="font-semibold text-lg md:text-xl">
             {t("Continuar viendo")}
           </h2>
         )}
@@ -159,9 +159,9 @@ export function ContinueWatchingRow({
   const visibleItems = fullView || !hasOverflow ? items : items.slice(0, FEED_ROW_ITEM_LIMIT);
 
   return (
-    <section className="flex flex-col gap-3 px-2">
+    <section className="flex flex-col gap-3">
       {!fullView && (
-        <div className="flex items-baseline justify-between gap-2 px-1">
+        <div className="flex items-baseline justify-between gap-2">
           <h2 className="font-semibold text-lg md:text-xl">
             {t("Continuar viendo")}
           </h2>
