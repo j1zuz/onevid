@@ -636,6 +636,9 @@ Qué hace:
   prueba.
 - La insignia Availability se gana si al menos un stream trae `availability`.
 - La insignia Live TV necesita `liveChannels` y `liveEpg`.
+- Lee el inicio del vídeo del primer stream `http` o `hls`, igual que la web
+  de OneVid. Si el servidor del vídeo no permite CORS, no acepta `Range` o no
+  expone `Content-Range`, da un aviso: el stream solo funcionará en la app.
 - Acepta `http://` solo para `localhost`, con un aviso.
 - Los pedidos son reales. Tu addon busca streams de verdad. Si declara
   `events`, recibe eventos de prueba con el `streamId` `onevid-check`.
@@ -693,6 +696,12 @@ de la especificación. Lo más importante para un autor:
   muestran.
 - **Calidad:** si falta `video.resolution`, OneVid deduce la calidad del
   texto. Escribe el campo.
+- **Servidor del vídeo (web):** la web de OneVid lee el vídeo con `fetch` y
+  pedidos `Range`. El servidor que entrega la `uri` de un stream `http` debe
+  responder `206` a un pedido `Range`, enviar
+  `Access-Control-Allow-Origin: *` y exponer `Content-Range`
+  (`Access-Control-Expose-Headers: Content-Range`). Sin CORS, el stream solo
+  funciona en la app. `onevid-check` comprueba esto con el primer stream.
 - **Plazo:** OneVid envía `deadlineMs: 9000` y pide NDJSON. Pasado ese tiempo
   usa lo que llegó.
 - **Prefetch:** en un episodio, OneVid envía el episodio siguiente según TMDB.

@@ -83,6 +83,7 @@ export async function runCommand(
 
   const report = await runConformance(io.fetch, url, {
     item,
+    mediaFetch: io.fetch,
     timeoutMs,
     token: values.token || io.env.ONEVID_TOKEN || undefined,
   });

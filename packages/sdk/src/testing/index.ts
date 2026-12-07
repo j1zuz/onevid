@@ -84,6 +84,12 @@ export interface ConformanceOptions {
   timeoutMs?: number;
   /** Token del addon, si el manifest declara `auth`. */
   token?: string;
+  /**
+   * `fetch` para leer la `uri` del primer stream, como lo hace el reproductor
+   * de la web de OneVid. Sin este campo, la suite no la lee. El comando
+   * `onevid-check` lo pasa.
+   */
+  mediaFetch?: ClientFetch;
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -97,6 +103,8 @@ const HOUR_MS = 60 * 60 * 1000;
 /** Con un `maxItems` mayor no se prueba el pedido con demasiados ítems. */
 const MAX_ITEMS_PROBE = 50;
 const NDJSON_TYPE = "application/x-ndjson";
+/** Origen de la lectura del vídeo. Un navegador envía el de la página. */
+const MEDIA_ORIGIN = "https://onevid-check.invalid";
 /** Id de stream de los eventos de prueba: ningún addon lo ha entregado. */
 const CHECK_STREAM_ID = "onevid-check";
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -735,6 +743,72 @@ async function checkStreams(
   return seen;
 }
 
+/**
+ * El reproductor de la web lee el vídeo con `fetch` y pedidos `Range`. El
+ * navegador solo le deja leer la respuesta si el servidor del vídeo permite
+ * CORS y expone `Content-Range`. Sin eso, el stream solo sirve en la app.
+ */
+async function checkMediaAccess(
+  section: Section,
+  streams: Stream[],
+  mediaFetch: ClientFetch,
+  timeoutMs: number
+) {
+  const stream = streams.find(
+    ({ playback }) =>
+      (playback.kind === "http" || playback.kind === "hls") &&
+      Object.keys(playback.headers ?? {}).length === 0
+  );
+  if (!stream) {
+    return;
+  }
+  const { kind, uri } = stream.playback;
+  await check(
+    section,
+    "The OneVid web can read the first stream",
+    async () => {
+      const response = await mediaFetch(uri, {
+        headers: {
+          origin: MEDIA_ORIGIN,
+          ...(kind === "http" && { range: "bytes=0-0" }),
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      await response.body?.cancel().catch(() => undefined);
+      const label = `The stream ${JSON.stringify(stream.id)}`;
+      if (!(response.ok || response.status === 206)) {
+        return warn(`${label} gives HTTP ${response.status}`);
+      }
+      const allowOrigin = response.headers.get("access-control-allow-origin");
+      if (allowOrigin !== "*" && allowOrigin !== MEDIA_ORIGIN) {
+        return warn(
+          `${label}: the video server does not send \`Access-Control-Allow-Origin\`. The OneVid web cannot play it; the app can`
+        );
+      }
+      if (kind === "hls") {
+        return "CORS ok";
+      }
+      if (response.status !== 206) {
+        return warn(
+          `${label}: the video server ignores \`Range\` (HTTP ${response.status}). The OneVid web cannot seek in it`
+        );
+      }
+      const exposed = (
+        response.headers.get("access-control-expose-headers") ?? ""
+      )
+        .toLowerCase()
+        .split(",")
+        .map((name) => name.trim());
+      if (!(exposed.includes("content-range") || exposed.includes("*"))) {
+        return warn(
+          `${label}: the video server does not expose \`Content-Range\` (\`Access-Control-Expose-Headers\`). The OneVid web cannot know the file size`
+        );
+      }
+      return "CORS, Range and Content-Range ok";
+    }
+  );
+}
+
 function checkAvailability(
   section: Section,
   streams: Stream[],
@@ -1062,6 +1136,14 @@ export async function runConformance(
     let streams: Stream[] = [];
     if (capabilities.streams) {
       streams = await checkStreams(probe, sections.streams, item);
+      if (options.mediaFetch) {
+        await checkMediaAccess(
+          sections.streams,
+          streams,
+          options.mediaFetch,
+          timeoutMs
+        );
+      }
     } else {
       sections.streams.reason = undeclared;
     }

@@ -625,12 +625,21 @@ La suite es `runConformance` de `@j1zuz/onevid-sdk/testing`. El comando
   `live.channels` sin `live.epg`.
 - **Disponibilidad** no se declara en el manifest: se gana si al menos un
   stream de la respuesta trae `availability`.
+- El comando `onevid-check` también lee el inicio del vídeo del primer stream
+  `http` o `hls`, como lo hace la web. Da un aviso (no un fallo) si el
+  servidor del vídeo no envía `Access-Control-Allow-Origin`, no acepta `Range`
+  o no expone `Content-Range`.
 
 ---
 
 ## 10 bis. Límites del host en la primera entrega
 
 El servidor de OneVid no usa todavía todo el protocolo. Mientras tanto:
+
+- La web lee el vídeo con `fetch` y pedidos `Range` (para convertir formatos
+  que el navegador no reproduce). El servidor de la `uri` de un stream debe
+  permitir CORS (`Access-Control-Allow-Origin`), responder `206` y exponer
+  `Content-Range`. Si no, el stream no se reproduce en la web; en la app sí.
 
 - `playback.headers`: el host entrega un stream con cabeceras solo a un cliente
   que declara las cabeceras que sabe enviar (campo `playbackHeaders` de

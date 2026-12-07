@@ -255,6 +255,66 @@ describe("runConformance con un addon del SDK", () => {
   });
 });
 
+describe("lectura del vídeo desde la web", () => {
+  /** Responde al pedido del vídeo con estas cabeceras y guarda el pedido. */
+  function media(status: number, headers: Record<string, string>) {
+    const requests: Request[] = [];
+    const mediaFetch: ClientFetch = async (url, init) => {
+      requests.push(new Request(url, init));
+      return new Response("x", { headers, status });
+    };
+    return { mediaFetch, requests };
+  }
+
+  function mediaCheck(report: ConformanceReport) {
+    return badgeOf(report, "streams").checks.find(
+      (entry) => entry.name === "The OneVid web can read the first stream"
+    );
+  }
+
+  test("sin `mediaFetch` no lee el vídeo", async () => {
+    const report = await check(serve(helloAddon).fetch);
+    expect(mediaCheck(report)).toBeUndefined();
+  });
+
+  test("CORS, Range y Content-Range expuesto pasan", async () => {
+    const { mediaFetch, requests } = media(206, {
+      "access-control-allow-origin": "*",
+      "access-control-expose-headers": "Content-Length, Content-Range",
+      "content-range": "bytes 0-0/253111686",
+    });
+    const report = await check(serve(helloAddon).fetch, { mediaFetch });
+    expect(mediaCheck(report)).toMatchObject({ status: "pass" });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toContain("upload.wikimedia.org");
+    expect(requests[0].headers.get("range")).toBe("bytes=0-0");
+    expect(requests[0].headers.get("origin")).toBeTruthy();
+  });
+
+  test("sin `Access-Control-Allow-Origin` avisa que solo sirve en la app", async () => {
+    const { mediaFetch } = media(206, {
+      "content-range": "bytes 0-0/1180090590",
+    });
+    const report = await check(serve(helloAddon).fetch, { mediaFetch });
+    const entry = mediaCheck(report);
+    expect(entry?.status).toBe("warn");
+    expect(entry?.message).toContain("Access-Control-Allow-Origin");
+    expect(badgeOf(report, "streams").status).toBe("pass");
+  });
+
+  test("sin `Content-Range` expuesto avisa", async () => {
+    const { mediaFetch } = media(206, { "access-control-allow-origin": "*" });
+    const report = await check(serve(helloAddon).fetch, { mediaFetch });
+    expect(mediaCheck(report)?.message).toContain("Content-Range");
+  });
+
+  test("un servidor sin `Range` avisa", async () => {
+    const { mediaFetch } = media(200, { "access-control-allow-origin": "*" });
+    const report = await check(serve(helloAddon).fetch, { mediaFetch });
+    expect(mediaCheck(report)?.message).toContain("ignores `Range`");
+  });
+});
+
 describe("runConformance con token", () => {
   const locked = () =>
     serve(

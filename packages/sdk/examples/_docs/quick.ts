@@ -18,10 +18,10 @@ const addon = createAddon(
           title: "Sintel · 1080p",
           playback: {
             kind: "http",
-            uri: "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv",
+            uri: "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f1/Sintel_movie_4K.webm/Sintel_movie_4K.webm.1080p.vp9.webm",
           },
-          file: { name: "Sintel.2010.1080p.mkv", sizeBytes: 1_180_090_590 },
-          video: { resolution: "1080", codec: "h264" },
+          file: { name: "Sintel_movie_4K.webm.1080p.vp9.webm", sizeBytes: 253_111_686 },
+          video: { resolution: "1080", codec: "vp9" },
         },
       ];
     },

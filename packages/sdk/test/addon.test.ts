@@ -137,9 +137,9 @@ describe("hello-addon ↔ cliente", () => {
     expect(result.streams[0]).toMatchObject({
       id: "sintel-1080p",
       item: 0,
-      source: { addon: "tech.hackw.onevid.hello", provider: "blender" },
+      source: { addon: "tech.hackw.onevid.hello", provider: "wikimedia" },
       playback: { kind: "http" },
-      video: { resolution: "1080", codec: "h264" },
+      video: { resolution: "1080", codec: "vp9" },
     });
     expect(result.stats?.tookMs).toBeGreaterThanOrEqual(0);
   });

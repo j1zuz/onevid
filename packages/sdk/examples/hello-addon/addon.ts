@@ -3,7 +3,9 @@ import { createAddon, OnevidAddonError } from "@j1zuz/onevid-sdk/server";
 
 /**
  * Addon de ejemplo con datos fijos. Usa solo películas abiertas de la
- * Blender Foundation (licencia Creative Commons Attribution).
+ * Blender Foundation (licencia Creative Commons Attribution). Los vídeos están
+ * en Wikimedia Commons, que permite CORS y pedidos `Range`: la web de OneVid
+ * los puede reproducir.
  */
 
 interface Title {
@@ -27,14 +29,14 @@ const TITLES: Title[] = [
       {
         id: "sintel-1080p",
         title: "Sintel · 1080p",
-        source: { provider: "blender" },
+        source: { provider: "wikimedia" },
         playback: {
           kind: "http",
-          uri: "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv",
+          uri: "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f1/Sintel_movie_4K.webm/Sintel_movie_4K.webm.1080p.vp9.webm",
         },
-        file: { name: "Sintel.2010.1080p.mkv", sizeBytes: 1_180_090_590 },
-        video: { resolution: "1080", codec: "h264" },
-        audio: [{ codec: "ac3", channels: 6, lang: "en", default: true }],
+        file: { name: "Sintel_movie_4K.webm.1080p.vp9.webm", sizeBytes: 253_111_686 },
+        video: { resolution: "1080", codec: "vp9" },
+        audio: [{ codec: "opus", channels: 6, lang: "en", default: true }],
         behavior: { continueSupported: true },
       },
     ],
@@ -62,13 +64,13 @@ const TITLES: Title[] = [
       {
         id: "tears-of-steel-720p",
         title: "Tears of Steel · 720p",
-        source: { provider: "blender" },
+        source: { provider: "wikimedia" },
         playback: {
           kind: "http",
-          uri: "https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov",
+          uri: "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/10/Tears_of_Steel_in_4k_-_Official_Blender_Foundation_release.webm/Tears_of_Steel_in_4k_-_Official_Blender_Foundation_release.webm.720p.vp9.webm",
         },
-        file: { name: "tears_of_steel_720p.mov", sizeBytes: 372_178_639 },
-        video: { resolution: "720", codec: "h264" },
+        file: { name: "Tears_of_Steel_720p.vp9.webm", sizeBytes: 158_610_336 },
+        video: { resolution: "720", codec: "vp9" },
         behavior: { continueSupported: true },
       },
     ],

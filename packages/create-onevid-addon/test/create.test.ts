@@ -51,7 +51,7 @@ describe("create-onevid-addon", () => {
 
     const pkg = JSON.parse(readFileSync(join(addon, "package.json"), "utf8"));
     expect(pkg.name).toBe("my-addon");
-    expect(pkg.dependencies["@j1zuz/onevid-sdk"]).toBe("^0.1.0");
+    expect(pkg.dependencies["@j1zuz/onevid-sdk"]).toBe("^0.1.1");
     expect(readFileSync(join(addon, "wrangler.jsonc"), "utf8")).toContain(
       '"name": "my-addon"'
     );

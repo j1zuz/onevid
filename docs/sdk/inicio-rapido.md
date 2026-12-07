@@ -56,10 +56,10 @@ const addon = createAddon(
           title: "Sintel · 1080p",
           playback: {
             kind: "http",
-            uri: "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv",
+            uri: "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f1/Sintel_movie_4K.webm/Sintel_movie_4K.webm.1080p.vp9.webm",
           },
-          file: { name: "Sintel.2010.1080p.mkv", sizeBytes: 1_180_090_590 },
-          video: { resolution: "1080", codec: "h264" },
+          file: { name: "Sintel_movie_4K.webm.1080p.vp9.webm", sizeBytes: 253_111_686 },
+          video: { resolution: "1080", codec: "vp9" },
         },
       ];
     },
@@ -179,10 +179,10 @@ curl http://localhost:8787/v1/streams \
       "source": { "addon": "com.example.hello" },
       "playback": {
         "kind": "http",
-        "uri": "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv"
+        "uri": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f1/Sintel_movie_4K.webm/Sintel_movie_4K.webm.1080p.vp9.webm"
       },
-      "file": { "name": "Sintel.2010.1080p.mkv", "sizeBytes": 1180090590 },
-      "video": { "resolution": "1080", "codec": "h264" }
+      "file": { "name": "Sintel_movie_4K.webm.1080p.vp9.webm", "sizeBytes": 253111686 },
+      "video": { "resolution": "1080", "codec": "vp9" }
     }
   ]
 }
@@ -217,6 +217,7 @@ PASS  Streams
   ok    An item with no results does not remove the streams of another item: 1 stream for item 0, 0 for item 1
   ok    A request with more than `maxItems` items gets BAD_REQUEST: HTTP 400 BAD_REQUEST
   ok    A request with no items gets 400 BAD_REQUEST: HTTP 400 BAD_REQUEST
+  ok    The OneVid web can read the first stream: CORS, Range and Content-Range ok
 
 ----  Availability: No stream has `availability`
 
