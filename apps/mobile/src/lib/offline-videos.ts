@@ -221,6 +221,8 @@ export async function downloadOfflineVideo(input: {
   audioTrackIndex?: number;
   control?: OfflineDownloadControl;
   onProgress?: (progress: number) => void;
+  /** Cabeceras que la fuente exige al pedir el vídeo. */
+  headers?: Record<string, string>;
 }): Promise<OfflineVideo> {
   if (!input.url.trim()) {
     throw new Error('No hay una URL válida para descargar.');
@@ -269,7 +271,7 @@ export async function downloadOfflineVideo(input: {
     const download = FileSystem.createDownloadResumable(
       input.url,
       temporary,
-      {},
+      input.headers ? { headers: input.headers } : {},
       reportProgress,
       resume,
     );

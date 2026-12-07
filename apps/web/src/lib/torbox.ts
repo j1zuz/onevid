@@ -212,16 +212,21 @@ function pickBiggestVideoFile(files: FileItem[]): FileItem | null {
 export { normalizeInfoHash } from "@/lib/magnet";
 
 // `mylist` devuelve el objeto completo de cada torrent (incluidos `files` y
-// `magnet`): una biblioteca de 1000 torrents pesa ~7 MB y `safeFetch` corta el
-// cuerpo a 1 MiB (SafeFetchError "too-large"). Antes se pedía la lista entera,
-// así que cualquier cuenta con biblioteca grande fallaba con 502 al resolver un
-// magnet. Se pagina con `limit`/`offset` (soportados por TorBox) para que cada
-// respuesta quepa en el límite.
-const MYLIST_PAGE_SIZE = 100;
-// TorBox devolvía como máximo 1000 torrents en `mylist`; se mantiene ese mismo
-// alcance (10 páginas) para no alargar el request buscando en bibliotecas
-// enormes. Si el hash no aparece, el flujo sigue con `createtorrent`.
+// `magnet`): una biblioteca de 1000 torrents pesa ~8.9 MB y `safeFetch` corta
+// el cuerpo a 2 MiB (SafeFetchError "too-large"). Antes se pedía la lista
+// entera, así que cualquier cuenta con biblioteca grande fallaba con 502 al
+// resolver un magnet. Se pagina con `limit`/`offset` (soportados por TorBox) y,
+// para la búsqueda por hash, se pide `files=false`: la página baja de ~2.4 MB a
+// ~0.1 MB y deja de depender de cuántos ficheros tenga cada torrent (el detalle
+// del torrent elegido se pide aparte, con sus ficheros).
+const MYLIST_PAGE_SIZE = 500;
+// Páginas de 500 sin `files` rondan los 500 KB: 10 páginas cubren 5000
+// torrents sin acercarse al tope del cuerpo. Si el hash no aparece, el flujo
+// sigue con `createtorrent`.
 const MYLIST_MAX_PAGES = 10;
+// Tope propio de `mylist`: una página de 500 sin ficheros ronda los 500 KB,
+// pero el detalle (`id=…`) sí trae la lista de ficheros de un pack de temporada.
+const MYLIST_MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 function mylistItems(data: MylistEnvelope["data"]): TorrentItem[] {
   if (Array.isArray(data)) {
@@ -232,9 +237,15 @@ function mylistItems(data: MylistEnvelope["data"]): TorrentItem[] {
 
 async function mylist(
   apiKey: string,
-  options: { id?: number; limit?: number; offset?: number } = {}
+  options: {
+    id?: number;
+    limit?: number;
+    offset?: number;
+    /** `false` omite `files` (páginas mucho más ligeras para escanear). */
+    files?: boolean;
+  } = {}
 ): Promise<TorrentItem[]> {
-  const { id, limit, offset } = options;
+  const { id, limit, offset, files } = options;
   const url = new URL(`${MAIN_BASE}/torrents/mylist`);
   url.searchParams.set("bypass_cache", "true");
   if (id !== undefined) {
@@ -246,6 +257,11 @@ async function mylist(
   if (offset !== undefined) {
     url.searchParams.set("offset", String(offset));
   }
+  if (files === false) {
+    // Para buscar por hash no hacen falta los ficheros de cada torrent: una
+    // página de 100 con `files` llegó a pesar 2.4 MB y `safeFetch` la abortaba.
+    url.searchParams.set("files", "false");
+  }
 
   const res = await safeFetch(
     url.toString(),
@@ -256,9 +272,7 @@ async function mylist(
         authorization: `Bearer ${apiKey}`,
       },
     },
-    // Margen sobre el ~0.5 MB que pesa una página de 100; el tope por defecto
-    // (1 MiB) queda demasiado justo si varios torrents traen muchos ficheros.
-    { maxBodyBytes: 2 * 1024 * 1024 }
+    { maxBodyBytes: MYLIST_MAX_BODY_BYTES }
   );
   if (!res.ok) {
     await throwIfTorboxAuthFailure(res);
@@ -276,6 +290,7 @@ async function findTorrentByHash(
     const torrents = await mylist(apiKey, {
       limit: MYLIST_PAGE_SIZE,
       offset: page * MYLIST_PAGE_SIZE,
+      files: false,
     });
     for (const torrent of torrents) {
       if (typeof torrent.hash !== "string") {

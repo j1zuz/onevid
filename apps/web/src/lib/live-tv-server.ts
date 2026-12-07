@@ -1,9 +1,17 @@
 import { and, asc, eq } from "drizzle-orm";
 import { headers } from "next/headers";
-import { oneVidLiveTvSource, user } from "./auth-schema";
+import {
+  fetchOnevidLiveChannels,
+  fetchOnevidLiveGuide,
+  parseLiveAddonSourceId,
+  summarizeLiveAddon,
+} from "./addons/onevid-live";
+import type { AddonFetch, OnevidEndpoint } from "./addons/types";
+import { oneVidAddon, oneVidLiveTvSource, user } from "./auth-schema";
 import { db } from "./db";
 import {
   LiveTvError,
+  LIVE_TV_MAX_GUIDE_WINDOW_MS,
   LIVE_TV_MAX_PLAYLIST_BYTES,
   LIVE_TV_MAX_SOURCES,
   LIVE_TV_MAX_XMLTV_BYTES,
@@ -15,10 +23,16 @@ import {
   type LiveTvSourceSummary,
   type LiveTvProgramme,
 } from "./live-tv";
-import { isSafeFetchUrl, SAFE_FETCH_MAX_BODY_BYTES } from "../utils/ssrf-guard";
+import {
+  isSafeFetchUrl,
+  SAFE_FETCH_MAX_BODY_BYTES,
+  safeFetch,
+} from "../utils/ssrf-guard";
 import { assertPublicHostname } from "../utils/network-policy";
 import { LruTtlCache } from "./lru-ttl-cache";
+import { posthogServerCapture } from "./posthog-server";
 import { checkRateLimit, rateLimitResponse } from "./rate-limit";
+import { readAddonToken } from "./secret-box";
 import { parseXmltvAll, selectProgrammes } from "./xmltv";
 import {
   buildXtreamEndpoint,
@@ -57,6 +71,17 @@ const xmltvCache = new LruTtlCache<
   string,
   Map<string, LiveTvProgramme[]>
 >(XMLTV_CACHE_MAX_SOURCES);
+// Una página de 1000 canales con logos pasa del tope por defecto de 1 MiB.
+const ADDON_LIVE_MAX_BODY_BYTES = 4 * 1024 * 1024;
+// Tiempo para pedir páginas de canales a un addon. Con el plazo de una página,
+// el total queda por debajo de `maxDuration` de las rutas.
+const ADDON_LIVE_PAGES_BUDGET_MS = 25_000;
+const addonLiveFetch: AddonFetch = (url, init) =>
+  safeFetch(url, init, {
+    timeoutMs: LIVE_TV_CHANNELS_TIMEOUT_MS,
+    maxBodyBytes: ADDON_LIVE_MAX_BODY_BYTES,
+  });
+
 function validateFetchTarget(url: string): void {
   if (!isSafeFetchUrl(url).ok)
     throw new LiveTvError(
@@ -313,12 +338,137 @@ export function summarizeLiveTvSource(source: {
 export async function listLiveTvSources(
   userId: string,
 ): Promise<LiveTvSourceSummary[]> {
-  const sources = await db
-    .select(summaryFields)
-    .from(oneVidLiveTvSource)
-    .where(eq(oneVidLiveTvSource.userId, userId))
-    .orderBy(asc(oneVidLiveTvSource.createdAt), asc(oneVidLiveTvSource.id));
-  return sources.map(summarizeLiveTvSource);
+  const [sources, addons] = await Promise.all([
+    db
+      .select({ ...summaryFields, createdAt: oneVidLiveTvSource.createdAt })
+      .from(oneVidLiveTvSource)
+      .where(eq(oneVidLiveTvSource.userId, userId)),
+    db
+      .select({
+        capabilities: oneVidAddon.capabilities,
+        createdAt: oneVidAddon.createdAt,
+        id: oneVidAddon.id,
+        manifestName: oneVidAddon.manifestName,
+      })
+      .from(oneVidAddon)
+      .where(
+        and(
+          eq(oneVidAddon.userId, userId),
+          eq(oneVidAddon.supportsOnevid, true),
+        ),
+      ),
+  ]);
+  // Un addon Onevid que da canales es una fuente más. El número de canales no
+  // está en el manifest: se conoce después de pedirlos.
+  const addonSources = addons.flatMap((addon) => {
+    const summary = summarizeLiveAddon(addon);
+    if (!summary) return [];
+    const cached = liveChannelsCache.get(`${userId}:${summary.id}`);
+    return [
+      {
+        createdAt: addon.createdAt,
+        summary: { ...summary, channelCount: cached?.length ?? 0 },
+      },
+    ];
+  });
+  // Orden de creación: el feed usa la última fuente como la más reciente (ver
+  // `repairLiveRowSources`).
+  return [
+    ...sources.map((source) => ({
+      createdAt: source.createdAt,
+      summary: summarizeLiveTvSource(source),
+    })),
+    ...addonSources,
+  ]
+    .sort(
+      (a, b) =>
+        a.createdAt.getTime() - b.createdAt.getTime() ||
+        a.summary.id.localeCompare(b.summary.id),
+    )
+    .map((entry) => entry.summary);
+}
+
+interface LiveAddon {
+  endpoint: OnevidEndpoint;
+  hasEpg: boolean;
+}
+
+/** Addon de una fuente `addon:<id>`. Lanza 404 si no es del usuario o no da canales. */
+async function findLiveAddon(
+  userId: string,
+  addonId: string,
+): Promise<LiveAddon> {
+  const [addon] = await db
+    .select({
+      authToken: oneVidAddon.authToken,
+      baseUrl: oneVidAddon.baseUrl,
+      capabilities: oneVidAddon.capabilities,
+      id: oneVidAddon.id,
+      manifestName: oneVidAddon.manifestName,
+    })
+    .from(oneVidAddon)
+    .where(
+      and(
+        eq(oneVidAddon.id, addonId),
+        eq(oneVidAddon.userId, userId),
+        eq(oneVidAddon.supportsOnevid, true),
+      ),
+    )
+    .limit(1);
+  const summary = addon && summarizeLiveAddon(addon);
+  if (!summary) throw new LiveTvError("Fuente no encontrada.", 404);
+  return {
+    endpoint: {
+      baseUrl: addon.baseUrl,
+      token: readAddonToken(addon.authToken),
+    },
+    hasEpg: summary.hasEpg,
+  };
+}
+
+async function loadAddonChannels(
+  userId: string,
+  sourceId: string,
+  addon: LiveAddon,
+  options: { refresh?: boolean } = {},
+): Promise<LiveTvChannel[]> {
+  const cacheKey = `${userId}:${sourceId}`;
+  if (options.refresh) {
+    liveChannelsCache.delete(cacheKey);
+  }
+  const cached = liveChannelsCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+  const startedAt = Date.now();
+  // Sin URL, nombre del addon ni canales: solo el resultado.
+  const report = (properties: Record<string, unknown>) =>
+    posthogServerCapture({
+      event: "onevid_addon_live_channels_loaded",
+      distinctId: userId,
+      properties: { ...properties, duration_ms: Date.now() - startedAt },
+    }).catch(() => {
+      /* ignore */
+    });
+  try {
+    const result = await fetchOnevidLiveChannels(
+      addonLiveFetch,
+      addon.endpoint,
+      ADDON_LIVE_PAGES_BUDGET_MS,
+    );
+    void report({
+      ok: true,
+      channel_count: result.channels.length,
+      dropped_invalid: result.droppedInvalid,
+      dropped_unsupported: result.droppedUnsupported,
+    });
+    liveChannelsCache.set(cacheKey, result.channels, LIVE_CHANNELS_CACHE_TTL_MS);
+    return result.channels;
+  } catch {
+    void report({ ok: false });
+    // El error de un addon puede traer su URL o texto de un tercero.
+    throw new LiveTvError("El complemento no devolvió sus canales.", 502);
+  }
 }
 
 export async function createLiveTvSource(
@@ -503,6 +653,15 @@ export async function loadLiveTvChannels(
   id: string,
   options: { refresh?: boolean } = {},
 ): Promise<LiveTvChannel[]> {
+  const addonId = parseLiveAddonSourceId(id);
+  if (addonId) {
+    return loadAddonChannels(
+      userId,
+      id,
+      await findLiveAddon(userId, addonId),
+      options,
+    );
+  }
   const [source] = await db
     .select({
       url: oneVidLiveTvSource.url,
@@ -600,6 +759,27 @@ export async function loadLiveTvEpg(
   sourceId: string,
   channelId: string,
 ): Promise<LiveTvProgramme[]> {
+  const addonId = parseLiveAddonSourceId(sourceId);
+  if (addonId) {
+    const addon = await findLiveAddon(userId, addonId);
+    const channels = await loadAddonChannels(userId, sourceId, addon);
+    if (!channels.some((entry) => entry.id === channelId))
+      throw new LiveTvError("Canal de Live TV no encontrado.", 404);
+    if (!addon.hasEpg) return [];
+    const now = Date.now();
+    try {
+      const guide = await fetchOnevidLiveGuide(
+        addonLiveFetch,
+        addon.endpoint,
+        [channelId],
+        { start: now, end: now + LIVE_TV_MAX_GUIDE_WINDOW_MS },
+        now,
+      );
+      return guide.get(channelId) ?? [];
+    } catch {
+      throw new LiveTvError("El complemento no devolvió su guía.", 502);
+    }
+  }
   const [source] = await db
     .select({
       url: oneVidLiveTvSource.url,
@@ -645,6 +825,35 @@ export async function loadLiveTvGuide(
     end: Date.parse(request.end),
   };
   const now = Date.now();
+  const addonId = parseLiveAddonSourceId(request.sourceId);
+  if (addonId) {
+    const addon = await findLiveAddon(userId, addonId);
+    const catalog = await loadAddonChannels(userId, request.sourceId, addon);
+    const known = new Set(catalog.map((channel) => channel.id));
+    if (request.channelIds.some((id) => !known.has(id)))
+      throw new LiveTvError("Canal de Live TV no encontrado.", 404);
+    const rows: LiveTvGuideResponse["channels"] = request.channelIds.map(
+      (channelId) => ({ channelId, programmes: [] }),
+    );
+    if (!addon.hasEpg) return { channels: rows };
+    try {
+      const guide = await fetchOnevidLiveGuide(
+        addonLiveFetch,
+        addon.endpoint,
+        request.channelIds,
+        window,
+        now,
+      );
+      for (const row of rows) {
+        row.programmes = guide.get(row.channelId) ?? [];
+      }
+    } catch {
+      for (const row of rows) {
+        row.error = true;
+      }
+    }
+    return { channels: rows };
+  }
   const [source] = await db
     .select({
       url: oneVidLiveTvSource.url,

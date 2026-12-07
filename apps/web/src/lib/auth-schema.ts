@@ -10,6 +10,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { OnevidAuth, OnevidCapabilities } from "@/lib/addons/types";
 import type { AddonCatalogRef, OneVidFeedRow } from "@/lib/onevid-feed";
 import type { QualityPref } from "@/lib/stream-quality";
 
@@ -202,6 +203,20 @@ export const oneVidAddon = pgTable(
     // Catálogos propios del addon (manifest.catalogs, formato Stremio). NULL
     // o [] = el addon no declara catálogos, solo resuelve streams.
     catalogs: jsonb("catalogs").$type<AddonCatalogRef[]>(),
+    // Addon del protocolo Onevid (`GET /v1/manifest`). Cuando es true, el addon
+    // se consulta solo por ese protocolo y `capabilities` guarda lo que declara
+    // su manifest. NULL en los addons Stremio y legacy.
+    supportsOnevid: boolean("supports_onevid").default(false).notNull(),
+    capabilities: jsonb("capabilities").$type<OnevidCapabilities>(),
+    // Token Bearer que el addon Onevid dio al usuario. Cifrado con secret-box;
+    // se lee solo con `readAddonToken` y nunca sale del servidor.
+    authToken: text("auth_token"),
+    // Bloque `auth` del manifest Onevid. NULL si el addon no usa token.
+    manifestAuth: jsonb("manifest_auth").$type<OnevidAuth>(),
+    // Última lectura del manifest Onevid después de instalar. NULL = aún no se
+    // leyó de nuevo. `manifestTtlSeconds` es `cache.manifestTtlSeconds`.
+    manifestCheckedAt: timestamp("manifest_checked_at"),
+    manifestTtlSeconds: integer("manifest_ttl_seconds"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()

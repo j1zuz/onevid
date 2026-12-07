@@ -28,9 +28,12 @@ import {
   CATALOG_VIEW_ALL_ITEM_LIMIT,
   fetchAddonCatalogResults,
 } from "@/lib/addon-catalog";
+import { summarizeAddonAuth } from "@/lib/addons/auth";
+import { scheduleManifestRefresh } from "@/lib/addons/refresh-server";
 import { auth } from "@/lib/auth";
 import { oneVid, oneVidAddon, oneVidProfile } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
+import { readAddonToken } from "@/lib/secret-box";
 import {
   type DebridStatus,
   resolveActiveDebridProvider,
@@ -204,6 +207,7 @@ async function OneVidContent({
   userId: string;
 }) {
   const { locale: appLocale, t } = await getServerT();
+  scheduleManifestRefresh(userId);
 
   const [params, oneVidRow, addonRows] = await Promise.all([
     searchParams,
@@ -227,7 +231,10 @@ async function OneVidContent({
         manifestName: oneVidAddon.manifestName,
         manifestVersion: oneVidAddon.manifestVersion,
         supportsStreams: oneVidAddon.supportsStreams,
+        supportsOnevid: oneVidAddon.supportsOnevid,
         catalogs: oneVidAddon.catalogs,
+        authToken: oneVidAddon.authToken,
+        manifestAuth: oneVidAddon.manifestAuth,
       })
       .from(oneVidAddon)
       .where(eq(oneVidAddon.userId, userId))
@@ -277,17 +284,21 @@ async function OneVidContent({
   const allCatalogs = getCatalogOptions();
   const allNetworks = getNetworkOptions();
   const networksById = new Map(allNetworks.map((n) => [n.id, n]));
-  const addons = addonRows.map((addon) => ({
+  // `addons` va a componentes de cliente: lleva `hasToken`, nunca el token.
+  const addons = addonRows.map(({ authToken, manifestAuth, ...addon }) => ({
     ...addon,
+    ...summarizeAddonAuth({ authToken, manifestAuth }),
     catalogs: addon.catalogs ?? [],
   }));
   const addonsById = new Map(
-    addons.map((addon) => [
+    addonRows.map((addon) => [
       addon.id,
       {
         baseUrl: addon.baseUrl,
-        catalogs: addon.catalogs,
+        catalogs: addon.catalogs ?? [],
         manifestName: addon.manifestName,
+        supportsOnevid: addon.supportsOnevid,
+        token: readAddonToken(addon.authToken),
       },
     ])
   );
@@ -430,6 +441,7 @@ async function OneVidContent({
           catalogId: catalogRef.id,
           hydrateTmdb: false,
           limit: CATALOG_VIEW_ALL_ITEM_LIMIT,
+          supportsOnevid: addon.supportsOnevid,
           tmdbLocale,
           token,
           type: catalogRef.type,

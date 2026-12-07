@@ -1,0 +1,58 @@
+{
+  "title": "Onevid events request",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "events": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "started",
+              "failed",
+              "played"
+            ]
+          },
+          "streamId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-]\\d{2}:\\d{2})))$"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "BUFFERING",
+              "DECODE",
+              "EXPIRED",
+              "NETWORK",
+              "TIMEOUT",
+              "UNSUPPORTED",
+              "UNKNOWN"
+            ]
+          },
+          "positionMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "type",
+          "streamId",
+          "at"
+        ]
+      }
+    }
+  },
+  "required": [
+    "events"
+  ]
+}

@@ -53,9 +53,11 @@ export function SetupLiveTvSources({
         const data: { sources: LiveTvSourceSummary[] } = await response.json();
         if (!Array.isArray(data.sources)) throw new Error();
         if (!active) return;
-        setSources(data.sources);
+        // Un addon con Live TV se gestiona en la lista de complementos.
+        const own = data.sources.filter((source) => source.type !== "addon");
+        setSources(own);
         setLoaded(true);
-        onConfiguredChange(data.sources.length > 0);
+        onConfiguredChange(own.length > 0);
       } catch {
         if (active)
           setError(

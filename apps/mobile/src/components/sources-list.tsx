@@ -4,6 +4,11 @@ import { Check, Globe2 } from 'lucide-react-native';
 import { ScrollView, View } from 'react-native';
 import { useTvFocus, tvFocusRing } from '@/hooks/use-tv-focus';
 import { apiFetch } from '@/lib/api';
+import { registerPlaybackEventSources } from '@/lib/playback-events';
+import {
+  registerPlaybackHeaders,
+  SUPPORTED_PLAYBACK_HEADERS,
+} from '@/lib/playback-headers';
 import { WatchProvidersNotice } from '@/components/watch-providers';
 
 export interface StreamSource {
@@ -17,6 +22,12 @@ export interface StreamSource {
   behaviors?: string[];
   /** Calidad que dedujo el servidor del texto del addon. */
   quality?: keyof typeof QUALITY_LABELS;
+  /** El addon confirmó que la fuente arranca sin esperar al debrid. */
+  cached?: boolean;
+  /** Cabeceras que el reproductor debe enviar al pedir el vídeo. */
+  headers?: Record<string, string>;
+  /** Id del stream para los avisos al addon (`lib/playback-events`). */
+  eventId?: string;
 }
 
 // Espejo de QUALITY_LABELS de apps/web/src/lib/stream-quality.ts. No hay paquete
@@ -37,6 +48,17 @@ const QUALITY_CHIP_STYLE = {
   paddingVertical: 2,
   borderRadius: 6,
   backgroundColor: 'rgba(255,255,255,0.10)',
+} as const;
+
+const CHIP_ROW_STYLE = {
+  flexDirection: 'row',
+  flexWrap: 'wrap',
+  gap: 6,
+} as const;
+
+const CACHED_CHIP_STYLE = {
+  ...QUALITY_CHIP_STYLE,
+  backgroundColor: 'rgba(124,252,155,0.16)',
 } as const;
 
 export interface SourcesResponse {
@@ -62,11 +84,21 @@ export function sourcesQueryOptions(
       : id;
   return {
     queryKey: ['sources', compoundId, type] as const,
-    queryFn: () =>
-      apiFetch<SourcesResponse>('/api/stream/sources', {
+    queryFn: async () => {
+      const data = await apiFetch<SourcesResponse>('/api/stream/sources', {
         method: 'POST',
-        body: JSON.stringify({ id: compoundId, type }),
-      }),
+        body: JSON.stringify({
+          id: compoundId,
+          type,
+          playbackHeaders: SUPPORTED_PLAYBACK_HEADERS,
+        }),
+      });
+      // Antes de entregar la lista: el reproductor y el prewarm buscan las
+      // cabeceras por la URL de la fuente.
+      registerPlaybackHeaders(data.sources ?? []);
+      registerPlaybackEventSources(data.sources ?? []);
+      return data;
+    },
     // Las URLs de addons/debrid pueden caducar o cambiar, así que la ventana de
     // reutilización se mantiene acotada, pero 60 s se quedaba corta: entre ver
     // la fila "Continuar viendo" y tocar un título pasan minutos y se resolvía
@@ -216,11 +248,22 @@ function SourceCard({
     <PressableFeedback onPress={onPress} {...focusProps}>
       <Card style={tvFocusRing(focused)}>
         <Card.Body className="gap-2">
-          {source.quality ? (
-            <View style={QUALITY_CHIP_STYLE}>
-              <Typography type="body-xs" weight="medium">
-                {QUALITY_LABELS[source.quality]}
-              </Typography>
+          {source.quality || source.cached ? (
+            <View style={CHIP_ROW_STYLE}>
+              {source.quality ? (
+                <View style={QUALITY_CHIP_STYLE}>
+                  <Typography type="body-xs" weight="medium">
+                    {QUALITY_LABELS[source.quality]}
+                  </Typography>
+                </View>
+              ) : null}
+              {source.cached ? (
+                <View style={CACHED_CHIP_STYLE}>
+                  <Typography type="body-xs" weight="medium">
+                    En caché
+                  </Typography>
+                </View>
+              ) : null}
             </View>
           ) : null}
           {lines.map((line, i) => (

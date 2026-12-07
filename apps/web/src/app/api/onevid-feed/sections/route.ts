@@ -19,6 +19,7 @@ import { checkRateLimitDb } from "@/lib/rate-limit-db";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { oneVid, oneVidAddon } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
+import { readAddonToken } from "@/lib/secret-box";
 import {
   type FeedSurface,
   getDefaultRows,
@@ -84,6 +85,8 @@ export async function GET(request: NextRequest) {
         baseUrl: oneVidAddon.baseUrl,
         manifestName: oneVidAddon.manifestName,
         catalogs: oneVidAddon.catalogs,
+        supportsOnevid: oneVidAddon.supportsOnevid,
+        authToken: oneVidAddon.authToken,
       })
       .from(oneVidAddon)
       .where(eq(oneVidAddon.userId, session.user.id)),
@@ -95,6 +98,8 @@ export async function GET(request: NextRequest) {
         baseUrl: addon.baseUrl,
         catalogs: addon.catalogs ?? [],
         manifestName: addon.manifestName,
+        supportsOnevid: addon.supportsOnevid,
+        token: readAddonToken(addon.authToken),
       },
     ])
   );

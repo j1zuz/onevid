@@ -85,6 +85,30 @@ export interface SafeFetchOptions {
   maxBodyBytes?: number;
   /** Tope de redirects seguidos, revalidando cada destino. */
   maxRedirects?: number;
+  /**
+   * Entrega el cuerpo mientras llega, sin guardarlo en memoria. El tiempo
+   * máximo y el tope de bytes siguen activos hasta que el cuerpo termina: un
+   * fallo a mitad del cuerpo llega como error de lectura, no de `safeFetch`.
+   */
+  stream?: boolean;
+}
+
+function tooLarge(): SafeFetchError {
+  return new SafeFetchError(
+    "too-large",
+    "La respuesta del complemento es demasiado grande."
+  );
+}
+
+function timedOut(): SafeFetchError {
+  return new SafeFetchError(
+    "timeout",
+    "El servidor del complemento tardó demasiado."
+  );
+}
+
+function networkError(): SafeFetchError {
+  return new SafeFetchError("network", "No se pudo completar la solicitud.");
 }
 
 async function readBoundedBody(
@@ -106,10 +130,7 @@ async function readBoundedBody(
       size += value.byteLength;
       if (size > maxBodyBytes) {
         await reader.cancel().catch(() => undefined);
-        throw new SafeFetchError(
-          "too-large",
-          "La respuesta del complemento es demasiado grande."
-        );
+        throw tooLarge();
       }
       chunks.push(value);
     }
@@ -123,6 +144,59 @@ async function readBoundedBody(
     body.set(chunk, offset);
     offset += chunk.byteLength;
   }
+
+  return new Response(body, {
+    status: response.status,
+    headers: response.headers,
+  });
+}
+
+/**
+ * Como `readBoundedBody`, pero sin esperar al final del cuerpo. `release` se
+ * llama una sola vez, cuando el cuerpo termina, falla o el lector lo cancela.
+ */
+function streamBoundedBody(
+  response: Response,
+  maxBodyBytes: number,
+  signal: AbortSignal,
+  release: () => void
+): Response {
+  if (!response.body) {
+    release();
+    return response;
+  }
+
+  const reader = response.body.getReader();
+  let size = 0;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(output) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          release();
+          output.close();
+          return;
+        }
+        size += value.byteLength;
+        if (size > maxBodyBytes) {
+          throw tooLarge();
+        }
+        output.enqueue(value);
+      } catch (error) {
+        release();
+        await reader.cancel().catch(() => undefined);
+        if (error instanceof SafeFetchError) {
+          output.error(error);
+        } else {
+          output.error(signal.aborted ? timedOut() : networkError());
+        }
+      }
+    },
+    async cancel(reason) {
+      release();
+      await reader.cancel(reason).catch(() => undefined);
+    },
+  });
 
   return new Response(body, {
     status: response.status,
@@ -155,6 +229,13 @@ export async function safeFetch(
     }
   }
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const release = () => {
+    clearTimeout(timer);
+    init?.signal?.removeEventListener("abort", onCallerAbort);
+  };
+  // En modo `stream` el cuerpo sigue en lectura después de este `return`: el
+  // temporizador pasa a ser del cuerpo.
+  let bodyOwnsTimer = false;
 
   const headers = new Headers(init?.headers);
   let method = (init?.method ?? "GET").toUpperCase();
@@ -189,6 +270,15 @@ export async function safeFetch(
       const isRedirect = response.status >= 300 && response.status < 400;
 
       if (!isRedirect || !location || manualRedirect) {
+        if (options?.stream) {
+          bodyOwnsTimer = true;
+          return streamBoundedBody(
+            response,
+            maxBodyBytes,
+            controller.signal,
+            release
+          );
+        }
         return await readBoundedBody(response, maxBodyBytes);
       }
 
@@ -226,15 +316,13 @@ export async function safeFetch(
   } catch (error) {
     if (error instanceof SafeFetchError) throw error;
     if (controller.signal.aborted) {
-      throw new SafeFetchError(
-        "timeout",
-        "El servidor del complemento tardó demasiado."
-      );
+      throw timedOut();
     }
-    throw new SafeFetchError("network", "No se pudo completar la solicitud.");
+    throw networkError();
   } finally {
-    clearTimeout(timer);
-    init?.signal?.removeEventListener("abort", onCallerAbort);
+    if (!bodyOwnsTimer) {
+      release();
+    }
   }
 }
 

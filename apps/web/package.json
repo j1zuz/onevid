@@ -15,7 +15,9 @@
     "build:vinext": "bun run email:build && VINEXT=1 vite build",
     "start:vinext": "VINEXT=1 vite preview",
     "email:build": "bun scripts/build-emails.tsx",
-    "db:activity": "bun scripts/apply-profile-activity-schema.ts"
+    "db:activity": "bun scripts/apply-profile-activity-schema.ts",
+    "db:addon-protocol": "bun scripts/apply-addon-protocol-schema.ts",
+    "db:addon-extensions": "bun scripts/apply-addon-extensions-schema.ts"
   },
   "dependencies": {
     "@better-auth/api-key": "1.7.15",
@@ -27,6 +29,7 @@
     "@mediabunny/ac3": "^1.66.0",
     "@mediabunny/dts": "^1.66.0",
     "@mediabunny/truehd": "^1.66.0",
+    "@j1zuz/onevid-sdk": "workspace:*",
     "@react-email/components": "1.0.12",
     "@react-email/render": "2.2.0",
     "@videojs/hlsjs-video": "^10.2.0",

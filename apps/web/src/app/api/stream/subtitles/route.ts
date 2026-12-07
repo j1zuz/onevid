@@ -1,6 +1,14 @@
 import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { parseAddonStreamId } from "@/lib/addon-media";
+import {
+  buildOnevidMediaRef,
+  buildOnevidOwnMediaRef,
+  fetchOnevidSubtitles,
+  onevidAddonCan,
+} from "@/lib/addons/onevid";
+import { fetchStremioSubtitles, type SubtitleTrack } from "@/lib/addons/stremio";
+import { withAddonToken } from "@/lib/addons/auth";
 import { auth } from "@/lib/auth";
 import { activeProfileIsKids } from "@/lib/onevid-profile";
 import { oneVidAddon } from "@/lib/auth-schema";
@@ -8,6 +16,7 @@ import { db } from "@/lib/db";
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
 import { checkRateLimitDb } from "@/lib/rate-limit-db";
 import { rateLimitResponse } from "@/lib/rate-limit";
+import { buildSubtitleProxyUrl } from "@/lib/subtitle-proxy";
 import { findImdbId } from "@/lib/tmdb";
 import type { StreamType } from "@/types/stream";
 import { safeFetch } from "@/utils/ssrf-guard";
@@ -36,15 +45,6 @@ interface ParsedRef {
   episode?: number;
 }
 
-/** Una pista de subtítulos lista para consumir como `<track>`. */
-export interface SubtitleTrack {
-  id: string;
-  /** Código de idioma tal cual lo declara el addon ("spa", "es", "eng"…). */
-  lang: string;
-  /** URL del addon, tal cual. La consume el `<track>` directamente. */
-  url: string;
-}
-
 /** Mismo formato de id que stream/sources: TMDB numérico o IMDb, con sufijo. */
 function parseRef(id: string, type: StreamType): ParsedRef | null {
   if (type === "series") {
@@ -70,88 +70,6 @@ function parseRef(id: string, type: StreamType): ParsedRef | null {
   return NUMERIC_ID_RE.test(id) ? { tmdbId: id } : null;
 }
 
-/**
- * Convención Stremio para subtítulos: `/subtitles/:type/:id.json`. Requiere el
- * IMDb id, igual que el recurso `stream` del mismo protocolo.
- */
-function buildSubtitlesUrl(
-  baseUrl: string,
-  type: StreamType,
-  imdbId: string,
-  ref: ParsedRef
-): string {
-  const streamId =
-    ref.season !== undefined && ref.episode !== undefined
-      ? `${encodeURIComponent(imdbId)}:${ref.season}:${ref.episode}`
-      : encodeURIComponent(imdbId);
-  return `${baseUrl}/subtitles/${type}/${streamId}.json`;
-}
-
-interface StremioSubtitle {
-  id?: unknown;
-  lang?: unknown;
-  url?: unknown;
-}
-
-/**
- * Consulta el recurso `subtitles` de un addon. No comprobamos antes si lo
- * declara en su manifest: la tabla `one_vid_addon` no guarda ese dato y un
- * addon que no lo implementa responde 404, que aquí es simplemente "sin
- * subtítulos". Es el mismo trato tolerante que ya reciben los streams.
- */
-async function fetchAddonSubtitles(
-  baseUrl: string,
-  type: StreamType,
-  imdbId: string,
-  ref: ParsedRef
-): Promise<SubtitleTrack[]> {
-  try {
-    const res = await safeFetch(buildSubtitlesUrl(baseUrl, type, imdbId, ref), {
-      method: "GET",
-      headers: { accept: "application/json" },
-    });
-    if (!res.ok) {
-      return [];
-    }
-    const data = (await res.json()) as { subtitles?: StremioSubtitle[] };
-    const raw = Array.isArray(data.subtitles) ? data.subtitles : [];
-
-    const tracks: SubtitleTrack[] = [];
-    for (const item of raw) {
-      if (!item || typeof item !== "object") {
-        continue;
-      }
-      const url = typeof item.url === "string" ? item.url.trim() : "";
-      const lang = typeof item.lang === "string" ? item.lang.trim() : "";
-      if (!(url && lang)) {
-        continue;
-      }
-      // La URL va directa al `<track src>`; un addon no debe poder colar
-      // `javascript:`, `data:` ni esquemas raros en el reproductor.
-      try {
-        const parsed = new URL(url);
-        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-          continue;
-        }
-      } catch {
-        continue;
-      }
-      // La URL va directa al `<track>`, sin pasar por un proxy propio. A
-      // cambio, la pista solo carga si el servidor del addon refleja CORS y
-      // sirve WebVTT: un SRT o una respuesta sin `Access-Control-Allow-Origin`
-      // deja el `<track>` vacío y el navegador lo reporta como `error` en él.
-      tracks.push({
-        id: typeof item.id === "string" && item.id ? item.id : url,
-        lang,
-        url,
-      });
-    }
-    return tracks;
-  } catch {
-    return [];
-  }
-}
-
 export async function POST(request: Request) {
   try {
     const session = await auth.api.getSession({ headers: await headers() });
@@ -174,6 +92,9 @@ export async function POST(request: Request) {
       return Response.json({ error: "Invalid request body" }, { status: 400 });
     }
 
+    const userId = session.user.id;
+    const proxySrt = (uri: string) => buildSubtitleProxyUrl(uri, userId);
+
     const id = typeof body.id === "string" ? body.id.trim() : "";
     const type: StreamType = body.type === "series" ? "series" : "movie";
     if (!id || id.length > 512) {
@@ -186,8 +107,13 @@ export async function POST(request: Request) {
       return Response.json({ error: "kids_restricted" }, { status: 403 });
     }
     if (addonRef) {
-      const [addon] = await db
-        .select({ baseUrl: oneVidAddon.baseUrl })
+      const [row] = await db
+        .select({
+          authToken: oneVidAddon.authToken,
+          baseUrl: oneVidAddon.baseUrl,
+          capabilities: oneVidAddon.capabilities,
+          supportsOnevid: oneVidAddon.supportsOnevid,
+        })
         .from(oneVidAddon)
         .where(
           and(
@@ -196,15 +122,35 @@ export async function POST(request: Request) {
           )
         )
         .limit(1);
-      if (!addon) {
+      if (!row) {
         return Response.json({ subtitles: [] });
       }
-      const tracks = await fetchAddonSubtitles(
-        addon.baseUrl,
-        type,
-        addonRef.rawId,
-        { episode: addonRef.episode, season: addonRef.season }
-      );
+      const addon = withAddonToken(row);
+      if (
+        addon.supportsOnevid &&
+        !onevidAddonCan(addon.capabilities, "subtitles")
+      ) {
+        return Response.json({ subtitles: [] });
+      }
+      const tracks = addon.supportsOnevid
+        ? await fetchOnevidSubtitles(
+            safeFetch,
+            addon,
+            buildOnevidOwnMediaRef(
+              type,
+              addonRef.rawId,
+              addonRef.season,
+              addonRef.episode
+            ),
+            proxySrt
+          )
+        : await fetchStremioSubtitles(
+            safeFetch,
+            addon.baseUrl,
+            type,
+            addonRef.rawId,
+            { episode: addonRef.episode, season: addonRef.season }
+          );
       return Response.json({ subtitles: tracks.slice(0, MAX_SUBTITLES) });
     }
 
@@ -213,10 +159,16 @@ export async function POST(request: Request) {
       return Response.json({ error: "Unsupported id format" }, { status: 400 });
     }
 
-    const addons = await db
-      .select({ baseUrl: oneVidAddon.baseUrl })
+    const rows = await db
+      .select({
+        authToken: oneVidAddon.authToken,
+        baseUrl: oneVidAddon.baseUrl,
+        capabilities: oneVidAddon.capabilities,
+        supportsOnevid: oneVidAddon.supportsOnevid,
+      })
       .from(oneVidAddon)
       .where(eq(oneVidAddon.userId, session.user.id));
+    const addons = rows.map(withAddonToken);
 
     if (addons.length === 0) {
       return Response.json({ subtitles: [] });
@@ -233,16 +185,28 @@ export async function POST(request: Request) {
           )) ?? undefined;
       }
     }
-    // El protocolo no admite el id numérico de TMDB, así que sin IMDb no hay
-    // nada que preguntar.
-    if (!imdbId) {
-      return Response.json({ subtitles: [] });
-    }
-
+    const onevidItem = buildOnevidMediaRef(
+      type,
+      {
+        tmdbId: ref.tmdbId ?? imdbId ?? "",
+        season: ref.season,
+        episode: ref.episode,
+      },
+      imdbId
+    );
     const results = await Promise.allSettled(
-      addons.map((addon) =>
-        fetchAddonSubtitles(addon.baseUrl, type, imdbId as string, ref)
-      )
+      addons.map((addon) => {
+        if (addon.supportsOnevid) {
+          return onevidAddonCan(addon.capabilities, "subtitles")
+            ? fetchOnevidSubtitles(safeFetch, addon, onevidItem, proxySrt)
+            : [];
+        }
+        // El protocolo Stremio no admite el id numérico de TMDB, así que sin
+        // IMDb no hay nada que preguntar a ese addon.
+        return imdbId
+          ? fetchStremioSubtitles(safeFetch, addon.baseUrl, type, imdbId, ref)
+          : [];
+      })
     );
 
     // Deduplicar por id: varios addons suelen servir la misma pista.

@@ -12,6 +12,7 @@ import {
   OneVidSettingsPanel,
   type SettingsView,
 } from "@/components/stream/onevid-settings-panel";
+import { summarizeAddonAuth } from "@/lib/addons/auth";
 import { auth } from "@/lib/auth";
 import { oneVid, oneVidAddon, oneVidProfile } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
@@ -100,7 +101,10 @@ export default async function AccountPage({
         manifestName: oneVidAddon.manifestName,
         manifestVersion: oneVidAddon.manifestVersion,
         supportsStreams: oneVidAddon.supportsStreams,
+        supportsOnevid: oneVidAddon.supportsOnevid,
         catalogs: oneVidAddon.catalogs,
+        authToken: oneVidAddon.authToken,
+        manifestAuth: oneVidAddon.manifestAuth,
       })
       .from(oneVidAddon)
       .where(eq(oneVidAddon.userId, session.user.id))
@@ -141,8 +145,10 @@ export default async function AccountPage({
     ...p,
     hasPin: Boolean(pinHash),
   }));
-  const addons = addonRows.map((addon) => ({
+  // `addons` va a componentes de cliente: lleva `hasToken`, nunca el token.
+  const addons = addonRows.map(({ authToken, manifestAuth, ...addon }) => ({
     ...addon,
+    ...summarizeAddonAuth({ authToken, manifestAuth }),
     catalogs: addon.catalogs ?? [],
   }));
 

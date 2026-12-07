@@ -11,6 +11,7 @@ import { checkRateLimitDb } from "@/lib/rate-limit-db";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { oneVidAddon } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
+import { readAddonToken } from "@/lib/secret-box";
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
 import { posthogServerCapture } from "@/lib/posthog-server";
 import { getServerT } from "@/lib/server-t";
@@ -100,7 +101,12 @@ export async function GET(request: NextRequest) {
     }
 
     const [addon] = await db
-      .select({ baseUrl: oneVidAddon.baseUrl, id: oneVidAddon.id })
+      .select({
+        authToken: oneVidAddon.authToken,
+        baseUrl: oneVidAddon.baseUrl,
+        id: oneVidAddon.id,
+        supportsOnevid: oneVidAddon.supportsOnevid,
+      })
       .from(oneVidAddon)
       .where(
         and(
@@ -119,9 +125,11 @@ export async function GET(request: NextRequest) {
       const results = await fetchAddonCatalogResults({
         addonBaseUrl: addon.baseUrl,
         addonId: addon.id,
+        addonToken: readAddonToken(addon.authToken),
         catalogId: addonCatalogId,
         hydrateTmdb: false,
         limit: limit || CATALOG_VIEW_ALL_ITEM_LIMIT,
+        supportsOnevid: addon.supportsOnevid,
         tmdbLocale,
         token,
         type,
