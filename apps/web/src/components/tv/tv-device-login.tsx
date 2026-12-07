@@ -258,7 +258,7 @@ export function TvDeviceLogin() {
           <Link
             className={buttonVariants({ variant: "outline" })}
             data-dpad-focusable
-            href="/?local=1"
+            href="/home"
           >
             Continuar sin cuenta
           </Link>

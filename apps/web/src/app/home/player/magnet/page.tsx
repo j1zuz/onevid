@@ -29,13 +29,19 @@ export default async function MagnetPlayerPage({
 }: {
   searchParams: Promise<{ magnet?: string | string[] }>;
 }) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user?.id) {
-    redirect("/");
-  }
-
   const { magnet } = await searchParams;
   const value = Array.isArray(magnet) ? magnet[0] : magnet;
+
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user?.id) {
+    // Conserva el magnet para que, tras el login, el reproductor retome el
+    // enlace que el usuario pegó.
+    const next = value
+      ? `/home/player/magnet?magnet=${encodeURIComponent(value)}`
+      : "/home";
+    redirect(`/login?next=${encodeURIComponent(next)}`);
+  }
+
   if (!(value && isMagnetLink(value))) {
     redirect("/home");
   }

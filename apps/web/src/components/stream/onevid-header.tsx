@@ -2,15 +2,16 @@
 
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
+import { Kbd } from "@workspace/ui/components/kbd";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { cn } from "@workspace/ui/lib/utils";
 import { TransitionLink } from "glimm/next";
-import { MagnetIcon, ScanSearchIcon, XIcon } from "lucide-react";
+import { CommandIcon, MagnetIcon, ScanSearchIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { OneVidAddonSummary } from "@/components/stepper-onevid";
-import { OneVidProfileSwitcher } from "@/components/stream/onevid-profile-switcher";
 import { useLiveTvSearch } from "@/components/stream/live-tv-search";
+import { OneVidProfileSwitcher } from "@/components/stream/onevid-profile-switcher";
 import { useDebouncedSearch } from "@/hooks/use-debounced-search";
 import type { DebridStatus } from "@/lib/debrid";
 import {
@@ -22,6 +23,7 @@ import {
   SEARCH_INPUT_ID,
   SEARCH_STORAGE_KEY,
 } from "@/lib/search-storage";
+import { HEADER_BOTTOM_CORNERS_CLASS, HEADER_MIDDLE_DIVIDER_CLASS } from "@/lib/header-frame-classes";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 import type { FeedSurface, OneVidFeedRow } from "@/lib/onevid-feed";
 import type { MediaMeta } from "@/lib/tmdb";
@@ -77,6 +79,8 @@ interface OneVidHeaderProps {
   discoverRows: OneVidFeedRow[];
   feedConfigured: boolean;
   feedRows: OneVidFeedRow[];
+  /** Sin sesión: el avatar/perfiles se sustituyen por "Iniciar sesión". */
+  isGuest?: boolean;
   onMovieSelect?: (movie: MediaMeta) => void;
   setupCompleted: boolean;
   /** Pestaña activa; la elige `?surface=` en /home. */
@@ -84,6 +88,7 @@ interface OneVidHeaderProps {
 }
 
 export function OneVidHeader({
+  isGuest = false,
   surface = "home",
 }: OneVidHeaderProps) {
   const router = useRouter();
@@ -209,6 +214,27 @@ export function OneVidHeader({
       searchInputRef.current?.focus();
     }
   }, [mobileSearchOpen]);
+
+  // Ctrl/⌘+K abre el buscador desde cualquier parte de la página. En móvil
+  // primero despliega el campo (vive dentro del overlay del header).
+  useEffect(() => {
+    function handleSearchShortcut(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) {
+        return;
+      }
+      if (e.key.toLowerCase() !== "k") {
+        return;
+      }
+      e.preventDefault();
+      setMobileSearchOpen(true);
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    }
+
+    window.addEventListener("keydown", handleSearchShortcut);
+    return () =>
+      window.removeEventListener("keydown", handleSearchShortcut);
+  }, []);
 
   const closeSearch = useCallback(() => {
     setMobileSearchOpen(false);
@@ -340,7 +366,10 @@ export function OneVidHeader({
 
   return (
     <section
-      className="sticky top-0 z-20 -mx-4 mb-6 flex flex-wrap items-center gap-3 border-border border-b border-dashed bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 sm:flex-nowrap md:-mx-6 md:px-6"
+      className={cn(
+        "sticky top-0 z-20 -mx-4 mb-6 flex flex-wrap items-center gap-3 bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 sm:flex-nowrap md:-mx-6 md:px-6",
+        HEADER_BOTTOM_CORNERS_CLASS
+      )}
       data-dpad-focus-subtle
     >
       {/* Logo: lleva de vuelta a /home. */}
@@ -363,12 +392,15 @@ export function OneVidHeader({
       <nav
         aria-label="Navegación principal"
         className={cn(
-          "flex min-w-0 items-center gap-0.5 overflow-x-auto",
+          "relative flex min-w-0 items-center gap-0.5 overflow-x-auto",
           // Móvil: las pestañas pasan a una segunda línea a todo el ancho, así
           // "Biblioteca" no queda cortada detrás del avatar. En sm+ vuelven a
-          // compartir la fila con el logo y los controles.
-          "max-sm:order-3 max-sm:w-full max-sm:justify-between max-sm:border-border/60 max-sm:border-t max-sm:pt-2",
-          "sm:w-auto sm:justify-start sm:gap-1 sm:border-0 sm:pt-0",
+          // compartir la fila con el logo y los controles. La línea superior
+          // tiene las mismas puntas hacia abajo que el remate del header.
+          "max-sm:order-3 max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:justify-between max-sm:px-4 max-sm:pt-2",
+          "sm:w-auto sm:justify-start sm:gap-1 sm:pt-0",
+          HEADER_MIDDLE_DIVIDER_CLASS,
+          "sm:before:hidden",
         )}
       >
         {SURFACE_TABS.map((tab) => (
@@ -425,7 +457,10 @@ export function OneVidHeader({
               <div className="relative">
                 <ScanSearchIcon className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  className="w-full pr-8 pl-9"
+                  className={cn(
+                    "w-full pl-9",
+                    hasQuery ? "pr-8" : "pr-14 max-md:pr-8"
+                  )}
                   data-dpad-focusable
                   data-dpad-primary
                   id={SEARCH_INPUT_ID}
@@ -457,6 +492,17 @@ export function OneVidHeader({
                     <XIcon className="size-4" />
                   </button>
                 )}
+                {/* Atajo para enfocar la búsqueda desde cualquier página. En
+                    táctil no aplica, así que se oculta en móvil. */}
+                {!hasQuery && (
+                  <Kbd
+                    aria-hidden="true"
+                    className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-2 max-md:hidden"
+                  >
+                    <CommandIcon />
+                    <span>K</span>
+                  </Kbd>
+                )}
               </div>
             </form>
 
@@ -472,10 +518,11 @@ export function OneVidHeader({
           </div>
         </div>
 
-        {/* Único trigger: el dropdown del avatar trae perfiles + Configuración
-            + Modo local + Cerrar sesión (onevid-profile-switcher.tsx). Ya no
-            hay un ícono de engranaje aparte. */}
-        <OneVidProfileSwitcher />
+        {/* Con sesión, el dropdown del avatar trae perfiles + Configuración +
+            Cerrar sesión (onevid-profile-switcher.tsx). Un visitante no ve
+            botón de login: entra directo al modo stream y el login aparece
+            solo cuando una acción lo pide (ver LoginPromptProvider). */}
+        {isGuest ? null : <OneVidProfileSwitcher />}
       </div>
     </section>
   );

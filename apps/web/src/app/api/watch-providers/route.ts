@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { clientIp } from "@/lib/client-ip";
 import { checkRateLimitDb } from "@/lib/rate-limit-db";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
@@ -18,11 +19,16 @@ export async function GET(request: NextRequest) {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
+  const userId = session?.user?.id ?? null;
 
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  const limited = await checkRateLimitDb(`tmdb-watch-providers:${session.user.id}`, 30, 60_000);
+  // Dónde ver: dato público de la ficha, también para visitantes.
+  const limited = await checkRateLimitDb(
+    userId
+      ? `tmdb-watch-providers:${userId}`
+      : `tmdb-watch-providers:ip:${clientIp(request)}`,
+    30,
+    60_000
+  );
   if (!limited.ok) return rateLimitResponse(limited.retryAfter);
 
   const { searchParams } = new URL(request.url);

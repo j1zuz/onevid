@@ -1,7 +1,8 @@
 "use client";
 
-import { Separator } from "@workspace/ui/components/separator";
+import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useState } from "react";
+import { FOOTER_TOP_CORNERS_CLASS } from "@/lib/header-frame-classes";
 
 // El año se calcula en el navegador, no al renderizar en el servidor: el HTML
 // prerenderizado del Worker salía con 1970 (el reloj del entorno de prerender
@@ -69,7 +70,15 @@ export default function Footer() {
             </g>
           </svg>
         </div>
-        <Separator className="w-full border-border border-t border-dashed bg-transparent" />
+        {/* Línea a todo el ancho del contenedor, con las puntas hacia arriba
+            como espejo del remate del header. Los márgenes negativos la
+            llevan hasta los bordes laterales de la página. */}
+        <div
+          className={cn(
+            "relative -mx-4 h-px md:-mx-6",
+            FOOTER_TOP_CORNERS_CLASS
+          )}
+        />
         <div className="mt-3 flex w-full min-w-0 flex-nowrap items-center justify-between gap-2 whitespace-nowrap">
           <span
             className="shrink-0 text-muted-foreground text-xs"

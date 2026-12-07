@@ -34,7 +34,7 @@ export default async function PlayerPage({
 }) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user?.id) {
-    redirect("/");
+    redirect("/login?next=/home");
   }
 
   return (

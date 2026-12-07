@@ -68,10 +68,8 @@ async function StreamDetailContent({
   searchParams: Promise<{ season?: string }>;
 }) {
   const session = await auth.api.getSession({ headers: await headers() });
-
-  if (!session?.user?.id) {
-    redirect("/");
-  }
+  const userId = session?.user?.id ?? null;
+  const isGuest = !userId;
 
   const { type: typeParam, id: rawId } = await params;
   const { season: seasonParam } = await searchParams;
@@ -88,17 +86,19 @@ async function StreamDetailContent({
     redirect(`/home/player/${contentType}/${encodeURIComponent(id)}`);
   }
 
-  const profileRows = await db
-    .select({
-      id: oneVidProfile.id,
-      name: oneVidProfile.name,
-      avatar: oneVidProfile.avatar,
-      isKids: oneVidProfile.isKids,
-      pinHash: oneVidProfile.pinHash,
-    })
-    .from(oneVidProfile)
-    .where(eq(oneVidProfile.userId, session.user.id))
-    .orderBy(oneVidProfile.createdAt);
+  const profileRows = userId
+    ? await db
+        .select({
+          id: oneVidProfile.id,
+          name: oneVidProfile.name,
+          avatar: oneVidProfile.avatar,
+          isKids: oneVidProfile.isKids,
+          pinHash: oneVidProfile.pinHash,
+        })
+        .from(oneVidProfile)
+        .where(eq(oneVidProfile.userId, userId))
+        .orderBy(oneVidProfile.createdAt)
+    : [];
 
   const detailCookies = await cookies();
   const activeProfileId =
@@ -144,10 +144,11 @@ async function StreamDetailContent({
   // Verificación derivada del token firmado (HttpOnly), no de la cookie de UI:
   // si el token caducó o el PIN cambió, el gate tiene que volver a pedir el PIN.
   const verifiedProfileId =
+    userId &&
     activeProfileRow &&
     profileSessionVerified(
       detailCookies.get(PROFILE_TOKEN_COOKIE)?.value ?? null,
-      session.user.id,
+      userId,
       activeProfileRow
     )
       ? activeProfileRow.id
@@ -156,7 +157,7 @@ async function StreamDetailContent({
   // no hace falta.
 
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col overflow-hidden border-border border-x border-dashed bg-background px-4 pt-0 pb-6 md:px-6">
+    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col overflow-hidden border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
       <OneVidProfileProvider
         initialActiveProfileId={activeProfileId}
         initialProfiles={profileRows.map(({ pinHash, ...profile }) => ({
@@ -172,10 +173,15 @@ async function StreamDetailContent({
             discoverRows={[]}
             feedConfigured={false}
             feedRows={[]}
+            isGuest={isGuest}
             setupCompleted={true}
           />
           <DetailScrollContainer>
-            <MovieDetailPage initialSeason={initialSeason} movie={meta} />
+            <MovieDetailPage
+              initialSeason={initialSeason}
+              isGuest={isGuest}
+              movie={meta}
+            />
           </DetailScrollContainer>
         </div>
       </OneVidProfileProvider>

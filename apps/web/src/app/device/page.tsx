@@ -77,9 +77,8 @@ export default function DeviceVerifyPage() {
 
   if (!session?.user) {
     const target = `/device${initialCode ? `?user_code=${initialCode}` : ""}`;
-    const callback = encodeURIComponent(target);
     if (typeof window !== "undefined") {
-      window.location.href = `/?callbackURL=${callback}`;
+      window.location.href = `/login?next=${encodeURIComponent(target)}`;
     }
     return null;
   }

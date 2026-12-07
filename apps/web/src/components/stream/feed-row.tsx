@@ -37,8 +37,8 @@ export function FeedRow({ section }: { section: FeedSection }) {
   }
 
   return (
-    <section className="flex flex-col gap-3 px-2">
-      <div className="flex items-baseline justify-between gap-2 px-1">
+    <section className="flex flex-col gap-3">
+      <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-semibold text-lg md:text-xl">{section.title}</h2>
         {/* Las filas de addon no tienen vista "Ver todo" (ver buildFeedRowHref). */}
         {section.href && (

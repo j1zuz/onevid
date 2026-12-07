@@ -25,6 +25,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
+import { useLoginPrompt } from "@/components/login-dialog";
 import { useOptionalOneVidProfiles } from "@/components/stream/onevid-profile-context";
 import { PosterCard } from "@/components/stream/poster-card";
 import { WatchProvidersNotice } from "@/components/watch-providers-notice";
@@ -53,14 +54,17 @@ interface ExploreMovieDialogProps {
 
 export function MovieDetailPage({
   initialSeason,
+  isGuest = false,
   movie,
 }: {
   initialSeason?: number;
+  isGuest?: boolean;
   movie: MediaMeta;
 }) {
   return (
     <MovieDialogContent
       initialSeason={initialSeason}
+      isGuest={isGuest}
       isOpen
       movie={movie}
       pageMode
@@ -239,12 +243,14 @@ export function ExploreMovieDialog({
 
 function MovieDialogContent({
   initialSeason,
+  isGuest = false,
   movie,
   onPlay,
   isOpen,
   pageMode = false,
 }: {
   initialSeason?: number;
+  isGuest?: boolean;
   isOpen: boolean;
   movie: MediaMeta;
   onPlay?: () => void;
@@ -261,6 +267,12 @@ function MovieDialogContent({
   // read the context tolerantly and fall back to no active profile there.
   const activeProfileId = useOptionalOneVidProfiles()?.activeProfileId ?? null;
   const watchState = useWatchState(activeProfileId);
+  // Sin sesión no hay perfil: las acciones de cuenta abren el diálogo de login
+  // encima de la ficha (sin perder el contexto ni recargar la página).
+  const openLogin = useLoginPrompt();
+  const promptLogin = useCallback(() => {
+    openLogin();
+  }, [openLogin]);
 
   // Series state
   const [seasons, setSeasons] = useState<number[]>([]);
@@ -421,6 +433,10 @@ function MovieDialogContent({
   }, [isOpen, activeProfileId, movie.id, movie.type]);
 
   const toggleFavorite = useCallback(async () => {
+    if (isGuest) {
+      promptLogin();
+      return;
+    }
     if (!activeProfileId) {
       toast.error(t("Selecciona o crea un perfil"));
       return;
@@ -453,9 +469,13 @@ function MovieDialogContent({
     } finally {
       setSavingFavorite(false);
     }
-  }, [activeProfileId, favorite, movie, t]);
+  }, [activeProfileId, favorite, isGuest, movie, promptLogin, t]);
 
   const toggleWatchlist = useCallback(async () => {
+    if (isGuest) {
+      promptLogin();
+      return;
+    }
     if (!activeProfileId) {
       toast.error(t("Selecciona o crea un perfil"));
       return;
@@ -488,7 +508,7 @@ function MovieDialogContent({
     } finally {
       setSavingWatchlist(false);
     }
-  }, [activeProfileId, watchlist, movie, t]);
+  }, [activeProfileId, isGuest, movie, promptLogin, t, watchlist]);
 
   // Load series metadata
   const loadSeriesMeta = useCallback(async (): Promise<EpisodeItem | null> => {
@@ -657,6 +677,10 @@ function MovieDialogContent({
   );
 
   const handlePlayFirstAvailable = useCallback(async () => {
+    if (isGuest) {
+      promptLogin();
+      return;
+    }
     setStartingPlayback(true);
     try {
       const episode = isSeries ? await loadSeriesMeta() : null;
@@ -680,10 +704,12 @@ function MovieDialogContent({
     }
   }, [
     handlePlay,
+    isGuest,
     isSeries,
     loadSeriesMeta,
     loadSources,
     movie.id,
+    promptLogin,
     push,
     sources,
     sourcesLoaded,
@@ -691,6 +717,10 @@ function MovieDialogContent({
   ]);
 
   const handleEpisodeClick = async (episode: EpisodeItem) => {
+    if (isGuest) {
+      promptLogin();
+      return;
+    }
     if (startingEpisodeId) {
       return;
     }
@@ -720,12 +750,21 @@ function MovieDialogContent({
     }
   }, [isOpen, isSeries, seriesLoaded, seriesLoading, loadSeriesMeta]);
 
-  // Auto-load movie sources when drawer opens
+  // Auto-load movie sources when drawer opens. Un visitante no tiene addons
+  // configurados: ni lo intentamos (la API respondería 401).
   useEffect(() => {
-    if (isOpen && !isSeries && !sourcesLoaded && !sourcesLoading) {
+    if (isOpen && !isGuest && !isSeries && !sourcesLoaded && !sourcesLoading) {
       loadSources(movie.id);
     }
-  }, [isOpen, isSeries, sourcesLoaded, sourcesLoading, loadSources, movie.id]);
+  }, [
+    isGuest,
+    isOpen,
+    isSeries,
+    sourcesLoaded,
+    sourcesLoading,
+    loadSources,
+    movie.id,
+  ]);
 
   return (
     <>

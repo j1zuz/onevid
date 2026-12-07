@@ -26,12 +26,12 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 }
 
 export default async function WatchRoomPage({ params }: { params: Params }) {
+  const { roomId } = await params;
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user?.id) {
-    redirect("/");
+    redirect(`/login?next=${encodeURIComponent(`/watch/${roomId}`)}`);
   }
 
-  const { roomId } = await params;
   const room = await getWatchRoom(roomId);
   if (!room) {
     notFound();

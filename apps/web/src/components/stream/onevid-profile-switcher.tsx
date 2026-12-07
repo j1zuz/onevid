@@ -24,12 +24,11 @@ import {
   LockIcon,
   LogOutIcon,
   SettingsIcon,
-  UploadIcon,
   UserPlusIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 import {
@@ -44,10 +43,20 @@ import {
 
 /**
  * Único dropdown del header: cambio rápido de perfil (con flujo de PIN) +
- * Configuración/Modo local/Cerrar sesión. Ya no hay un ícono de engranaje
+ * Configuración/Cerrar sesión. Ya no hay un ícono de engranaje
  * aparte. "Administrar perfiles" vive en /home/account (vista "Perfiles"),
  * no acá.
  */
+// Columna fija de 16px para avatares e íconos: el avatar (16px) y el SVG
+// del sticker (16px) entran exacto, y los íconos de 14px se centran en la
+// misma columna. Así todas las etiquetas arrancan en la misma x.
+function LeadingIcon({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex size-4 shrink-0 items-center justify-center">
+      {children}
+    </span>
+  );
+}
 export function OneVidProfileSwitcher() {
   const router = useRouter();
   const { t: rawT } = useTranslation();
@@ -81,7 +90,7 @@ export function OneVidProfileSwitcher() {
           // el HTML cacheado de la cuenta anterior.
           void clearPwaPageCache();
     clearPlaybackHandoff();
-          router.push("/");
+          router.push("/home");
           router.refresh();
         },
         onError: () => {
@@ -162,11 +171,13 @@ export function OneVidProfileSwitcher() {
                 key={p.id}
                 onClick={() => selectProfile(p)}
               >
-                <OneVidProfileAvatar
-                  avatar={p.avatar}
-                  className="size-6 text-[0.65rem]"
-                  name={p.name}
-                />
+                <LeadingIcon>
+                  <OneVidProfileAvatar
+                    avatar={p.avatar}
+                    className="size-4 text-[0.6rem]"
+                    name={p.name}
+                  />
+                </LeadingIcon>
                 <span className="flex-1 truncate">{p.name}</span>
                 {p.hasPin && (
                   <LockIcon className="size-3 text-muted-foreground" />
@@ -178,11 +189,15 @@ export function OneVidProfileSwitcher() {
             data-dpad-focusable
             render={<Link href="/home/account?view=profiles" />}
           >
-            <SettingsIcon className="size-3.5" />
+            <LeadingIcon>
+              <SettingsIcon className="size-3.5" />
+            </LeadingIcon>
             {t("Administrar perfiles")}
           </DropdownMenuItem>
           <DropdownMenuItem data-dpad-focusable onClick={handleExitProfile}>
-            <ArrowLeftRightIcon className="size-3.5" />
+            <LeadingIcon>
+              <ArrowLeftRightIcon className="size-3.5" />
+            </LeadingIcon>
             {t("Salir del perfil")}
           </DropdownMenuItem>
 
@@ -194,17 +209,10 @@ export function OneVidProfileSwitcher() {
             data-dpad-focusable
             render={<Link href="/home/account" />}
           >
-            <BoltIcon className="size-3.5" />
+            <LeadingIcon>
+              <BoltIcon className="size-3.5" />
+            </LeadingIcon>
             {t("Cuenta")}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          {/* Navega a /: la MISMA pantalla de modo local que ve alguien sin
-              sesión (sin duplicar una versión propia acá). El proxy
-              (src/proxy.ts) detecta que venimos de /home vía Referer y no
-              redirige de vuelta. */}
-          <DropdownMenuItem data-dpad-focusable render={<Link href="/" />}>
-            <UploadIcon className="size-3.5" />
-            {t("Modo local")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -213,7 +221,9 @@ export function OneVidProfileSwitcher() {
             onClick={handleSignOut}
             variant="destructive"
           >
-            <LogOutIcon className="size-3.5" />
+            <LeadingIcon>
+              <LogOutIcon className="size-3.5" />
+            </LeadingIcon>
             {t("Cerrar sesión")}
           </DropdownMenuItem>
         </DropdownMenuContent>

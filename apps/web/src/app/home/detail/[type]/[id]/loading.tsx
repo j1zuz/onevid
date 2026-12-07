@@ -1,5 +1,6 @@
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { DetailScrollContainer } from "@/components/stream/detail-scroll-container";
+import { HEADER_BOTTOM_CORNERS_CLASS } from "@/lib/header-frame-classes";
 
 /**
  * Shown immediately when navigating to /home/detail/[type]/[id].
@@ -8,9 +9,9 @@ import { DetailScrollContainer } from "@/components/stream/detail-scroll-contain
  */
 export default function DetailLoading() {
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col overflow-hidden border-border border-x border-dashed bg-background px-4 pt-0 pb-6 md:px-6">
+    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col overflow-hidden border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
       <div className="flex h-full min-h-0 flex-1 flex-col">
-        <header className="-mx-4 mb-6 md:-mx-6 sticky top-0 z-20 flex items-center justify-between gap-4 border-border border-b border-dashed bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 md:px-6">
+        <header className={`-mx-4 mb-6 md:-mx-6 sticky top-0 z-20 flex items-center justify-between gap-4 bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 md:px-6 ${HEADER_BOTTOM_CORNERS_CLASS}`}>
           <div className="flex items-center gap-3">
             <Skeleton className="size-8 rounded-md" />
             <div className="flex items-center gap-1">

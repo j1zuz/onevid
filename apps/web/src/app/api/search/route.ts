@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { clientIp } from "@/lib/client-ip";
 import { activeProfileIsKids } from "@/lib/onevid-profile";
 import { checkRateLimitDb } from "@/lib/rate-limit-db";
 import { rateLimitResponse } from "@/lib/rate-limit";
@@ -24,14 +25,20 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    // La búsqueda del catálogo es pública (los visitantes navegan sin cuenta).
+    // El límite va por usuario cuando hay sesión y por IP cuando no, para que
+    // nadie pueda saltarse el presupuesto simplemente cerrando sesión.
     const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user?.id) {
-      return NextResponse.json({ results: [] });
-    }
-  const limited = await checkRateLimitDb(`tmdb-search:${session.user.id}`, 30, 60_000);
-  if (!limited.ok) return rateLimitResponse(limited.retryAfter);
+    const userId = session?.user?.id ?? null;
+    const rateKey = userId
+      ? `tmdb-search:${userId}`
+      : `tmdb-search:ip:${clientIp(request)}`;
+    const limited = await checkRateLimitDb(rateKey, 30, 60_000);
+    if (!limited.ok) return rateLimitResponse(limited.retryAfter);
 
-    const kids = await activeProfileIsKids(session.user.id, request);
+    const kids = userId
+      ? await activeProfileIsKids(userId, request)
+      : false;
     const tmdbToken = getTmdbReadToken();
 
     const tmdbResults: MediaMeta[] = [];
@@ -105,18 +112,20 @@ export async function GET(request: NextRequest) {
     const filtered = kids ? ranked.filter(isKidsSafeMedia) : ranked;
     const results = filtered.slice(0, 20);
 
-    posthogServerCapture({
-      event: "content_search_performed",
-      distinctId: session.user.id,
-      properties: {
-        query_length: query.length,
-        result_count: results.length,
-        has_tmdb: Boolean(tmdbToken),
-        types: typesToSearch,
-      },
-    }).catch(() => {
-      /* ignore */
-    });
+    if (userId) {
+      posthogServerCapture({
+        event: "content_search_performed",
+        distinctId: userId,
+        properties: {
+          query_length: query.length,
+          result_count: results.length,
+          has_tmdb: Boolean(tmdbToken),
+          types: typesToSearch,
+        },
+      }).catch(() => {
+        /* ignore */
+      });
+    }
 
     return NextResponse.json({ results });
   } catch {

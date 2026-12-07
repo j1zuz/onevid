@@ -1,4 +1,5 @@
 import { Skeleton } from "@workspace/ui/components/skeleton";
+import { HEADER_BOTTOM_CORNERS_CLASS, HEADER_MIDDLE_DIVIDER_CLASS } from "@/lib/header-frame-classes";
 import {
   POSTER_ROW_CLASS,
   POSTER_ROW_ITEM_CLASS,
@@ -20,12 +21,14 @@ export default function HomeLoading() {
 
 function HeaderSkeleton() {
   return (
-    <header className="-mx-4 mb-6 md:-mx-6 sticky top-0 z-20 flex items-center justify-between gap-4 border-border border-b border-dashed bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 md:px-6">
-      <div className="flex items-center gap-3">
+    <header className={`-mx-4 mb-6 md:-mx-6 sticky top-0 z-20 flex flex-wrap items-center gap-3 bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 sm:flex-nowrap md:px-6 ${HEADER_BOTTOM_CORNERS_CLASS}`}>
+      <div className="flex shrink-0 items-center gap-3">
         <Skeleton className="size-8 rounded-md" />
-        <div className="flex items-center gap-1">
+        {/* Pestañas: en escritorio van en la misma fila que el logo. */}
+        <div className="hidden items-center gap-1 sm:flex">
           <Skeleton className="h-7 w-12 rounded-full" />
           <Skeleton className="h-7 w-16 rounded-full" />
+          <Skeleton className="h-7 w-14 rounded-full" />
           <Skeleton className="h-7 w-14 rounded-full" />
         </div>
       </div>
@@ -36,6 +39,17 @@ function HeaderSkeleton() {
         <Skeleton className="hidden h-9 w-full max-w-xs rounded-md md:block" />
         {/* Profile avatar */}
         <Skeleton className="size-8 rounded-full" />
+      </div>
+      {/* Móvil: las pestañas pasan a una segunda fila a todo el ancho,
+          igual que en onevid-header.tsx (max-sm:order-3). El `-mx-4` lleva el
+          borde superior hasta los bordes del contenedor, no solo al padding. */}
+      <div
+        className={`-mx-4 relative flex w-[calc(100%+2rem)] items-center justify-between px-4 pt-2 sm:hidden ${HEADER_MIDDLE_DIVIDER_CLASS}`}
+      >
+        <Skeleton className="h-7 w-12 rounded-full" />
+        <Skeleton className="h-7 w-16 rounded-full" />
+        <Skeleton className="h-7 w-14 rounded-full" />
+        <Skeleton className="h-7 w-14 rounded-full" />
       </div>
     </header>
   );
@@ -49,11 +63,11 @@ function HeaderSkeleton() {
  */
 export function HomeFeedSkeleton() {
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-dashed bg-background px-4 pt-0 pb-6 md:px-6">
+    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
       <HeaderSkeleton />
 
       <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-8 overflow-hidden py-4">
-        <div className="-mt-4 px-2">
+        <div className="-mt-4">
           <Skeleton className="mb-2 aspect-4/5 w-full rounded-(--radius) md:aspect-21/9 md:min-h-96" />
         </div>
         <ContinueRowSkeleton />
@@ -73,7 +87,7 @@ export function HomeFeedSkeleton() {
 export async function LiveTvSkeleton() {
   const { t } = await getServerT();
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-dashed bg-background px-4 pt-0 pb-6 md:px-6">
+    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
       <HeaderSkeleton />
       <div className="relative min-h-0 flex-1">
         <div className="no-scrollbar flex h-full flex-col gap-8 overflow-y-auto pt-4">
@@ -114,7 +128,7 @@ export async function LiveTvSkeleton() {
 export async function LibrarySkeleton() {
   const { t } = await getServerT();
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-dashed bg-background px-4 pt-0 pb-6 md:px-6">
+    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
       <HeaderSkeleton />
       <div className="relative min-h-0 flex-1">
         <div className="no-scrollbar flex h-full flex-col gap-8 overflow-y-auto pt-4">
@@ -152,7 +166,7 @@ export async function LibrarySkeleton() {
 
 function ContinueRowSkeleton() {
   return (
-    <section className="flex flex-col gap-3 px-2">
+    <section className="flex flex-col gap-3">
       <Skeleton className="h-6 w-40 rounded-md" />
       <div className={POSTER_ROW_CLASS}>
         {Array.from({ length: 4 }, (_, i) => (
@@ -167,8 +181,8 @@ function ContinueRowSkeleton() {
 
 function FeedRowSkeleton() {
   return (
-    <section className="flex flex-col gap-3 px-2">
-      <div className="flex items-baseline justify-between gap-2 px-1">
+    <section className="flex flex-col gap-3">
+      <div className="flex items-baseline justify-between gap-2">
         <Skeleton className="h-6 w-36 rounded-md" />
         <Skeleton className="h-7 w-20 rounded-md" />
       </div>

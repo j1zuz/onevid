@@ -20,6 +20,7 @@ import {
   type DebridStatus,
   resolveActiveDebridProvider,
 } from "@/lib/debrid";
+import { HEADER_BOTTOM_CORNERS_CLASS } from "@/lib/header-frame-classes";
 import {
   DEFAULT_LANGUAGE,
   SUPPORTED_CODES,
@@ -64,7 +65,7 @@ export default async function AccountPage({
   const session = await auth.api.getSession({ headers: await headers() });
 
   if (!session) {
-    redirect("/");
+    redirect("/login?next=/home/account");
   }
 
   const cookieStore = await cookies();
@@ -161,14 +162,14 @@ export default async function AccountPage({
       initialActiveProfileId={activeProfileId}
       initialProfiles={profiles}
     >
-      <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-1 flex-col border-border border-x border-dashed bg-background px-4 md:px-6">
+      <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-1 flex-col border-border border-x border-solid bg-background px-4 md:px-6">
         {/* Mismo header que /home pero sin buscador: acá no hay catálogo que
             buscar, solo logo (vuelve a /home) + el dropdown del avatar.
             -mx-4 md:-mx-6 cancela el padding de `main` para que el borde
             llegue hasta las líneas verticales dashed, igual que
             onevid-header.tsx. */}
         <section
-          className="-mx-4 sticky top-0 z-20 flex items-center justify-between border-border border-b border-dashed bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 md:-mx-6 md:px-6"
+          className={`-mx-4 sticky top-0 z-20 flex items-center justify-between bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 md:-mx-6 md:px-6 ${HEADER_BOTTOM_CORNERS_CLASS}`}
           data-dpad-focus-subtle
         >
           <Link
