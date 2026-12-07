@@ -1,32 +1,41 @@
 import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { parseAddonStreamId } from "@/lib/addon-media";
+import { withAddonToken } from "@/lib/addons/auth";
+import { scheduleManifestRefresh } from "@/lib/addons/refresh-server";
+import {
+  createDispatchTelemetry,
+  fetchAddonSources,
+  fetchOwnIdSources,
+} from "@/lib/addons/dispatch";
+import { parseStreamId } from "@/lib/addons/normalize";
+import {
+  type EpisodeRef,
+  nextEpisodeFromSeasons,
+  onevidAddonCan,
+  parsePlaybackHeaderNames,
+} from "@/lib/addons/onevid";
+import type { ParsedStreamRef } from "@/lib/addons/types";
 import { auth } from "@/lib/auth";
 import { activeProfileIsKids } from "@/lib/onevid-profile";
 import { oneVid, oneVidAddon } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
 import {
-  buildDebridResolveUrl,
   type DebridProvider,
   resolveActiveDebridProvider,
 } from "@/lib/debrid";
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
+import { posthogServerCapture } from "@/lib/posthog-server";
 import { checkRateLimitDb } from "@/lib/rate-limit-db";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { readRealDebridKey, readTorboxKey } from "@/lib/secret-box";
 import {
   normalizeQualityPref,
-  parseQualityTier,
   type QualityPref,
   sortSourcesByQuality,
 } from "@/lib/stream-quality";
-import { findImdbId } from "@/lib/tmdb";
-import type {
-  AggregatedStreamResponse,
-  StreamSource,
-  StreamType,
-  StreamWithAddon,
-} from "@/types/stream";
+import { fetchTvSeasonEpisodeCounts, findImdbId } from "@/lib/tmdb";
+import type { AggregatedStreamResponse, StreamType } from "@/types/stream";
 import { safeFetch } from "@/utils/ssrf-guard";
 
 export const runtime = "nodejs";
@@ -36,41 +45,16 @@ export const runtime = "nodejs";
 // killing the function with a 504 before addons could respond.
 export const maxDuration = 60;
 
-// El ID compuesto de un episodio es `<mediaId>:<temporada>:<episodio>`, donde
-// `mediaId` puede ser el TMDB numérico (p. ej. `1399:1:5`) o el IMDb de la serie
-// (p. ej. `tt0944947:1:5`, el caso habitual cuando TMDB expone el IMDb id).
-// Aceptamos ambos: si solo permitimos numérico, las series con IMDb id caían a
-// 400 y los medios no cargaban.
-const COMPOUND_ID_RE = /^(tt\d+|\d+):(\d+):(\d+)$/;
 const NUMERIC_ID_RE = /^\d+$/;
 
 interface RequestBody {
   id?: unknown;
+  /**
+   * Cabeceras que el reproductor del cliente sabe enviar al pedir el vídeo.
+   * Sin este campo (web, apps anteriores) no llegan fuentes con cabeceras.
+   */
+  playbackHeaders?: unknown;
   type?: unknown;
-}
-
-interface OneVlpStreamResponse {
-  sources?: Array<{
-    id?: unknown;
-    title?: unknown;
-    url?: unknown;
-    metadata?: unknown;
-  }>;
-}
-
-interface StremioStreamResponse {
-  streams?: Array<{
-    externalUrl?: unknown;
-    name?: unknown;
-    title?: unknown;
-    url?: unknown;
-  }>;
-}
-
-interface ParsedStreamRef {
-  episode?: number;
-  season?: number;
-  tmdbId: string;
 }
 
 interface UserContext {
@@ -78,226 +62,6 @@ interface UserContext {
   debridProvider: DebridProvider | null;
   qualityPref: QualityPref[];
   tmdbToken: string | null;
-}
-
-function parseStreamId(
-  rawId: string,
-  type: StreamType
-): ParsedStreamRef | null {
-  const match = rawId.match(COMPOUND_ID_RE);
-  if (match) {
-    return {
-      tmdbId: match[1],
-      season: Number.parseInt(match[2], 10),
-      episode: Number.parseInt(match[3], 10),
-    };
-  }
-
-  if (NUMERIC_ID_RE.test(rawId)) {
-    return { tmdbId: rawId };
-  }
-
-  if (rawId.startsWith("tt") && type === "movie") {
-    return { tmdbId: rawId };
-  }
-
-  return null;
-}
-
-function buildStreamsUrl(
-  baseUrl: string,
-  type: StreamType,
-  ref: ParsedStreamRef,
-  imdbId?: string
-): string {
-  const params = new URLSearchParams({
-    tmdbID: ref.tmdbId,
-    type,
-  });
-  if (imdbId) {
-    params.set("imdbID", imdbId);
-  }
-  if (ref.season !== undefined && !Number.isNaN(ref.season)) {
-    params.set("season", String(ref.season));
-  }
-  if (ref.episode !== undefined && !Number.isNaN(ref.episode)) {
-    params.set("episode", String(ref.episode));
-  }
-  return `${baseUrl}/streams?${params.toString()}`;
-}
-
-// Convención Stremio: `/stream/:type/:id.json`, donde `id` es el IMDb id, o
-// `<imdbId>:<temporada>:<episodio>` para un episodio de serie. A diferencia de
-// OneVLP, el id va en la URL y no admite el TMDB numérico, así que este
-// protocolo requiere haber resuelto el IMDb id primero.
-function buildStremioStreamUrl(
-  baseUrl: string,
-  type: StreamType,
-  imdbId: string,
-  ref: ParsedStreamRef
-): string {
-  const streamId =
-    ref.season !== undefined && ref.episode !== undefined
-      ? `${encodeURIComponent(imdbId)}:${ref.season}:${ref.episode}`
-      : encodeURIComponent(imdbId);
-  return `${baseUrl}/stream/${type}/${streamId}.json`;
-}
-
-function rewriteMagnetUrl(
-  url: string,
-  provider: DebridProvider | null
-): string {
-  if (!(provider && url.startsWith("magnet:"))) {
-    return url;
-  }
-  return buildDebridResolveUrl(provider, url) ?? url;
-}
-
-async function fetchAddonStreams(
-  baseUrl: string,
-  type: StreamType,
-  ref: ParsedStreamRef,
-  imdbId: string | undefined,
-  debridProvider: DebridProvider | null
-): Promise<{ success: boolean; streams: StreamSource[]; error?: string }> {
-  try {
-    const res = await safeFetch(buildStreamsUrl(baseUrl, type, ref, imdbId), {
-      method: "GET",
-      headers: { accept: "application/json" },
-    });
-
-    if (!res.ok) {
-      return { success: false, streams: [], error: `HTTP ${res.status}` };
-    }
-
-    const data = (await res.json()) as OneVlpStreamResponse;
-    const rawSources = Array.isArray(data.sources) ? data.sources : [];
-
-    const streams: StreamSource[] = [];
-    for (const item of rawSources) {
-      if (!item || typeof item !== "object") {
-        continue;
-      }
-      const rawUrl = typeof item.url === "string" ? item.url.trim() : "";
-      if (!rawUrl) {
-        continue;
-      }
-      const finalUrl = rewriteMagnetUrl(rawUrl, debridProvider);
-      const title = typeof item.title === "string" ? item.title : "";
-      const metadata = Array.isArray(item.metadata)
-        ? item.metadata.filter((m): m is string => typeof m === "string")
-        : [];
-
-      streams.push({
-        title,
-        url: finalUrl,
-        behaviors: metadata,
-      });
-    }
-
-    return { success: true, streams };
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : String(error || "Unknown error");
-    return { success: false, streams: [], error: message };
-  }
-}
-
-// Contraparte de `fetchAddonStreams` (OneVLP) para addons Stremio estándar,
-// los que declaran `resources: ["stream"]` en vez de
-// `supported_endpoints.streams` (ver onevid-addons/route.ts). Muchos addons
-// de terceros (p. ej. los que agregan catálogos en español latino) solo
-// implementan este protocolo: sin este fetch, su catálogo se ve pero sus
-// streams siempre fallan con 404 contra `/streams`.
-async function fetchAddonStremioStreams(
-  baseUrl: string,
-  type: StreamType,
-  ref: ParsedStreamRef,
-  imdbId: string | undefined,
-  debridProvider: DebridProvider | null
-): Promise<{ success: boolean; streams: StreamSource[]; error?: string }> {
-  if (!imdbId) {
-    return {
-      success: false,
-      streams: [],
-      error: "No se pudo resolver el IMDb ID de este título",
-    };
-  }
-
-  try {
-    const res = await safeFetch(
-      buildStremioStreamUrl(baseUrl, type, imdbId, ref),
-      { method: "GET", headers: { accept: "application/json" } }
-    );
-
-    if (!res.ok) {
-      return { success: false, streams: [], error: `HTTP ${res.status}` };
-    }
-
-    const data = (await res.json()) as StremioStreamResponse;
-    return { success: true, streams: parseStremioStreams(data, debridProvider) };
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : String(error || "Unknown error");
-    return { success: false, streams: [], error: message };
-  }
-}
-
-function parseStremioStreams(
-  data: StremioStreamResponse,
-  debridProvider: DebridProvider | null
-): StreamSource[] {
-  const rawStreams = Array.isArray(data.streams) ? data.streams : [];
-  const streams: StreamSource[] = [];
-  for (const item of rawStreams) {
-    if (!item || typeof item !== "object") {
-      continue;
-    }
-    const rawUrl =
-      typeof item.url === "string"
-        ? item.url.trim()
-        : typeof item.externalUrl === "string"
-          ? item.externalUrl.trim()
-          : "";
-    if (!rawUrl) {
-      continue;
-    }
-    const finalUrl = rewriteMagnetUrl(rawUrl, debridProvider);
-    const name = typeof item.name === "string" ? item.name : "";
-    const title = typeof item.title === "string" ? item.title : name;
-    streams.push({ title, url: finalUrl, name: name || undefined });
-  }
-  return streams;
-}
-
-/** Variante para ids propios de un addon: no hay IMDb que resolver. */
-async function fetchAddonStremioStreamsByRawId(
-  baseUrl: string,
-  type: StreamType,
-  rawId: string,
-  season: number | undefined,
-  episode: number | undefined,
-  debridProvider: DebridProvider | null
-): Promise<{ success: boolean; streams: StreamSource[]; error?: string }> {
-  const streamId =
-    type === "series" && season != null && episode != null
-      ? `${encodeURIComponent(rawId)}:${season}:${episode}`
-      : encodeURIComponent(rawId);
-  try {
-    const res = await safeFetch(
-      `${baseUrl}/stream/${type}/${streamId}.json`,
-      { method: "GET", headers: { accept: "application/json" } }
-    );
-    if (!res.ok) {
-      return { success: false, streams: [], error: `HTTP ${res.status}` };
-    }
-    const data = (await res.json()) as StremioStreamResponse;
-    return { success: true, streams: parseStremioStreams(data, debridProvider) };
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : String(error || "Unknown error");
-    return { success: false, streams: [], error: message };
-  }
 }
 
 async function loadUserContext(userId: string): Promise<UserContext> {
@@ -346,6 +110,32 @@ async function resolveImdbId(
   );
 }
 
+/**
+ * El episodio siguiente según TMDB, para el `prefetch` de los addons Onevid.
+ * `undefined` si no se puede saber; el addon recibe entonces una suposición.
+ */
+async function resolveNextEpisode(
+  ctx: UserContext,
+  ref: ParsedStreamRef,
+  type: StreamType
+): Promise<EpisodeRef | null | undefined> {
+  if (
+    type !== "series" ||
+    ref.season === undefined ||
+    ref.episode === undefined ||
+    !(ctx.tmdbToken && NUMERIC_ID_RE.test(ref.tmdbId))
+  ) {
+    return;
+  }
+  const seasons = await fetchTvSeasonEpisodeCounts(
+    ctx.tmdbToken,
+    ref.tmdbId
+  ).catch(() => undefined);
+  return seasons
+    ? nextEpisodeFromSeasons(seasons, ref.season, ref.episode)
+    : undefined;
+}
+
 export async function POST(request: Request) {
   try {
     const session = await auth.api.getSession({ headers: await headers() });
@@ -361,6 +151,7 @@ export async function POST(request: Request) {
     );
     if (!limited.ok) return rateLimitResponse(limited.retryAfter);
   const kids = await activeProfileIsKids(session.user.id, request);
+    scheduleManifestRefresh(session.user.id);
 
     let body: RequestBody = {};
     try {
@@ -371,6 +162,7 @@ export async function POST(request: Request) {
 
     const id = typeof body.id === "string" ? body.id.trim() : "";
     const type = body.type === "series" ? "series" : "movie";
+    const playbackHeaders = parsePlaybackHeaderNames(body.playbackHeaders);
 
     if (!id || id.length > 512) {
       return Response.json(
@@ -391,6 +183,9 @@ export async function POST(request: Request) {
           id: oneVidAddon.id,
           manifestName: oneVidAddon.manifestName,
           baseUrl: oneVidAddon.baseUrl,
+          supportsOnevid: oneVidAddon.supportsOnevid,
+          capabilities: oneVidAddon.capabilities,
+          authToken: oneVidAddon.authToken,
         })
         .from(oneVidAddon)
         .where(
@@ -407,35 +202,20 @@ export async function POST(request: Request) {
         );
       }
       const ctx = await loadUserContext(session.user.id);
-      const result = await fetchAddonStremioStreamsByRawId(
-        addon.baseUrl,
+      const { sources, addonErrors } = await fetchOwnIdSources({
+        addon: withAddonToken(addon),
+        debridProvider: ctx.debridProvider,
+        episode: addonRef.episode,
+        fetchImpl: safeFetch,
+        playbackHeaders,
+        rawId: addonRef.rawId,
+        season: addonRef.season,
         type,
-        addonRef.rawId,
-        addonRef.season,
-        addonRef.episode,
-        ctx.debridProvider
-      );
-      const sources: StreamWithAddon[] = result.streams.map(
-        (stream, index) => ({
-          ...stream,
-          addonId: addon.id,
-          addonName: addon.manifestName,
-          quality: parseQualityTier(stream),
-          sourceIndex: index,
-        })
-      );
+      });
       return Response.json({
         sources: sortSourcesByQuality(sources, ctx.qualityPref),
         totalAddonsTried: 1,
-        addonErrors: result.success
-          ? []
-          : [
-              {
-                addonId: addon.id,
-                addonName: addon.manifestName,
-                error: result.error ?? "Unknown error",
-              },
-            ],
+        addonErrors,
       } as AggregatedStreamResponse);
     }
 
@@ -444,105 +224,76 @@ export async function POST(request: Request) {
       return Response.json({ error: "Unsupported id format" }, { status: 400 });
     }
 
-    const [addons, ctx] = await Promise.all([
+    const [installed, ctx] = await Promise.all([
       db
         .select({
           id: oneVidAddon.id,
           manifestName: oneVidAddon.manifestName,
           baseUrl: oneVidAddon.baseUrl,
+          supportsStreams: oneVidAddon.supportsStreams,
           supportsStremioStreams: oneVidAddon.supportsStremioStreams,
+          supportsOnevid: oneVidAddon.supportsOnevid,
+          capabilities: oneVidAddon.capabilities,
+          authToken: oneVidAddon.authToken,
         })
         .from(oneVidAddon)
         .where(eq(oneVidAddon.userId, session.user.id)),
       loadUserContext(session.user.id),
     ]);
+    // Un addon Onevid que solo da catálogos o subtítulos no se consulta.
+    const addons = installed
+      .filter(
+        (addon) =>
+          !addon.supportsOnevid ||
+          onevidAddonCan(addon.capabilities, "streams")
+      )
+      .map(withAddonToken);
 
     // Resolve IMDb once and pass to addons (better matching on Stremio-style).
-    const imdbId = await resolveImdbId(ctx, ref, type);
+    const [imdbId, nextEpisode] = await Promise.all([
+      resolveImdbId(ctx, ref, type),
+      addons.some((addon) => addon.supportsOnevid)
+        ? resolveNextEpisode(ctx, ref, type)
+        : undefined,
+    ]);
 
-    const addonResults = await Promise.allSettled(
-      addons.map(async (addon) => {
-        const debridProvider = ctx.debridProvider;
-        const attempts = [
-          fetchAddonStreams(addon.baseUrl, type, ref, imdbId, debridProvider),
-        ];
-        if (addon.supportsStremioStreams) {
-          attempts.push(
-            fetchAddonStremioStreams(
-              addon.baseUrl,
-              type,
-              ref,
-              imdbId,
-              debridProvider
-            )
-          );
-        }
+    const telemetry = createDispatchTelemetry();
+    const startedAt = Date.now();
+    const { sources, addonErrors } = await fetchAddonSources({
+      addons,
+      debridProvider: ctx.debridProvider,
+      fetchImpl: safeFetch,
+      imdbId,
+      nextEpisode,
+      playbackHeaders,
+      ref,
+      telemetry,
+      type,
+    });
+    const sorted = sortSourcesByQuality(sources, ctx.qualityPref);
 
-        const results = await Promise.all(attempts);
-        // Basta con que un protocolo responda bien: un addon puede fallar en
-        // uno (p. ej. Stremio 404 si no expone ese recurso) y traer streams
-        // en el otro. Solo se reporta error si TODOS los intentos fallaron;
-        // "success con 0 streams" (el addon respondió pero no tiene este
-        // título) no cuenta como error.
-        const anySuccess = results.some((r) => r.success);
-        if (anySuccess) {
-          return {
-            addonId: addon.id,
-            addonName: addon.manifestName,
-            success: true,
-            streams: results.flatMap((r) => r.streams),
-          };
-        }
-
-        const error =
-          results.map((r) => r.error).find(Boolean) ?? "Unknown error";
-        return {
-          addonId: addon.id,
-          addonName: addon.manifestName,
-          success: false,
-          streams: [],
-          error,
-        };
-      })
-    );
-
-    const sources: StreamWithAddon[] = [];
-    const addonErrors: Array<{
-      addonId: string;
-      addonName: string;
-      error: string;
-    }> = [];
-
-    for (const result of addonResults) {
-      if (result.status === "rejected") {
-        addonErrors.push({
-          addonId: "unknown",
-          addonName: "unknown",
-          error: "Promise rejected",
-        });
-        continue;
-      }
-
-      const { addonId, addonName, success, streams, error } = result.value;
-
-      if (!success || error) {
-        addonErrors.push({
-          addonId,
-          addonName,
-          error: error || "Unknown error",
-        });
-        continue;
-      }
-
-      for (let i = 0; i < streams.length; i++) {
-        sources.push({
-          ...streams[i],
-          quality: parseQualityTier(streams[i]),
-          addonName,
-          addonId,
-          sourceIndex: i,
-        });
-      }
+    if (addons.length > 0) {
+      posthogServerCapture({
+        event: "onevid_stream_sources_resolved",
+        distinctId: session.user.id,
+        properties: {
+          addons_by_protocol: telemetry.addonsByProtocol,
+          dropped_invalid: telemetry.droppedInvalid,
+          dropped_unsupported: telemetry.droppedUnsupported,
+          duration_ms: Date.now() - startedAt,
+          error_codes: [...telemetry.errorCodes].sort(),
+          failed_by_protocol: telemetry.failedByProtocol,
+          // La fuente que el reproductor abre sin preguntar.
+          first_source_protocol: sorted[0]
+            ? (telemetry.protocolOf.get(sorted[0]) ?? null)
+            : null,
+          media_type: type,
+          source_count: sorted.length,
+          sources_by_protocol: telemetry.sourcesByProtocol,
+        },
+      }).catch(() => {
+        /* ignore */
+      });
     }
 
     return Response.json({
@@ -550,7 +301,7 @@ export async function POST(request: Request) {
       // este mismo endpoint, y `sources[0]` es la fuente que abre el
       // reproductor sin preguntar. Ordenar aquí deja las dos superficies
       // coherentes con lo que el usuario eligió en Configuración.
-      sources: sortSourcesByQuality(sources, ctx.qualityPref),
+      sources: sorted,
       totalAddonsTried: addons.length,
       addonErrors,
     } as AggregatedStreamResponse);

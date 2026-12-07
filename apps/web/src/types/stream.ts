@@ -15,7 +15,17 @@ export type QualityTier =
 
 export interface StreamSource {
   behaviors?: string[];
+  /**
+   * La fuente arranca sin descargar (ya está en el debrid). Solo lo saben los
+   * addons Onevid; ausente significa "no verificado".
+   */
+  cached?: boolean;
   description?: string;
+  /**
+   * Id que el addon puso en el stream. Solo llega si el addon Onevid declara
+   * `events`: el reproductor lo devuelve en `POST /api/stream/events`.
+   */
+  eventId?: string;
   extra?: Record<string, unknown>;
   /**
    * Nombre real del archivo cuando la `url` no lo dice (p. ej. nuestro endpoint
@@ -24,6 +34,12 @@ export interface StreamSource {
    * cualquier fuente se mandaba a MediaBunny aunque fuera mp4/H.264.
    */
   fileName?: string;
+  /**
+   * Cabeceras que el reproductor debe enviar al pedir el vídeo, con el nombre
+   * en minúsculas. Solo la recibe un cliente que declaró `playbackHeaders` en
+   * la petición: el navegador no puede enviarlas.
+   */
+  headers?: Record<string, string>;
   name?: string;
   /** Calidad deducida del texto del addon; la resuelve el servidor. */
   quality?: QualityTier;

@@ -4,6 +4,11 @@ import {
   getAccessToken,
 } from '@/lib/auth';
 import { LruTtlCache } from '@/lib/lru-ttl-cache';
+import {
+  type PlaybackHeaders,
+  playbackHeadersFor,
+  requestHeadersFor,
+} from '@/lib/playback-headers';
 
 // Resolución de la URL de un medio antes de dársela a libVLC: saneado,
 // resolución del proxy del backend y seguimiento de la redirección al CDN.
@@ -65,12 +70,23 @@ export type RedirectResolution = {
 // si el host responde OK con una URL distinta, devolvemos esa URL final para
 // dársela directamente a VLC. Best-effort: ante cualquier fallo devolvemos null.
 // También reporta cuánto tardó y si expiró el timeout, para telemetría.
-async function resolveRedirect(url: string): Promise<RedirectResolution> {
+// `headers` = cabeceras que la fuente exige; sin ellas el host respondería 403.
+async function resolveRedirect(
+  url: string,
+  headers?: PlaybackHeaders,
+): Promise<RedirectResolution> {
   const started = Date.now();
   try {
     const res = await fetchWithTimeout(
       url,
-      { method: 'GET', headers: { Range: 'bytes=0-1', 'User-Agent': STREAM_UA } },
+      {
+        method: 'GET',
+        headers: {
+          Range: 'bytes=0-1',
+          'User-Agent': STREAM_UA,
+          ...requestHeadersFor(headers),
+        },
+      },
       STREAM_REDIRECT_TIMEOUT_MS,
       true,
     );
@@ -256,7 +272,7 @@ export async function resolveStreamUrl(raw: string): Promise<ResolvedStream> {
   // URL estable y el 302 lo sigue VLC.
   const redirect = isManifestUrl(url)
     ? { url: null, timedOut: false, tookMs: 0 }
-    : await resolveRedirect(url);
+    : await resolveRedirect(url, playbackHeadersFor(raw));
   const resolved: ResolvedStream = {
     url: redirect.url ? sanitizeUrlForVlc(redirect.url) : url,
     fileName,

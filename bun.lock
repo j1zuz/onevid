@@ -94,6 +94,7 @@
         "@better-auth/infra": "0.4.25",
         "@emoji-mart/data": "^1.2.1",
         "@emoji-mart/react": "^1.1.1",
+        "@j1zuz/onevid-sdk": "workspace:*",
         "@mediabunny/aac-encoder": "^1.66.0",
         "@mediabunny/ac3": "^1.66.0",
         "@mediabunny/dts": "^1.66.0",
@@ -149,6 +150,31 @@
         "react-email": "5.2.10",
         "typescript": "catalog:",
         "vite": "8.3.6",
+      },
+    },
+    "packages/create-onevid-addon": {
+      "name": "create-onevid-addon",
+      "version": "0.1.0",
+      "bin": {
+        "create-onevid-addon": "index.js",
+      },
+      "devDependencies": {
+        "@j1zuz/onevid-sdk": "workspace:*",
+        "@types/node": "26.6.6",
+        "typescript": "catalog:",
+        "zod": "3.25.76",
+      },
+    },
+    "packages/sdk": {
+      "name": "@j1zuz/onevid-sdk",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/node": "26.6.6",
+        "typescript": "catalog:",
+        "zod": "3.25.76",
+      },
+      "peerDependencies": {
+        "zod": "^3.25.0 || ^4.0.0",
       },
     },
     "packages/ui": {
@@ -670,6 +696,8 @@
     "@isaacs/cliui": ["@isaacs/cliui@9.0.0", "", {}, "sha512-AokJm4tuBHillT+FpMtxQ60n8ObyXBatq7jD2/JA9dxbDDokKQm8KMht5ibGzLVU9IJDIKK4TPKgMHEYMn3lMg=="],
 
     "@isaacs/ttlcache": ["@isaacs/ttlcache@1.4.1", "", {}, "sha512-RQgQ4uQ+pLbqXfOmieB91ejmLwvSgv9nLx6sT6sD83s7umBypgg+OIBOBbEUiJXrfpnp9j0mRhYYdzp9uqq3lA=="],
+
+    "@j1zuz/onevid-sdk": ["@j1zuz/onevid-sdk@workspace:packages/sdk"],
 
     "@jest/schemas": ["@jest/schemas@29.6.3", "", { "dependencies": { "@sinclair/typebox": "^0.27.8" } }, "sha512-mo5j5X+jIZmJQveBKeS/clAueipV7KgiX1vMgCxam1RNYiqE1w62n0/tJJnHtjW8ZHcQco5gY85jA3mi0L+nSA=="],
 
@@ -1588,6 +1616,8 @@
     "cors": ["cors@2.8.6", "", { "dependencies": { "object-assign": "^4", "vary": "^1" } }, "sha512-tJtZBBHA6vjIAaF6EnIaq6laBBP9aq/Y3ouVJjEfoHbRBcHBAHYcMh/w8LDrk2PvIMMq8gmopa5D4V8RmbrxGw=="],
 
     "cosmiconfig": ["cosmiconfig@9.0.2", "", { "dependencies": { "env-paths": "^2.2.1", "import-fresh": "^3.3.0", "js-yaml": "^4.1.0", "parse-json": "^5.2.0" }, "peerDependencies": { "typescript": ">=4.9.5" }, "optionalPeers": ["typescript"] }, "sha512-gtTZxTDau1wL7Y7zifc2dd8jHSK/k6BTx/2Xp/BpdlAdnlYWFVt7qhJqgwi7637yRwRQ3qL4ZidbB4I8tA5VOg=="],
+
+    "create-onevid-addon": ["create-onevid-addon@workspace:packages/create-onevid-addon"],
 
     "cross-fetch": ["cross-fetch@3.2.0", "", { "dependencies": { "node-fetch": "^2.7.0" } }, "sha512-Q+xVJLoGOeIMXZmbUK4HYk+69cQH6LudR0Vu/pRm2YlU/hDV9CiS0gKUMaWY5f2NeUH9C1nV3bsTlCo0FsTV1Q=="],
 

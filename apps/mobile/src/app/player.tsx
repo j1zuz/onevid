@@ -42,6 +42,7 @@ import {
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   BackHandler,
   Platform,
   Pressable,
@@ -119,6 +120,17 @@ import {
   type OfflineVideo,
   type OfflineDownloadControl,
 } from '@/lib/offline-videos';
+import {
+  type PlaybackEventSource,
+  type PlaybackFailureReason,
+  playbackEventSourceFor,
+  reportPlaybackEvent,
+} from '@/lib/playback-events';
+import {
+  type PlaybackHeaders,
+  playbackHeadersFor,
+  requestHeadersFor,
+} from '@/lib/playback-headers';
 
 // Aplica el anillo de foco de TV a un Pressable sin estado de foco propio: usa
 // el render-prop de Pressable (`state.focused`, disponible en TV). Fuera de TV
@@ -231,11 +243,21 @@ type UnplayableReason = 'timeout' | 'error';
 // VLC dice "Invalid source, media could not be set" sin pistas, el fallo es de
 // red/enlace y esto revela la causa concreta (403 bloqueado, página HTML de
 // error, enlace caducado, etc.).
-async function probeStreamUrl(url: string): Promise<string> {
+async function probeStreamUrl(
+  url: string,
+  headers?: PlaybackHeaders,
+): Promise<string> {
   try {
     const res = await fetchWithTimeout(
       url,
-      { method: 'GET', headers: { Range: 'bytes=0-1', 'User-Agent': STREAM_UA } },
+      {
+        method: 'GET',
+        headers: {
+          Range: 'bytes=0-1',
+          'User-Agent': STREAM_UA,
+          ...requestHeadersFor(headers),
+        },
+      },
       6_000,
       true,
     );
@@ -245,7 +267,7 @@ async function probeStreamUrl(url: string): Promise<string> {
       res.headers.get('content-length') ??
       '—';
     const ranges = res.headers.get('accept-ranges') ?? '—';
-    const tail = await probeStreamTail(url);
+    const tail = await probeStreamTail(url, headers);
     const tailInfo =
       tail.probeTailStatus !== undefined
         ? `\ncola (índice): HTTP ${tail.probeTailStatus}`
@@ -265,7 +287,10 @@ async function probeStreamUrl(url: string): Promise<string> {
 // dispositivo: ¿alcanza el host del stream (DNS/red al CDN)? ¿200 con vídeo, o
 // 403/HTML/enlace muerto? ¿o error de red? Esto distingue si el fallo es de red
 // del dispositivo (p. ej. la TV no llega al CDN) o de VLC/códec, sin adivinar.
-async function probeStreamForTelemetry(url: string): Promise<{
+async function probeStreamForTelemetry(
+  url: string,
+  headers?: PlaybackHeaders,
+): Promise<{
   probeOk: boolean;
   probeStatus?: number;
   probeContentType?: string;
@@ -279,7 +304,14 @@ async function probeStreamForTelemetry(url: string): Promise<{
   try {
     const res = await fetchWithTimeout(
       url,
-      { method: 'GET', headers: { Range: 'bytes=0-1', 'User-Agent': STREAM_UA } },
+      {
+        method: 'GET',
+        headers: {
+          Range: 'bytes=0-1',
+          'User-Agent': STREAM_UA,
+          ...requestHeadersFor(headers),
+        },
+      },
       6_000,
       true,
     );
@@ -293,7 +325,7 @@ async function probeStreamForTelemetry(url: string): Promise<{
     // host no sirve un Range al final (devuelve 200 con todo el archivo, o 416/
     // 403), VLC no puede construir el índice y se queda leyendo sin abrir el
     // vídeo (esAdded nunca se dispara). Esto confirma/descarta esa causa.
-    const tail = await probeStreamTail(url);
+    const tail = await probeStreamTail(url, headers);
     return {
       probeOk: res.ok,
       probeStatus: res.status,
@@ -315,14 +347,24 @@ async function probeStreamForTelemetry(url: string): Promise<{
 // finales" (RFC 7233). 206 = el host sirve el final → el índice del MKV es
 // alcanzable. 200 = ignora el Range y manda el archivo entero → VLC no puede
 // saltar al índice (causa probable del fallo). 416/403/otro = seek al final roto.
-async function probeStreamTail(url: string): Promise<{
+async function probeStreamTail(
+  url: string,
+  headers?: PlaybackHeaders,
+): Promise<{
   probeTailStatus?: number;
   probeTailError?: string;
 }> {
   try {
     const res = await fetchWithTimeout(
       url,
-      { method: 'GET', headers: { Range: 'bytes=-65536', 'User-Agent': STREAM_UA } },
+      {
+        method: 'GET',
+        headers: {
+          Range: 'bytes=-65536',
+          'User-Agent': STREAM_UA,
+          ...requestHeadersFor(headers),
+        },
+      },
       6_000,
       true,
     );
@@ -993,6 +1035,8 @@ export default function PlayerScreen() {
           key={state.rawUrl}
           url={state.url}
           sourceKind={sourceKindFor(state.rawUrl, isLive)}
+          playbackHeaders={playbackHeadersFor(state.rawUrl)}
+          playbackEventSource={playbackEventSourceFor(state.rawUrl)}
           title={title}
           subtitle={subtitle}
           mediaId={mediaId}
@@ -1032,6 +1076,9 @@ export default function PlayerScreen() {
                     const saved = await downloadOfflineVideo({
                       key: contentKey,
                       url: state.url,
+                      headers: requestHeadersFor(
+                        playbackHeadersFor(state.rawUrl),
+                      ),
                       title: title ?? 'Video',
                       audioTrackName: audio?.name,
                       audioTrackIndex: audio?.index,
@@ -1250,6 +1297,8 @@ export function Player({
   embedded = false,
   url,
   sourceKind,
+  playbackHeaders,
+  playbackEventSource,
   title,
   subtitle,
   mediaId,
@@ -1286,6 +1335,10 @@ export function Player({
   url: string;
   /** Origen del stream; decide el colchón de red de libVLC. */
   sourceKind?: VlcSourceKind;
+  /** Cabeceras que la fuente exige al pedir el vídeo (addons Onevid). */
+  playbackHeaders?: PlaybackHeaders;
+  /** Destino de los avisos `started` y `failed` (addons Onevid con eventos). */
+  playbackEventSource?: PlaybackEventSource;
   title?: string;
   subtitle?: string;
   /** Contexto de contenido para telemetría de rendimiento del reproductor. */
@@ -1711,14 +1764,32 @@ export function Player({
   // lib/vlc-options): un array nuevo por render reinicia el player. `:start-time`
   // se añade SOLO cuando la posición de reanudar se conoce de antemano, porque
   // cambia la identidad del array una vez (al montar), no en cada render.
+  // Las cabeceras se fijan al montar: el player se keya por fuente, y si la
+  // lista de fuentes se refresca a mitad de reproducción un objeto nuevo
+  // cambiaría `vlcOptions` y reiniciaría el stream.
+  const [mediaHeaders] = useState(playbackHeaders);
+  // Fijo por montaje, como las cabeceras: el player se monta de nuevo en cada
+  // fuente, así que hay un `started` y un `failed` como máximo por intento.
+  const [eventSource] = useState(playbackEventSource);
+  const startedEventSent = useRef(false);
+  const failedEventSent = useRef(false);
+  const reportFailedEvent = useCallback(
+    (reason: PlaybackFailureReason) => {
+      if (failedEventSent.current) return;
+      failedEventSent.current = true;
+      reportPlaybackEvent(eventSource, 'failed', reason);
+    },
+    [eventSource],
+  );
   const vlcOptions = useMemo(() => {
     const base = vlcOptionsForSource(
       sourceKind ?? (live ? 'live' : 'direct'),
+      mediaHeaders,
     );
     return startAtSec && startAtSec > 30
       ? [...base, `:start-time=${startAtSec}`]
       : base;
-  }, [sourceKind, live, startAtSec]);
+  }, [sourceKind, live, startAtSec, mediaHeaders]);
   // La ventana ya está en pantalla completa. Este estado controla si la imagen
   // conserva todo el fotograma ("contain", con posibles bandas negras) o llena
   // físicamente la pantalla ("cover", recortando sólo el excedente).
@@ -1772,6 +1843,10 @@ export function Player({
     if (firstFrame) {
       firstFrameRef.current = true;
       clearTimeout(startTimer.current);
+      if (!startedEventSent.current) {
+        startedEventSent.current = true;
+        reportPlaybackEvent(eventSource, 'started');
+      }
       // Tiempo hasta el primer fotograma de esta fuente: métrica clave de
       // rendimiento percibido del reproductor.
       track('player_first_frame', {
@@ -1797,7 +1872,27 @@ export function Player({
       });
       onReveal?.();
     }
-  }, [firstFrame, onReveal, mediaType, mediaId, live, sourceKind]);
+  }, [firstFrame, onReveal, mediaType, mediaId, live, sourceKind, eventSource]);
+
+  // `played`: hasta dónde llegó el usuario. Una vez por fuente, al dejarla
+  // (el player se monta de nuevo en cada fuente) o al pasar la app a segundo
+  // plano, donde el sistema puede cerrarla sin aviso.
+  const playedEventSent = useRef(false);
+  useEffect(() => {
+    const sendPlayed = () => {
+      if (!startedEventSent.current || playedEventSent.current) return;
+      if (!(timeRef.current > 0)) return;
+      playedEventSent.current = true;
+      reportPlaybackEvent(eventSource, 'played', undefined, timeRef.current);
+    };
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'background') sendPlayed();
+    });
+    return () => {
+      subscription.remove();
+      sendPlayed();
+    };
+  }, [eventSource]);
 
   // Reanuda desde la posición guardada una vez que hay imagen (VLC ya abrió el
   // medio). Una sola vez por fuente y solo si vale la pena (> 30 s).
@@ -1846,6 +1941,7 @@ export function Player({
     }
     firedUnplayable.current = true;
     clearTimeout(startTimer.current);
+    reportFailedEvent(reason === 'timeout' ? 'TIMEOUT' : 'UNKNOWN');
     // Momento de la decisión de salto: la sonda tarda hasta 6 s en resolver, y
     // msSinceBufferGrowth debe medirse contra AHORA, no contra cuando respondió.
     const decidedAt = Date.now();
@@ -1855,7 +1951,7 @@ export function Player({
     // (DNS/timeout al host del stream)? `esAdded` = si VLC llegó a detectar
     // pistas antes de fallar. Esto revela por qué falla en TV sin adivinar.
     if (url?.trim()) {
-      probeStreamForTelemetry(url).then((probe) => {
+      probeStreamForTelemetry(url, mediaHeaders).then((probe) => {
         track('player_source_probe', {
           mediaType,
           mediaId,
@@ -1881,7 +1977,7 @@ export function Player({
       });
     }
     onUnplayable?.();
-  }, [onUnplayable, url, mediaType, mediaId, startTimeoutMs]);
+  }, [onUnplayable, url, mediaHeaders, mediaType, mediaId, startTimeoutMs, reportFailedEvent]);
 
   useEffect(() => {
     reportUnplayableRef.current = reportUnplayable;
@@ -2345,13 +2441,14 @@ export function Player({
         retryLivePlayback();
         return;
       }
+      reportFailedEvent('UNKNOWN');
       setErrorMsg(humanizePlaybackError(message));
       setRawError(message || 'EncounteredError (sin mensaje)');
       // Funde la carátula única para que se vea esta tarjeta de error.
       onReveal?.();
       // Sonda del enlace: revela la causa real (403/HTML/caducado/redirección).
       setProbe('Comprobando enlace…');
-      probeStreamUrl(url).then(setProbe);
+      probeStreamUrl(url, mediaHeaders).then(setProbe);
     },
     [
       live,
@@ -2362,6 +2459,8 @@ export function Player({
       onReveal,
       retryLivePlayback,
       url,
+      mediaHeaders,
+      reportFailedEvent,
     ],
   );
 

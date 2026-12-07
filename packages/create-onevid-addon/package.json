@@ -1,0 +1,25 @@
+{
+  "name": "create-onevid-addon",
+  "version": "0.1.1",
+  "description": "Crea un addon del protocolo Onevid para Cloudflare Workers.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "keywords": ["onevid", "addon", "cloudflare-workers"],
+  "bin": {
+    "create-onevid-addon": "index.js"
+  },
+  "files": ["index.js", "template"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit -p template && tsc --noEmit"
+  },
+  "devDependencies": {
+    "@j1zuz/onevid-sdk": "workspace:*",
+    "@types/node": "26.6.6",
+    "typescript": "catalog:",
+    "zod": "3.25.76"
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "title": "Onevid live channels page",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "channels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "logo": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "tvgId": {
+            "type": "string"
+          },
+          "playback": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "hls",
+                  "dash",
+                  "http",
+                  "live"
+                ]
+              },
+              "uri": {
+                "type": "string"
+              },
+              "headers": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "uri"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "playback"
+        ]
+      }
+    },
+    "nextCursor": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "channels"
+  ]
+}

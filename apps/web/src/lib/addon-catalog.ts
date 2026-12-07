@@ -4,9 +4,19 @@
  * ruta). Los ids que son IMDb (`tt…`) se hidratan contra TMDB para conservar
  * pósters/metadatos ricos; los ids propios del addon se mapean
  * directamente desde los `metas` del catálogo.
+ *
+ * Un addon Onevid usa `/v1/catalog/:type/:id`, con cursor. Sus ítems pueden
+ * traer el id de TMDB: esos son títulos normales, no ítems propios del addon.
  */
 
+import type { CatalogItem } from "@j1zuz/onevid-sdk";
 import { encodeAddonMediaId } from "@/lib/addon-media";
+import {
+  extendOnevidCatalog,
+  type OnevidCatalogState,
+  onevidCatalogRawId,
+} from "@/lib/addons/onevid";
+import type { AddonFetch, OnevidEndpoint } from "@/lib/addons/types";
 import { LruTtlCache } from "@/lib/lru-ttl-cache";
 import {
   fetchMovieMeta,
@@ -44,9 +54,26 @@ const CATALOG_CACHE_TTL_MS = 5 * 60_000;
 const CATALOG_CACHE_MAX_ENTRIES = 50;
 /** Proveedores IPTV lentos tardan ~20 s; 10 s los hacía desaparecer del feed. */
 const CATALOG_FETCH_TIMEOUT_MS = 30_000;
+const CATALOG_MAX_BODY_BYTES = 8 * 1024 * 1024;
 const catalogCache = new LruTtlCache<string, StremioMetaPreview[]>(
   CATALOG_CACHE_MAX_ENTRIES
 );
+
+interface OnevidCatalogEntry extends OnevidCatalogState {
+  freshUntil: number;
+}
+// La entrada vive más que su frescura: si el addon falla, se muestra la copia
+// anterior en vez de hacer desaparecer la fila del feed.
+const ONEVID_CATALOG_STALE_TTL_MS = 6 * CATALOG_CACHE_TTL_MS;
+const onevidCatalogCache = new LruTtlCache<string, OnevidCatalogEntry>(
+  CATALOG_CACHE_MAX_ENTRIES
+);
+
+const catalogFetch: AddonFetch = (url, init) =>
+  safeFetch(url, init, {
+    timeoutMs: CATALOG_FETCH_TIMEOUT_MS,
+    maxBodyBytes: CATALOG_MAX_BODY_BYTES,
+  });
 
 interface StremioMetaPreview {
   background?: unknown;
@@ -173,12 +200,125 @@ async function resolveOne(
   return mapAddonMeta(raw, fallbackType, addonId);
 }
 
+function onevidPreview(item: CatalogItem): StremioMetaPreview {
+  return {
+    background: item.background,
+    description: item.description,
+    genres: item.genres,
+    id: onevidCatalogRawId(item),
+    imdbRating: item.rating?.toFixed(1),
+    name: item.name,
+    poster: item.poster,
+    releaseInfo: item.year ? String(item.year) : undefined,
+    type: item.type,
+  };
+}
+
+/** Ítem de un addon Onevid. Con id de TMDB es un título normal del host. */
+async function resolveOnevidItem(
+  item: CatalogItem,
+  fallbackType: "movie" | "series",
+  addonId: string,
+  token: string,
+  tmdbLocale: string,
+  hydrateTmdb: boolean
+): Promise<MediaMeta | null> {
+  const preview = onevidPreview(item);
+  const tmdbId = item.ids?.tmdb;
+  if (!tmdbId) {
+    // Con id de IMDb sigue el camino `tt…`; sin ids es un ítem propio.
+    return resolveOne(
+      preview,
+      fallbackType,
+      addonId,
+      token,
+      tmdbLocale,
+      hydrateTmdb
+    );
+  }
+  const type =
+    item.type === "movie" || item.type === "series" ? item.type : fallbackType;
+  if (hydrateTmdb) {
+    try {
+      const hydrated =
+        type === "movie"
+          ? await fetchMovieMeta(token, tmdbId, tmdbLocale)
+          : await fetchTvMeta(token, tmdbId, tmdbLocale);
+      if (hydrated) {
+        return hydrated;
+      }
+    } catch (error) {
+      if (error instanceof TmdbAuthError) {
+        throw error;
+      }
+      // Otro fallo cae a los datos del addon, con el id de TMDB.
+    }
+  }
+  const meta = mapAddonMeta(preview, fallbackType, addonId);
+  if (!meta) {
+    return null;
+  }
+  // Sin `playHref`: la tarjeta abre la página de detalle, como cualquier
+  // título de TMDB, y las fuentes se piden a todos los addons.
+  const { playHref: _playHref, ...rest } = meta;
+  return { ...rest, id: tmdbId, type };
+}
+
+async function loadOnevidCatalog(
+  addon: OnevidEndpoint,
+  addonId: string,
+  type: "movie" | "series",
+  catalogId: string,
+  limit: number
+): Promise<CatalogItem[]> {
+  // Por fila del addon y no por URL: con un token propio, dos usuarios del
+  // mismo addon pueden recibir catálogos distintos.
+  const cacheKey = `${addonId}|${type}|${catalogId}`;
+  const wanted = Math.min(
+    Math.max(limit, CATALOG_ITEM_LIMIT),
+    CATALOG_VIEW_ALL_ITEM_LIMIT
+  );
+  const cached = onevidCatalogCache.get(cacheKey);
+  const fresh = cached && cached.freshUntil > Date.now() ? cached : undefined;
+  if (fresh && (fresh.items.length >= wanted || !fresh.nextCursor)) {
+    return fresh.items;
+  }
+  try {
+    const state = await extendOnevidCatalog(
+      catalogFetch,
+      addon,
+      { id: catalogId, limit: wanted, type },
+      fresh
+    );
+    const items = state.items.slice(0, CATALOG_VIEW_ALL_ITEM_LIMIT);
+    onevidCatalogCache.set(
+      cacheKey,
+      {
+        freshUntil: fresh?.freshUntil ?? Date.now() + CATALOG_CACHE_TTL_MS,
+        items,
+        nextCursor: state.nextCursor,
+      },
+      ONEVID_CATALOG_STALE_TTL_MS
+    );
+    return items;
+  } catch (error) {
+    if (!cached) {
+      throw error;
+    }
+    return cached.items;
+  }
+}
+
 export async function fetchAddonCatalogResults(opts: {
   addonBaseUrl: string;
   addonId: string;
+  /** Token del addon Onevid, ya descifrado. */
+  addonToken?: string | null;
   catalogId: string;
   hydrateTmdb?: boolean;
   limit?: number;
+  /** Addon Onevid: el catálogo se pide por ese protocolo. */
+  supportsOnevid?: boolean;
   tmdbLocale: string;
   token: string;
   type: "movie" | "series";
@@ -186,13 +326,28 @@ export async function fetchAddonCatalogResults(opts: {
   const {
     addonBaseUrl,
     addonId,
+    addonToken,
     catalogId,
     hydrateTmdb = true,
     limit = CATALOG_ITEM_LIMIT,
+    supportsOnevid = false,
     tmdbLocale,
     token,
     type,
   } = opts;
+
+  if (supportsOnevid) {
+    const items = await loadOnevidCatalog(
+      { baseUrl: addonBaseUrl, token: addonToken },
+      addonId,
+      type,
+      catalogId,
+      limit
+    );
+    return resolveCatalogItems(items.slice(0, limit), (item) =>
+      resolveOnevidItem(item, type, addonId, token, tmdbLocale, hydrateTmdb)
+    );
+  }
 
   const cacheKey = `${addonBaseUrl}|${type}|${catalogId}`;
   const cached = catalogCache.get(cacheKey);
@@ -204,7 +359,10 @@ export async function fetchAddonCatalogResults(opts: {
       const res = await safeFetch(
         `${addonBaseUrl}/catalog/${type}/${encodeURIComponent(catalogId)}.json`,
         { method: "GET", headers: { accept: "application/json" } },
-        { timeoutMs: CATALOG_FETCH_TIMEOUT_MS, maxBodyBytes: 8 * 1024 * 1024 },
+        {
+          timeoutMs: CATALOG_FETCH_TIMEOUT_MS,
+          maxBodyBytes: CATALOG_MAX_BODY_BYTES,
+        },
       );
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
@@ -228,8 +386,16 @@ export async function fetchAddonCatalogResults(opts: {
     }
   }
 
-  const metas = allMetas.slice(0, limit);
-  const [first, ...rest] = metas;
+  return resolveCatalogItems(allMetas.slice(0, limit), (meta) =>
+    resolveOne(meta, type, addonId, token, tmdbLocale, hydrateTmdb)
+  );
+}
+
+async function resolveCatalogItems<T>(
+  entries: T[],
+  resolve: (entry: T) => Promise<MediaMeta | null>
+): Promise<MediaMeta[]> {
+  const [first, ...rest] = entries;
   if (!first) {
     return [];
   }
@@ -237,19 +403,8 @@ export async function fetchAddonCatalogResults(opts: {
   // El primero deja propagar auth/red tal cual (si el token TMDB murió, toda
   // la fila debe fallar para que resolveFeed detecte el TmdbAuthError); el
   // resto es best-effort, igual que las páginas extra de TMDB.
-  const firstItem = await resolveOne(
-    first,
-    type,
-    addonId,
-    token,
-    tmdbLocale,
-    hydrateTmdb
-  );
-  const resolvedRest = await Promise.allSettled(
-    rest.map((meta) =>
-      resolveOne(meta, type, addonId, token, tmdbLocale, hydrateTmdb)
-    )
-  );
+  const firstItem = await resolve(first);
+  const resolvedRest = await Promise.allSettled(rest.map(resolve));
   const restItems = resolvedRest.flatMap((result) =>
     result.status === "fulfilled" && result.value ? [result.value] : []
   );

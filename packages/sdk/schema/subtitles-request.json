@@ -1,0 +1,68 @@
+{
+  "title": "Onevid subtitles request",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "items": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series",
+              "live"
+            ]
+          },
+          "ids": {
+            "type": "object",
+            "properties": {
+              "imdb": {
+                "type": "string",
+                "pattern": "^tt\\d+$"
+              },
+              "tmdb": {
+                "type": "string",
+                "pattern": "^\\d+$"
+              },
+              "tvdb": {
+                "type": "string",
+                "pattern": "^\\d+$"
+              },
+              "addon": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "season": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "episode": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "type",
+          "ids"
+        ]
+      }
+    },
+    "languages": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "items"
+  ]
+}
