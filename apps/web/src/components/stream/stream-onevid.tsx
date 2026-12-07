@@ -1828,7 +1828,7 @@ export function StreamOnevid({
                     (mediaBunny.status === "error"
                       ? t(
                           isDebridResolveSource
-                            ? "No se pudo resolver la fuente. Revisa tu API key en Configuración o reintenta."
+                            ? "No se pudo resolver la fuente en el debrid. Reintenta o revisa tu cuenta en Configuración."
                             : "No se pudo reproducir esta fuente. Puedes reintentar o elegir otra.",
                         )
                       : ""))}

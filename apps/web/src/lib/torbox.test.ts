@@ -136,9 +136,10 @@ describe("resolveTorboxStream", () => {
   });
 
   test("pagina mylist para bibliotecas grandes en vez de pedirla entera", async () => {
-    // `mylist` completo pesa varios MB y `safeFetch` lo corta a 1 MiB; la
-    // búsqueda por hash debe pedir páginas pequeñas (limit/offset).
-    const filler = Array.from({ length: 100 }, (_, index) => ({
+    // `mylist` completo pesa varios MB y `safeFetch` lo corta a 2 MiB; la
+    // búsqueda por hash debe pedir páginas (limit/offset) y sin `files`, que es
+    // lo que hacía que una página pasara del tope y el resolve devolviera 502.
+    const filler = Array.from({ length: 500 }, (_, index) => ({
       hash: `${index}`.padStart(40, "0"),
       id: index,
       download_finished: true,
@@ -146,11 +147,13 @@ describe("resolveTorboxStream", () => {
     }));
     const calls = mockFetch([
       {
-        match: (url, method) => isList(url, method) && !url.includes("offset=100"),
+        match: (url, method) =>
+          isList(url, method) && !url.includes("offset=500"),
         body: { success: true, data: filler },
       },
       {
-        match: (url, method) => isList(url, method) && url.includes("offset=100"),
+        match: (url, method) =>
+          isList(url, method) && url.includes("offset=500"),
         body: {
           success: true,
           data: [
@@ -186,9 +189,12 @@ describe("resolveTorboxStream", () => {
 
     expect(result.status).toBe("ready");
     const pages = calls.filter((call) => call.includes("/torrents/mylist"));
-    expect(pages[0]).toContain("limit=100");
+    expect(pages[0]).toContain("limit=500");
     expect(pages[0]).toContain("offset=0");
-    expect(pages[1]).toContain("offset=100");
+    expect(pages[0]).toContain("files=false");
+    expect(pages[1]).toContain("offset=500");
+    // El detalle (id=…) sí necesita los ficheros para elegir el video.
+    expect(pages.some((call) => call.includes("id="))).toBe(true);
   });
 
   test("devuelve preparing cuando el debrid todavía está bajando el torrent", async () => {
