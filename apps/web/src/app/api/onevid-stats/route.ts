@@ -86,29 +86,19 @@ export async function GET(request: NextRequest) {
   );
   if (!limited.ok) return rateLimitResponse(limited.retryAfter);
 
-  const resolved = await resolveActiveProfile(
-    session.user.id,
-    request.headers.get("x-profile-id"),
-    readProfileToken(request)
-  );
-  if (resolved.status === "no_profile") {
-    return NextResponse.json({ error: "no_profile" }, { status: 409 });
-  }
-  if (resolved.status === "invalid_profile") {
-    return NextResponse.json({ error: "invalid_profile" }, { status: 400 });
-  }
-  // Perfil con PIN sin verificar en esta sesión: se sirven SOLO los agregados
-  // (minutos por día y rachas). Los títulos vistos se omiten, que es la parte
-  // sensible. Así la tarjeta no pide el PIN si el usuario ya eligió su perfil.
-  const titlesLocked = resolved.status === "pin_required";
+  // `?profileId=` lo usa la ficha de ajustes del perfil (el dueño de la cuenta
+  // editando cualquier perfil suyo). Sin el parámetro se mantiene el flujo del
+  // perfil activo con su token.
+  const requestedProfileId = request.nextUrl.searchParams.get("profileId");
+  let titlesLocked = false;
   let profileId: string;
-  if (resolved.status === "pin_required") {
+  if (requestedProfileId) {
     const [row] = await db
       .select({ id: oneVidProfile.id })
       .from(oneVidProfile)
       .where(
         and(
-          eq(oneVidProfile.id, request.headers.get("x-profile-id") ?? ""),
+          eq(oneVidProfile.id, requestedProfileId),
           eq(oneVidProfile.userId, session.user.id)
         )
       )
@@ -118,7 +108,42 @@ export async function GET(request: NextRequest) {
     }
     profileId = row.id;
   } else {
-    profileId = resolved.profile.id;
+    const resolved = await resolveActiveProfile(
+      session.user.id,
+      request.headers.get("x-profile-id"),
+      readProfileToken(request)
+    );
+    if (resolved.status === "no_profile") {
+      return NextResponse.json({ error: "no_profile" }, { status: 409 });
+    }
+    if (resolved.status === "invalid_profile") {
+      return NextResponse.json({ error: "invalid_profile" }, { status: 400 });
+    }
+    // Perfil con PIN sin verificar en esta sesión: se sirven SOLO los agregados
+    // (minutos por día y rachas). Los títulos vistos se omiten, que es la parte
+    // sensible. Así la tarjeta no pide el PIN si el usuario ya eligió su perfil.
+    titlesLocked = resolved.status === "pin_required";
+    if (resolved.status === "pin_required") {
+      const [row] = await db
+        .select({ id: oneVidProfile.id })
+        .from(oneVidProfile)
+        .where(
+          and(
+            eq(oneVidProfile.id, request.headers.get("x-profile-id") ?? ""),
+            eq(oneVidProfile.userId, session.user.id)
+          )
+        )
+        .limit(1);
+      if (!row) {
+        return NextResponse.json(
+          { error: "invalid_profile" },
+          { status: 400 }
+        );
+      }
+      profileId = row.id;
+    } else {
+      profileId = resolved.profile.id;
+    }
   }
 
   const daysResult = await db.execute(sql`

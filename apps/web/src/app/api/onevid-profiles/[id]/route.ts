@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { oneVidProfile } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
+import { SUPPORTED_CODES, type SupportedLanguage } from "@/lib/languages";
 import {
   checkManageAuth,
   hashPin,
@@ -20,6 +21,7 @@ async function ownProfile(userId: string, id: string) {
       avatar: oneVidProfile.avatar,
       isKids: oneVidProfile.isKids,
       pinHash: oneVidProfile.pinHash,
+      language: oneVidProfile.language,
       createdAt: oneVidProfile.createdAt,
     })
     .from(oneVidProfile)
@@ -48,6 +50,7 @@ export async function PATCH(
     name?: unknown;
     avatar?: unknown;
     isKids?: unknown;
+    language?: unknown;
     lockPin?: unknown;
     authPin?: unknown;
   };
@@ -74,6 +77,7 @@ export async function PATCH(
     name?: string;
     avatar?: string;
     isKids?: boolean;
+    language?: string | null;
     pinHash?: string | null;
   } = {};
   if (typeof body.name === "string" && body.name.trim()) {
@@ -88,6 +92,17 @@ export async function PATCH(
   }
   if (typeof body.isKids === "boolean") {
     updates.isKids = body.isKids;
+  }
+  // language: código soportado → propio del perfil; null → heredar de la cuenta.
+  if (body.language === null) {
+    updates.language = null;
+  } else if (
+    typeof body.language === "string" &&
+    (SUPPORTED_CODES as readonly string[]).includes(body.language)
+  ) {
+    updates.language = body.language as SupportedLanguage;
+  } else if (body.language !== undefined) {
+    return Response.json({ error: "invalid_language" }, { status: 400 });
   }
 
   // lockPin: string → set/change this profile's PIN; null → remove the lock;
@@ -115,6 +130,7 @@ export async function PATCH(
     name: updates.name ?? current.name,
     avatar: updates.avatar ?? current.avatar,
     isKids: updates.isKids ?? current.isKids,
+    language: "language" in updates ? updates.language : current.language,
     hasPin: Boolean(pinHash),
     createdAt: current.createdAt,
   });

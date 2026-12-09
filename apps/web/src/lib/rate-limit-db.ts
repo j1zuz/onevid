@@ -15,6 +15,13 @@ export async function checkRateLimitDb(
   limit: number,
   windowMs: number
 ): Promise<RateLimitResult> {
+  // Igual que el limitador en memoria: en desarrollo no se limita nada. Probar
+  // el flujo de recuperación de PIN implica pedir el código varias veces y el
+  // límite de 3/hora dejaba la función inutilizable en local.
+  if (process.env.NODE_ENV !== "production") {
+    return { ok: true };
+  }
+
   const safeWindow = Math.max(1, Math.floor(windowMs));
   try {
     const result = await db.execute(sql`

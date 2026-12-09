@@ -7,10 +7,17 @@ import {
   Typography,
   useToast,
 } from 'heroui-native';
-import { Lock, Pencil, Plus, XCircle } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Lock, Pencil, Plus, XCircle } from 'lucide-react-native';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  ActivityIndicator,
   BackHandler,
   Pressable,
   ScrollView,
@@ -32,10 +39,13 @@ import { prefetchLibrary } from '@/lib/library';
 import type { FeedSectionsResponse } from '@/lib/api';
 import {
   type Profile,
+  confirmProfilePinReset,
   listProfiles,
   loadActiveProfile,
+  requestProfilePinReset,
   setActiveProfile,
   verifyProfilePin,
+  verifyProfilePinResetCode,
 } from '@/lib/profiles';
 import { COLORS } from '@/lib/theme';
 
@@ -51,7 +61,7 @@ const NAME_AREA_H = 39;
 export default function ProfilesScreen() {
   const { manage } = useLocalSearchParams<{ manage?: string }>();
   const queryClient = useQueryClient();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [max, setMax] = useState(5);
   const [loading, setLoading] = useState(true);
@@ -192,11 +202,49 @@ export default function ProfilesScreen() {
 
   const canAdd = profiles.length < max;
 
+  // El botón de administrar vive arriba a la derecha (como el lápiz de
+  // Netflix), no como enlace bajo la grilla: abajo el sitio queda libre.
+  const editFocus = useTvFocus();
+
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: COLORS.background }}
       edges={['top', 'bottom']}
     >
+      {!loading && profiles.length > 0 ? (
+        <Pressable
+          accessibilityLabel={
+            editing ? t('Listo') : t('Administrar perfiles')
+          }
+          accessibilityRole="button"
+          onPress={() => setEditing((v) => !v)}
+          {...editFocus.focusProps}
+          style={(s) => [
+            {
+              position: 'absolute',
+              top: 12,
+              right: 16,
+              zIndex: 2,
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: editing ? '#3b82f6' : COLORS.surface,
+            },
+            tvFocusRing(
+              editing || (s as { focused?: boolean }).focused === true,
+            ),
+          ]}
+        >
+          {editing ? (
+            <Check size={18} color="#fff" />
+          ) : (
+            <Pencil size={18} color="#e5e5e5" />
+          )}
+        </Pressable>
+      ) : null}
+
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
@@ -268,20 +316,6 @@ export default function ProfilesScreen() {
             ) : null}
           </View>
         )}
-
-        {!loading && profiles.length > 0 ? (
-          <Pressable
-            onPress={() => setEditing((v) => !v)}
-            style={(s) => [
-              { paddingVertical: 8, paddingHorizontal: 18, borderRadius: 999 },
-              tvFocusRing((s as { focused?: boolean }).focused ?? false),
-            ]}
-          >
-            <Typography type="body-sm" color="muted" weight="medium">
-              {editing ? 'Listo' : 'Administrar perfiles'}
-            </Typography>
-          </Pressable>
-        ) : null}
       </ScrollView>
 
       {pinFor ? (
@@ -394,18 +428,51 @@ function PinPrompt({
   onSuccess: () => Promise<void> | void;
 }) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   const [pin, setPin] = useState('');
   const [checking, setChecking] = useState(false);
   const inputRef = useRef<TextInputInstance>(null);
 
+  // Flujo "¿Olvidaste tu PIN?": código al correo y, después, PIN nuevo
+  // (equivalente al "Editar PIN" de Netflix).
+  const [resetting, setResetting] = useState(false);
+  const [resetStep, setResetStep] = useState<'code' | 'pin'>('code');
+  const [code, setCode] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  // Mientras se comprueba el código no se enseña el campo del PIN nuevo: el
+  // segundo paso solo aparece cuando el código es válido.
+  const [verifyingCode, setVerifyingCode] = useState(false);
+  const codeRef = useRef<TextInputInstance>(null);
+  const newPinRef = useRef<TextInputInstance>(null);
+
+  const showError = useCallback(
+    (label: string) => {
+      toast.show({
+        variant: 'danger',
+        label,
+        icon: <XCircle size={20} color="#ef4444" />,
+      });
+    },
+    [toast],
+  );
+
   // Tras un PIN incorrecto el input se vacía; lo re-enfocamos al terminar la
   // validación con el campo vacío para poder reintentar sin tocar de nuevo.
   useEffect(() => {
-    if (!checking && pin.length === 0) {
-      const t = setTimeout(() => inputRef.current?.focus(), 50);
-      return () => clearTimeout(t);
+    if (checking || resetting) return;
+    if (pin.length === 0) {
+      const timer = setTimeout(() => inputRef.current?.focus(), 50);
+      return () => clearTimeout(timer);
     }
-  }, [checking, pin.length]);
+  }, [checking, pin.length, resetting]);
+
+  // Al pasar del código al PIN nuevo, abre el teclado en el campo nuevo.
+  useEffect(() => {
+    if (!resetting || resetStep !== 'pin') return;
+    const timer = setTimeout(() => newPinRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, [resetting, resetStep]);
 
   const submit = useCallback(
     async (value: string) => {
@@ -417,32 +484,95 @@ function PinPrompt({
         } else {
           setPin('');
           toast.show({
-          variant: 'danger',
-          label: 'PIN incorrecto',
-          icon: <XCircle size={20} color="#ef4444" />,
-        });
+            variant: 'danger',
+            label: t('PIN incorrecto'),
+            icon: <XCircle size={20} color="#ef4444" />,
+          });
         }
       } catch {
         setPin('');
         toast.show({
           variant: 'danger',
-          label: 'PIN incorrecto',
+          label: t('PIN incorrecto'),
           icon: <XCircle size={20} color="#ef4444" />,
         });
       } finally {
         setChecking(false);
       }
     },
-    [profile.id, onSuccess, toast],
+    [profile.id, onSuccess, toast, t],
   );
 
   const onChange = useCallback(
-    (t: string) => {
-      const digits = t.replace(/\D/g, '').slice(0, 4);
-      setPin(digits);
-      if (digits.length === 4) submit(digits); // auto-validar
+    (value: string) => {
+      setPin(value);
+      if (value.length === 4) submit(value); // auto-validar
     },
     [submit],
+  );
+
+  // Pide el código al correo y pasa al paso de código. El aviso de error usa
+  // el mensaje del backend cuando lo trae (p. ej. "email_failed").
+  const requestReset = useCallback(async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await requestProfilePinReset(profile.id);
+      setResetting(true);
+      setResetStep('code');
+      setCode('');
+      setNewPin('');
+      setPin('');
+    } catch {
+      showError(t('No se pudo enviar el correo'));
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, profile.id, showError, t]);
+
+  const verifyCode = useCallback(
+    async (value: string) => {
+      setVerifyingCode(true);
+      try {
+        const ok = await verifyProfilePinResetCode(profile.id, value);
+        if (ok) {
+          setResetStep('pin');
+          setNewPin('');
+        } else {
+          setCode('');
+          showError(t('Código incorrecto o expirado'));
+        }
+      } finally {
+        setVerifyingCode(false);
+      }
+    },
+    [profile.id, showError, t],
+  );
+
+  const saveNewPin = useCallback(
+    async (value: string) => {
+      setBusy(true);
+      try {
+        const ok = await confirmProfilePinReset(profile.id, code, value);
+        if (ok) {
+          await onSuccess();
+        } else {
+          // El código no valía: vuelve al paso del código para reintentar.
+          setNewPin('');
+          setCode('');
+          setResetStep('code');
+          showError(t('Código incorrecto o expirado'));
+        }
+      } catch {
+        setNewPin('');
+        setCode('');
+        setResetStep('code');
+        showError(t('Código incorrecto o expirado'));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [code, profile.id, onSuccess, showError, t],
   );
 
   // En TV el botón Atrás del control debe cerrar el PIN y volver a la grilla de
@@ -470,92 +600,193 @@ function PinPrompt({
         padding: 24,
       }}
     >
-        <Pressable
-          onPress={() => undefined}
-          style={{ alignItems: 'center', gap: 20 }}
-        >
+      <Pressable
+        onPress={() => undefined}
+        style={{ alignItems: 'center', gap: 20 }}
+      >
         <View style={{ alignItems: 'center', gap: 6 }}>
           <Typography type="h4" weight="bold" align="center">
             {profile.name}
           </Typography>
           <Typography type="body-sm" color="muted" align="center">
-            Ingresa el PIN de este perfil
+            {resetting
+              ? t('Restablecer PIN')
+              : t('Ingresa el PIN de este perfil')}
           </Typography>
         </View>
 
-        {/* Tocar/seleccionar las cajas re-enfoca el input → reabre el teclado
-            del sistema (antes, una vez cerrado, ya no volvía a abrirse). */}
-        <Pressable
-          onPress={() => inputRef.current?.focus()}
-          style={{ width: 240, height: 56 }}
-        >
-          {/* Input invisible que captura el teclado */}
-          <TextInput
-            ref={inputRef}
-            value={pin}
-            onChangeText={onChange}
-            keyboardType="number-pad"
-            autoFocus
-            maxLength={4}
-            editable={!checking}
-            caretHidden
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              opacity: 0,
-            }}
-          />
-          {/* Cajas visuales */}
-          <View
-            pointerEvents="none"
-            style={{ flexDirection: 'row', gap: 12, justifyContent: 'center' }}
-          >
-            {[0, 1, 2, 3].map((i) => (
-              <View
-                key={i}
-                style={{
-                  width: 48,
-                  height: 56,
-                  borderRadius: 12,
-                  backgroundColor: 'rgba(255,255,255,0.1)',
-                  borderWidth: pin.length === i ? 2 : 0,
-                  borderColor: '#3b82f6',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {pin.length > i ? (
-                  <View
-                    style={{
-                      width: 12,
-                      height: 12,
-                      borderRadius: 6,
-                      backgroundColor: '#fff',
-                    }}
-                  />
+        {resetting ? (
+          <>
+            <Typography
+              type="body-sm"
+              color="muted"
+              align="center"
+              style={{ maxWidth: 280 }}
+            >
+              {resetStep === 'code'
+                ? t('Te enviamos un código al correo de tu cuenta.')
+                : t('Escribe tu PIN nuevo.')}
+            </Typography>
+            {resetStep === 'code' ? (
+              <>
+                <DigitBoxes
+                  autoFocus
+                  disabled={busy || verifyingCode}
+                  inputRef={codeRef}
+                  length={6}
+                  onChange={(digits) => {
+                    setCode(digits);
+                    if (digits.length === 6) void verifyCode(digits);
+                  }}
+                  value={code}
+                />
+                {verifyingCode ? (
+                  <ActivityIndicator color="#888" size="small" />
                 ) : null}
+              </>
+            ) : (
+              <DigitBoxes
+                autoFocus
+                disabled={busy}
+                inputRef={newPinRef}
+                length={4}
+                onChange={(digits) => {
+                  setNewPin(digits);
+                  if (digits.length === 4) void saveNewPin(digits);
+                }}
+                value={newPin}
+              />
+            )}
+          </>
+        ) : (
+          <>
+            <DigitBoxes
+              autoFocus
+              disabled={checking}
+              inputRef={inputRef}
+              length={4}
+              onChange={onChange}
+              value={pin}
+            />
+            <Pressable
+              disabled={busy}
+              onPress={() => void requestReset()}
+              style={(state) => [
+                { paddingVertical: 6, paddingHorizontal: 14, borderRadius: 999 },
+                tvFocusRing(
+                  (state as { focused?: boolean }).focused ?? false,
+                ),
+              ]}
+            >
+              <View
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+              >
+                {busy ? <ActivityIndicator color="#888" size="small" /> : null}
+                <Typography type="body-sm" color="muted" weight="medium">
+                  {t('¿Olvidaste tu PIN?')}
+                </Typography>
               </View>
-            ))}
-          </View>
-        </Pressable>
+            </Pressable>
+          </>
+        )}
 
         {/* Volver a elegir perfil. En TV es enfocable con el D-pad; en móvil
             también sirve además de tocar fuera. */}
         <Pressable
           onPress={onCancel}
-          style={(s) => [
+          style={(state) => [
             { paddingVertical: 10, paddingHorizontal: 24, borderRadius: 999 },
-            tvFocusRing((s as { focused?: boolean }).focused ?? false),
+            tvFocusRing((state as { focused?: boolean }).focused ?? false),
           ]}
         >
           <Typography type="body-sm" color="muted" weight="medium">
-            Cancelar
+            {t('Cancelar')}
           </Typography>
         </Pressable>
-        </Pressable>
+      </Pressable>
+    </Pressable>
+  );
+}
+
+// Cajas del PIN/código con un input invisible encima que captura el teclado.
+// Tocar las cajas re-enfoca el input (antes, una vez cerrado el teclado ya no
+// volvía a abrirse).
+function DigitBoxes({
+  value,
+  length,
+  onChange,
+  autoFocus = false,
+  disabled = false,
+  inputRef,
+}: {
+  autoFocus?: boolean;
+  disabled?: boolean;
+  inputRef: RefObject<TextInputInstance | null>;
+  length: number;
+  onChange: (digits: string) => void;
+  value: string;
+}) {
+  const wide = length > 4;
+  return (
+    <Pressable
+      onPress={() => inputRef.current?.focus()}
+      style={{ width: wide ? 296 : 240, height: 56 }}
+    >
+      <TextInput
+        autoFocus={autoFocus}
+        caretHidden
+        editable={!disabled}
+        keyboardType="number-pad"
+        maxLength={length}
+        onChangeText={(text) =>
+          onChange(text.replace(/\D/g, '').slice(0, length))
+        }
+        ref={inputRef}
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          opacity: 0,
+        }}
+        value={value}
+      />
+      <View
+        pointerEvents="none"
+        style={{
+          flexDirection: 'row',
+          gap: wide ? 8 : 12,
+          justifyContent: 'center',
+        }}
+      >
+        {Array.from({ length }, (_, i) => (
+          <View
+            key={i}
+            style={{
+              width: wide ? 42 : 48,
+              height: 56,
+              borderRadius: 12,
+              backgroundColor: 'rgba(255,255,255,0.1)',
+              borderWidth: value.length === i ? 2 : 0,
+              borderColor: '#3b82f6',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {value.length > i ? (
+              <View
+                style={{
+                  width: 12,
+                  height: 12,
+                  borderRadius: 6,
+                  backgroundColor: '#fff',
+                }}
+              />
+            ) : null}
+          </View>
+        ))}
+      </View>
     </Pressable>
   );
 }

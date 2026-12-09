@@ -173,5 +173,12 @@
   "Si Descubrir aparece vacío, restaura las filas predeterminadas.": "If Discover is empty, restore the default rows.",
   "Saltar intro": "Skip intro",
   "Saltar resumen": "Skip recap",
-  "Saltar créditos": "Skip credits"
+  "Saltar créditos": "Skip credits",
+  "Restablecer PIN": "Reset PIN",
+  "Te enviamos un código al correo de tu cuenta.": "We sent a code to your account email.",
+  "Escribe tu PIN nuevo.": "Enter your new PIN.",
+  "PIN nuevo": "New PIN",
+  "Guardar PIN": "Save PIN",
+  "Enviando código...": "Sending code...",
+  "Este perfil no tiene PIN": "This profile has no PIN"
 }

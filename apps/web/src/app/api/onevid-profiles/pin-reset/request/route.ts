@@ -1,11 +1,9 @@
 import { headers } from "next/headers";
-import { renderPinResetEmail } from "@/email/email";
 import { auth } from "@/lib/auth";
-import { getEmailBinding, getEmailFrom } from "@/lib/cloudflare-email";
 import {
-  createPinResetCode,
   getPrimaryProfilePinHash,
 } from "@/lib/onevid-profile";
+import { sendPinResetCode } from "@/lib/pin-reset-email";
 import { checkRateLimitDb } from "@/lib/rate-limit-db";
 import { rateLimitResponse } from "@/lib/rate-limit";
 
@@ -35,23 +33,10 @@ export async function POST() {
     return Response.json({ error: "no_pin" }, { status: 400 });
   }
 
-  const code = await createPinResetCode(session.user.id);
-  const { html, subject } = await renderPinResetEmail(code, email);
-  const from = getEmailFrom();
-
-  try {
-    const emailBinding = getEmailBinding();
-    if (emailBinding) {
-      await emailBinding.send({ from, to: email, subject, html });
-    } else if (process.env.NODE_ENV === "development") {
-      // Local: sin proveedor de correo, el código va a la consola.
-      console.info(`[onevid] código de reseteo de PIN (dev): ${code}`);
-    } else {
-      return Response.json({ error: "email_failed" }, { status: 502 });
-    }
-  } catch {
+  const { sent, devCode } = await sendPinResetCode(session.user.id, email);
+  if (!sent) {
     return Response.json({ error: "email_failed" }, { status: 502 });
   }
 
-  return Response.json({ ok: true });
+  return Response.json(devCode ? { ok: true, devCode } : { ok: true });
 }

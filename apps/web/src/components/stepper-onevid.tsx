@@ -373,7 +373,7 @@ export function SetupStepper({
 
         <StepperContent value={2}>
           {!addonsEditMode ? (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-green-500/30 bg-green-500/5 px-3 py-2">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2">
               <div className="flex items-center gap-2">
                 <CircleCheck className="size-3.5 fill-primary text-primary-foreground" />
                 <span className="font-medium text-xs">
@@ -601,7 +601,7 @@ export function SetupStepper({
             </div>
 
             {providerSaved(provider) && !editingDebrid ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-green-500/30 bg-green-500/5 px-3 py-2">
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2">
                 <div className="flex items-center gap-2">
                   <CircleCheck className="size-3.5 fill-primary text-primary-foreground" />
                   <span className="font-medium text-xs">

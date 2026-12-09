@@ -79,5 +79,12 @@
   "No se pudo abrir el navegador": "Impossibile aprire il browser",
   "Saltar intro": "Salta intro",
   "Saltar resumen": "Salta riepilogo",
-  "Saltar créditos": "Salta titoli di coda"
+  "Saltar créditos": "Salta titoli di coda",
+  "Restablecer PIN": "Reimposta PIN",
+  "Te enviamos un código al correo de tu cuenta.": "Abbiamo inviato un codice all'email del tuo account.",
+  "Escribe tu PIN nuevo.": "Inserisci il tuo nuovo PIN.",
+  "PIN nuevo": "Nuovo PIN",
+  "Guardar PIN": "Salva PIN",
+  "Enviando código...": "Invio del codice...",
+  "Este perfil no tiene PIN": "Questo profilo non ha un PIN"
 }

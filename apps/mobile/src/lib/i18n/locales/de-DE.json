@@ -79,5 +79,12 @@
   "No se pudo abrir el navegador": "Browser konnte nicht geöffnet werden",
   "Saltar intro": "Intro überspringen",
   "Saltar resumen": "Zusammenfassung überspringen",
-  "Saltar créditos": "Abspann überspringen"
+  "Saltar créditos": "Abspann überspringen",
+  "Restablecer PIN": "PIN zurücksetzen",
+  "Te enviamos un código al correo de tu cuenta.": "Wir haben einen Code an die E-Mail deines Kontos gesendet.",
+  "Escribe tu PIN nuevo.": "Gib deine neue PIN ein.",
+  "PIN nuevo": "Neue PIN",
+  "Guardar PIN": "PIN speichern",
+  "Enviando código...": "Code wird gesendet...",
+  "Este perfil no tiene PIN": "Dieses Profil hat keine PIN"
 }

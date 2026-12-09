@@ -14,6 +14,10 @@ import {
   clearPwaPageCache,
 } from "@/lib/pwa-cache";
 import { ACTIVE_PROFILE_COOKIE } from "@/lib/active-profile";
+import { type SupportedLanguage, SUPPORTED_CODES } from "@/lib/languages";
+import { persistLocaleCookie } from "@/lib/locale-cookie";
+import { useTranslation } from "@/lib/onevid-i18n-context";
+import { useRouter } from "next/navigation";
 import { OneVidProfileGate } from "./onevid-profile-gate";
 
 export { ACTIVE_PROFILE_COOKIE } from "@/lib/active-profile";
@@ -24,6 +28,11 @@ export interface OneVidProfile {
   hasPin: boolean;
   id: string;
   isKids: boolean;
+  /**
+   * Idioma propio del perfil. `null`/ausente → el perfil no impone idioma y se
+   * mantiene el de la cuenta (cookie NEXT_LOCALE).
+   */
+  language?: string | null;
   name: string;
   /**
    * Solo lo devuelve `GET /api/onevid-profiles`: si el token firmado de este
@@ -35,6 +44,8 @@ export interface OneVidProfile {
 export interface ProfileInput {
   avatar: string;
   isKids: boolean;
+  /** Código de idioma del perfil; null → heredar el de la cuenta. */
+  language?: string | null;
   // string → set/change this profile's lock PIN; null → remove the lock;
   // undefined → leave the lock untouched.
   lockPin?: string | null;
@@ -42,8 +53,12 @@ export interface ProfileInput {
 }
 
 export interface MutationResult {
+  /** Código de reseteo devuelto en desarrollo (no hay proveedor de correo). */
+  devCode?: string;
   error?: string;
   ok: boolean;
+  /** HTTP status de la respuesta fallida, para distinguir 429/403 en la UI. */
+  status?: number;
 }
 
 interface OneVidProfileContextValue {
@@ -51,6 +66,13 @@ interface OneVidProfileContextValue {
   activeProfileId: string | null;
   // Confirms the emailed OTP, clearing the primary profile's PIN on success.
   confirmPinReset: (code: string) => Promise<MutationResult>;
+  // Confirms the emailed OTP and writes a NEW PIN for one profile (the
+  // "¿Olvidaste tu PIN?" flow of the lock screen).
+  confirmProfilePinReset: (
+    id: string,
+    code: string,
+    pin: string
+  ) => Promise<MutationResult>;
   createProfile: (
     input: ProfileInput,
     authPin?: string
@@ -77,6 +99,13 @@ interface OneVidProfileContextValue {
   refresh: () => Promise<void>;
   // Emails an OTP to the account owner to reset the primary profile's PIN.
   requestPinReset: () => Promise<MutationResult>;
+  // Emails an OTP to the account owner to reset one profile's PIN.
+  requestProfilePinReset: (id: string) => Promise<MutationResult>;
+  // Checks the emailed OTP WITHOUT consuming it (first step of the reset).
+  verifyProfilePinResetCode: (
+    id: string,
+    code: string
+  ) => Promise<MutationResult>;
   setActiveProfileId: (id: string) => void;
   updateProfile: (
     id: string,
@@ -167,6 +196,8 @@ export function OneVidProfileProvider({
   initialProfiles: OneVidProfile[];
   initialVerifiedProfileId?: string | null;
 }) {
+  const router = useRouter();
+  const { language, setLanguage } = useTranslation();
   const [profiles, setProfiles] = useState<OneVidProfile[]>(initialProfiles);
   const [activeProfileId, setActiveProfileIdState] = useState<string | null>(
     initialActiveProfileId &&
@@ -290,6 +321,25 @@ export function OneVidProfileProvider({
   // (caducó, cambió el PIN, cambió el secreto), esto reabre el gate y se pide
   // el PIN otra vez. Antes la UI seguía creyendo al perfil verificado y las
   // rutas de datos respondían 403 hasta borrar las cookies del sitio.
+  // Idioma propio del perfil activo: se aplica al entrar con él (UI + cookie
+  // para el catálogo TMDB de los Server Components).
+  const activeLanguage =
+    profiles.find((p) => p.id === activeProfileId)?.language ?? null;
+  useEffect(() => {
+    if (!activeLanguage || activeLanguage === language) {
+      return;
+    }
+    if (!(SUPPORTED_CODES as readonly string[]).includes(activeLanguage)) {
+      return;
+    }
+    persistLocaleCookie(activeLanguage as SupportedLanguage);
+    const apply = async () => {
+      await setLanguage(activeLanguage as SupportedLanguage);
+      router.refresh();
+    };
+    void apply();
+  }, [activeLanguage, language, setLanguage, router]);
+
   const activeHasPin =
     profiles.find((p) => p.id === activeProfileId)?.hasPin === true;
   useEffect(() => {
@@ -415,6 +465,53 @@ export function OneVidProfileProvider({
     [refresh]
   );
 
+  const requestProfilePinReset = useCallback(
+    async (id: string): Promise<MutationResult> => {
+      const res = await fetch(`/api/onevid-profiles/${id}/pin-reset/request`, {
+        method: "POST",
+      });
+      if (!res.ok) {
+        return { ok: false, error: await readError(res), status: res.status };
+      }
+      const data = (await res.json().catch(() => ({}))) as { devCode?: string };
+      return { ok: true, devCode: data.devCode };
+    },
+    []
+  );
+
+  const verifyProfilePinResetCode = useCallback(
+    async (id: string, code: string): Promise<MutationResult> => {
+      const res = await fetch(`/api/onevid-profiles/${id}/pin-reset/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      if (!res.ok) {
+        return { ok: false, error: await readError(res), status: res.status };
+      }
+      return { ok: true };
+    },
+    []
+  );
+
+  const confirmProfilePinReset = useCallback(
+    async (id: string, code: string, pin: string): Promise<MutationResult> => {
+      const res = await fetch(`/api/onevid-profiles/${id}/pin-reset/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, pin }),
+      });
+      if (!res.ok) {
+        return { ok: false, error: await readError(res) };
+      }
+      // El hash del PIN cambió: el perfil ya solo puede acreditarse con el token
+      // que acaba de acuñar la respuesta.
+      await refresh();
+      return { ok: true };
+    },
+    [refresh]
+  );
+
   const value = useMemo<OneVidProfileContextValue>(() => {
     const activeProfile =
       profiles.find((p) => p.id === activeProfileId) ?? null;
@@ -440,6 +537,9 @@ export function OneVidProfileProvider({
       verifyProfilePin,
       requestPinReset,
       confirmPinReset,
+      requestProfilePinReset,
+      verifyProfilePinResetCode,
+      confirmProfilePinReset,
     };
   }, [
     profiles,
@@ -456,6 +556,9 @@ export function OneVidProfileProvider({
     verifyProfilePin,
     requestPinReset,
     confirmPinReset,
+    requestProfilePinReset,
+    verifyProfilePinResetCode,
+    confirmProfilePinReset,
   ]);
 
   // Mientras no se reconcilió con la cookie viva, un gate "abierto" según el

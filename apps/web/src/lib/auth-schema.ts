@@ -281,6 +281,11 @@ export const oneVidProfile = pgTable(
     // space cannot be guessed across isolates/restarts.
     pinFailedAttempts: integer("pin_failed_attempts").default(0).notNull(),
     pinLockedUntil: timestamp("pin_locked_until", { withTimezone: true }),
+    // Idioma de la interfaz/catálogo propio del perfil. null → idioma de la
+    // cuenta (cookie NEXT_LOCALE).
+    language: text("language"),
+    // Orden/filtro de calidad propio del perfil. null → el de la cuenta.
+    streamQualityOrder: jsonb("stream_quality_order").$type<QualityPref[]>(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [index("onevid_profile_user").on(table.userId)]

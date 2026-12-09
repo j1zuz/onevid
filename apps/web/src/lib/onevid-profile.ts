@@ -176,6 +176,28 @@ export async function getProfilePinHashById(
   };
 }
 
+/**
+ * Reescribe el PIN de un perfil del usuario tras verificar el código enviado al
+ * correo de la cuenta (flujo "¿Olvidaste tu PIN?"). Devuelve el hash nuevo para
+ * poder acuñar el token de sesión del perfil, o null si el perfil no es suyo.
+ * De paso limpia el bloqueo por intentos fallidos.
+ */
+export async function setProfilePinAfterReset(
+  userId: string,
+  profileId: string,
+  pin: string
+): Promise<string | null> {
+  const pinHash = await hashPin(pin);
+  const rows = await db
+    .update(oneVidProfile)
+    .set({ pinHash, pinFailedAttempts: 0, pinLockedUntil: null })
+    .where(
+      and(eq(oneVidProfile.id, profileId), eq(oneVidProfile.userId, userId))
+    )
+    .returning({ id: oneVidProfile.id });
+  return rows.length > 0 ? pinHash : null;
+}
+
 /** Removes the lock (pinHash) from the primary (first-created) profile. */
 export async function clearPrimaryProfilePin(userId: string): Promise<void> {
   const [row] = await db
@@ -227,6 +249,34 @@ export async function createPinResetCode(userId: string): Promise<string> {
 }
 
 /**
+ * Comprueba el código de reseteo SIN consumirlo. Lo usa el primer paso del
+ * flujo (verificar el código) para no pedir el PIN nuevo hasta que el código
+ * sea válido; el consumo real ocurre al guardar el PIN (`confirm`).
+ */
+export async function checkPinResetCode(
+  userId: string,
+  code: string
+): Promise<boolean> {
+  const identifier = PIN_RESET_PREFIX + userId;
+  const [row] = await db
+    .select({ value: verification.value, expiresAt: verification.expiresAt })
+    .from(verification)
+    .where(eq(verification.identifier, identifier))
+    .orderBy(desc(verification.createdAt))
+    .limit(1);
+  if (!row) {
+    return false;
+  }
+  if (row.expiresAt.getTime() < Date.now()) {
+    await db
+      .delete(verification)
+      .where(eq(verification.identifier, identifier));
+    return false;
+  }
+  return Boolean(code) && (await verifyPin(row.value, code));
+}
+
+/**
  * Validates and consumes a PIN-reset code. Returns true only for a matching,
  * non-expired code; the stored code is deleted on success or expiry.
  */
@@ -265,24 +315,30 @@ export async function consumePinResetCode(
  * cookie `onevid-active-profile`. Solo consulta el flag `isKids` de un perfil
  * que pertenece al usuario.
  */
-export async function activeProfileIsKids(
-  userId: string,
-  request: Request
-): Promise<boolean> {
+export function activeProfileIdFromRequest(request: Request): string | null {
   const headerId = request.headers.get("x-profile-id")?.trim();
+  if (headerId) {
+    return headerId;
+  }
   const cookie = request.headers.get("cookie");
   const cookieMatch = cookie?.match(
     /(?:^|;\s*)onevid-active-profile=([^;]+)/
   );
-  let cookieId: string | null = null;
-  if (cookieMatch?.[1]) {
-    try {
-      cookieId = decodeURIComponent(cookieMatch[1]);
-    } catch {
-      cookieId = null;
-    }
+  if (!cookieMatch?.[1]) {
+    return null;
   }
-  const profileId = headerId || cookieId;
+  try {
+    return decodeURIComponent(cookieMatch[1]) || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function activeProfileIsKids(
+  userId: string,
+  request: Request
+): Promise<boolean> {
+  const profileId = activeProfileIdFromRequest(request);
   if (!profileId) {
     // Sin selección explícita, el provider usa el perfil primario (el más
     // antiguo); el filtro debe usar el mismo criterio.

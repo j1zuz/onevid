@@ -218,10 +218,13 @@ function hours(sec: number): string {
  * al ver contenido; no hay histórico hacia atrás) y títulos desde
  * `onevid_profile_progress`.
  */
-export function OneVidStats() {
+export function OneVidStats({ profileId }: { profileId?: string } = {}) {
   const { t, language } = useTranslation();
   const { activeProfileId, profiles } = useOneVidProfiles();
-  const activeProfile = profiles.find((item) => item.id === activeProfileId);
+  // La ficha de ajustes abre las estadísticas de un perfil concreto, aunque no
+  // sea el activo.
+  const targetProfileId = profileId ?? activeProfileId;
+  const activeProfile = profiles.find((item) => item.id === targetProfileId);
   const [data, setData] = useState<StatsResponse | null>(null);
   const [failure, setFailure] = useState<"network" | null>(null);
   // En móvil la tarjeta mide ~300 px: el heatmap anual (53 columnas) no deja
@@ -237,15 +240,20 @@ export function OneVidStats() {
   const [ratio, setRatio] = useState<(typeof RATIOS)[number]["id"]>("free");
 
   useEffect(() => {
-    if (!activeProfileId) {
+    if (!targetProfileId) {
       return;
     }
     const controller = new AbortController();
     setFailure(null);
-    fetch("/api/onevid-stats", {
-      headers: { "X-Profile-Id": activeProfileId },
-      signal: controller.signal,
-    })
+    fetch(
+      profileId
+        ? `/api/onevid-stats?profileId=${encodeURIComponent(profileId)}`
+        : "/api/onevid-stats",
+      {
+        headers: profileId ? undefined : { "X-Profile-Id": targetProfileId },
+        signal: controller.signal,
+      }
+    )
       .then(async (response) => {
         if (response.ok) {
           return (await response.json()) as StatsResponse;
@@ -264,7 +272,7 @@ export function OneVidStats() {
         }
       });
     return () => controller.abort();
-  }, [activeProfileId]);
+  }, [profileId, targetProfileId]);
 
   const days = useMemo(() => data?.days ?? [], [data]);
 

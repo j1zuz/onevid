@@ -13,14 +13,6 @@ export const HEADER_BOTTOM_CORNERS_CLASS =
   "before:pointer-events-none before:absolute before:-inset-x-px before:top-full before:h-6 before:rounded-t-[20px] before:border-border before:border-t-2 before:content-['']";
 
 /**
- * Línea divisoria del header móvil (entre logo/controles y las pestañas):
- * misma forma que el remate inferior, con las puntas bajando hasta los bordes
- * laterales. En escritorio no se usa (`sm:before:hidden` en el nav).
- */
-export const HEADER_MIDDLE_DIVIDER_CLASS =
-  "before:pointer-events-none before:absolute before:-inset-x-px before:top-0 before:h-6 before:rounded-t-[20px] before:border-border before:border-t-2 before:content-['']";
-
-/**
  * Remate superior del footer: espejo del header. La línea del footer sube en
  * las dos puntas hasta encontrarse con los bordes laterales del contenedor.
  */

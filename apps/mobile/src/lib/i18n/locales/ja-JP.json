@@ -79,5 +79,12 @@
   "No se pudo abrir el navegador": "ブラウザを開けませんでした",
   "Saltar intro": "イントロをスキップ",
   "Saltar resumen": "あらすじをスキップ",
-  "Saltar créditos": "クレジットをスキップ"
+  "Saltar créditos": "クレジットをスキップ",
+  "Restablecer PIN": "PINを再設定",
+  "Te enviamos un código al correo de tu cuenta.": "アカウントのメールにコードを送信しました。",
+  "Escribe tu PIN nuevo.": "新しいPINを入力してください。",
+  "PIN nuevo": "新しいPIN",
+  "Guardar PIN": "PINを保存",
+  "Enviando código...": "コードを送信中...",
+  "Este perfil no tiene PIN": "このプロフィールにはPINがありません"
 }
