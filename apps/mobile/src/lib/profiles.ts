@@ -254,3 +254,52 @@ export async function confirmPinReset(code: string): Promise<boolean> {
   );
   return Boolean(r?.ok);
 }
+
+/**
+ * Send an OTP to the account email to reset one profile's lock PIN
+ * ("¿Olvidaste tu PIN?" on the lock screen).
+ */
+export async function requestProfilePinReset(id: string): Promise<void> {
+  await apiFetch(`/api/onevid-profiles/${id}/pin-reset/request`, {
+    method: 'POST',
+  });
+}
+
+/**
+ * Check the OTP WITHOUT consuming it. The reset screen asks for the new PIN
+ * only after this returns true; the confirm call then consumes the code.
+ */
+export async function verifyProfilePinResetCode(
+  id: string,
+  code: string,
+): Promise<boolean> {
+  try {
+    const r = await apiFetch<{ ok: boolean }>(
+      `/api/onevid-profiles/${id}/pin-reset/verify`,
+      { method: 'POST', body: JSON.stringify({ code }) },
+    );
+    return Boolean(r?.ok);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Confirm the OTP and write a NEW PIN for that profile. The backend mints the
+ * profile token, which we store exactly like after a successful PIN entry.
+ */
+export async function confirmProfilePinReset(
+  id: string,
+  code: string,
+  pin: string,
+): Promise<boolean> {
+  const r = await apiFetch<{ ok: boolean; token?: string }>(
+    `/api/onevid-profiles/${id}/pin-reset/confirm`,
+    { method: 'POST', body: JSON.stringify({ code, pin }) },
+  );
+  if (r?.ok && typeof r.token === 'string' && r.token) {
+    setActiveProfileToken(r.token);
+    await SecureStore.setItemAsync(profileTokenKey(id), r.token);
+  }
+  return Boolean(r?.ok);
+}

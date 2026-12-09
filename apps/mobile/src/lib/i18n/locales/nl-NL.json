@@ -79,5 +79,12 @@
   "No se pudo abrir el navegador": "Kon de browser niet openen",
   "Saltar intro": "Intro overslaan",
   "Saltar resumen": "Samenvatting overslaan",
-  "Saltar créditos": "Aftiteling overslaan"
+  "Saltar créditos": "Aftiteling overslaan",
+  "Restablecer PIN": "PIN opnieuw instellen",
+  "Te enviamos un código al correo de tu cuenta.": "We hebben een code naar het e-mailadres van je account gestuurd.",
+  "Escribe tu PIN nuevo.": "Voer je nieuwe pincode in.",
+  "PIN nuevo": "Nieuwe pincode",
+  "Guardar PIN": "Pincode opslaan",
+  "Enviando código...": "Code wordt verzonden...",
+  "Este perfil no tiene PIN": "Dit profiel heeft geen pincode"
 }

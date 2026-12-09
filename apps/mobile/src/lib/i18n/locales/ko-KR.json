@@ -79,5 +79,12 @@
   "No se pudo abrir el navegador": "브라우저를 열 수 없습니다",
   "Saltar intro": "인트로 건너뛰기",
   "Saltar resumen": "요약 건너뛰기",
-  "Saltar créditos": "크레딧 건너뛰기"
+  "Saltar créditos": "크레딧 건너뛰기",
+  "Restablecer PIN": "PIN 재설정",
+  "Te enviamos un código al correo de tu cuenta.": "계정 이메일로 코드를 보냈습니다.",
+  "Escribe tu PIN nuevo.": "새 PIN을 입력하세요.",
+  "PIN nuevo": "새 PIN",
+  "Guardar PIN": "PIN 저장",
+  "Enviando código...": "코드 전송 중...",
+  "Este perfil no tiene PIN": "이 프로필에는 PIN이 없습니다"
 }

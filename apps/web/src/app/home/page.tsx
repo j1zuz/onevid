@@ -128,6 +128,7 @@ export default async function OneVidPage({
           avatar: oneVidProfile.avatar,
           isKids: oneVidProfile.isKids,
           pinHash: oneVidProfile.pinHash,
+          language: oneVidProfile.language,
         })
         .from(oneVidProfile)
         .where(eq(oneVidProfile.userId, userId))

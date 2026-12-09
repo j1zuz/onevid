@@ -79,5 +79,12 @@
   "No se pudo abrir el navegador": "ब्राउज़र नहीं खोल सका",
   "Saltar intro": "इंट्रो छोड़ें",
   "Saltar resumen": "रीकैप छोड़ें",
-  "Saltar créditos": "क्रेडिट छोड़ें"
+  "Saltar créditos": "क्रेडिट छोड़ें",
+  "Restablecer PIN": "PIN रीसेट करें",
+  "Te enviamos un código al correo de tu cuenta.": "हमने आपके खाते के ईमेल पर एक कोड भेजा है।",
+  "Escribe tu PIN nuevo.": "अपना नया PIN दर्ज करें।",
+  "PIN nuevo": "नया PIN",
+  "Guardar PIN": "PIN सहेजें",
+  "Enviando código...": "कोड भेजा जा रहा है...",
+  "Este perfil no tiene PIN": "इस प्रोफ़ाइल में PIN नहीं है"
 }

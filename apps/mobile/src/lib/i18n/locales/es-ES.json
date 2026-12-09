@@ -127,5 +127,12 @@
   "No se pudo abrir el navegador": "No se pudo abrir el navegador",
   "Saltar intro": "Saltar intro",
   "Saltar resumen": "Saltar resumen",
-  "Saltar créditos": "Saltar créditos"
+  "Saltar créditos": "Saltar créditos",
+  "Restablecer PIN": "Restablecer PIN",
+  "Te enviamos un código al correo de tu cuenta.": "Te enviamos un código al correo de tu cuenta.",
+  "Escribe tu PIN nuevo.": "Escribe tu PIN nuevo.",
+  "PIN nuevo": "PIN nuevo",
+  "Guardar PIN": "Guardar PIN",
+  "Enviando código...": "Enviando código...",
+  "Este perfil no tiene PIN": "Este perfil no tiene PIN"
 }

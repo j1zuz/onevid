@@ -117,6 +117,7 @@ export default async function AccountPage({
         avatar: oneVidProfile.avatar,
         isKids: oneVidProfile.isKids,
         pinHash: oneVidProfile.pinHash,
+        language: oneVidProfile.language,
       })
       .from(oneVidProfile)
       .where(eq(oneVidProfile.userId, session.user.id))

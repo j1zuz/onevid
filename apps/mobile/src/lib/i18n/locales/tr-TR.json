@@ -79,5 +79,12 @@
   "No se pudo abrir el navegador": "Tarayıcı açılamadı",
   "Saltar intro": "İntroyu atla",
   "Saltar resumen": "Özeti atla",
-  "Saltar créditos": "Jeneriği atla"
+  "Saltar créditos": "Jeneriği atla",
+  "Restablecer PIN": "PIN'i sıfırla",
+  "Te enviamos un código al correo de tu cuenta.": "Hesabının e-postasına bir kod gönderdik.",
+  "Escribe tu PIN nuevo.": "Yeni PIN'ini gir.",
+  "PIN nuevo": "Yeni PIN",
+  "Guardar PIN": "PIN'i kaydet",
+  "Enviando código...": "Kod gönderiliyor...",
+  "Este perfil no tiene PIN": "Bu profilin PIN'i yok"
 }

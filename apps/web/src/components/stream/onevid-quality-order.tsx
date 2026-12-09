@@ -30,14 +30,21 @@ function move(order: QualityPref[], index: number, delta: number): QualityPref[]
  * la TV — y como la fuente que abre el reproductor es la primera de la lista,
  * este orden decide también con qué calidad arranca cada título.
  */
-export function OneVidQualityOrder() {
+export function OneVidQualityOrder({
+  profileId,
+}: {
+  profileId?: string;
+} = {}) {
   const [order, setOrder] = useState<QualityPref[]>(DEFAULT_QUALITY_ORDER);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/onevid-quality", { signal: controller.signal })
+    fetch("/api/onevid-quality", {
+      headers: profileId ? { "X-Profile-Id": profileId } : undefined,
+      signal: controller.signal,
+    })
       .then((res) =>
         res.ok
           ? (res.json() as Promise<{ order?: QualityPref[] }>)
@@ -58,7 +65,7 @@ export function OneVidQualityOrder() {
         setLoading(false);
       });
     return () => controller.abort();
-  }, []);
+  }, [profileId]);
 
   function update(next: QualityPref[]) {
     setOrder(next);
@@ -69,7 +76,10 @@ export function OneVidQualityOrder() {
     try {
       const res = await fetch("/api/onevid-quality", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(profileId ? { "X-Profile-Id": profileId } : {}),
+        },
         body: JSON.stringify({ order }),
       });
       if (!res.ok) {

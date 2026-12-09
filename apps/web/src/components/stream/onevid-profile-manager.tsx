@@ -11,11 +11,34 @@ import {
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { Switch } from "@workspace/ui/components/switch";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@workspace/ui/components/tooltip";
 import { cn } from "@workspace/ui/lib/utils";
-import { LockIcon, PencilIcon, PlusIcon, TrashIcon } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import {
+  ArrowLeftIcon,
+  ChartColumnIcon,
+  CircleHelpIcon,
+  CheckIcon,
+  DownloadIcon,
+  GaugeIcon,
+  GlobeIcon,
+  LockIcon,
+  PencilIcon,
+  PlusIcon,
+  TrashIcon,
+  UnlockIcon,
+} from "lucide-react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
+import { SUPPORTED_LANGUAGES } from "@/lib/languages";
 import { useTranslation } from "@/lib/onevid-i18n-context";
+import { OfflineDownloadsManager } from "./offline-downloads-manager";
+import { OneVidQualityOrder } from "./onevid-quality-order";
+import { OneVidStats } from "./onevid-stats";
 import {
   avatarImageSrc,
   OneVidProfileAvatar,
@@ -58,6 +81,28 @@ function errorMessage(
     default:
       return t("Ocurrió un error");
   }
+}
+
+function ProfileSettingRow({
+  icon,
+  label,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className="flex w-full items-center gap-3 rounded-md border border-transparent px-0 py-2 text-left transition-colors hover:text-primary"
+      data-dpad-focusable
+      onClick={onClick}
+      type="button"
+    >
+      {icon}
+      <span className="flex-1 text-sm">{label}</span>
+    </button>
+  );
 }
 
 function AvatarPicker({
@@ -300,6 +345,8 @@ function AuthPinField({
 
 interface OneVidProfileManagerProps {
   initialEditId?: string | null;
+  /** Renderiza la lista/edición en la página, sin diálogo (vista "Perfiles"). */
+  inline?: boolean;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 }
@@ -310,8 +357,9 @@ export function OneVidProfileManager({
   // Opens straight into editing this profile (e.g. tapped from the "¿Quién
   // está viendo?" gate in edit mode) instead of the plain list view.
   initialEditId,
+  inline = false,
 }: OneVidProfileManagerProps) {
-  const { t: rawT } = useTranslation();
+  const { t: rawT, language } = useTranslation();
   const t = (key: string, options?: Record<string, unknown>) =>
     rawT(key as never, options as never) as unknown as string;
   const {
@@ -349,6 +397,11 @@ export function OneVidProfileManager({
 
   // Confirmación de eliminación inline
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // Ajustes que viven DENTRO del perfil (estadísticas, calidad, descargas,
+  // idioma). Se abren en el mismo diálogo, en lugar de en Configuración.
+  const [profileView, setProfileView] = useState<
+    "stats" | "quality" | "downloads" | "language" | null
+  >(null);
 
   const authArg = () => (managePinRequired ? authPin : undefined);
   // Cuando el principal está bloqueado, exigimos un PIN de 4 dígitos.
@@ -379,6 +432,7 @@ export function OneVidProfileManager({
       setCreating(false);
       setEditingId(null);
       setDeletingId(null);
+      setProfileView(null);
       setNewName("");
       setNewAvatar("blue");
       setNewKids(false);
@@ -422,6 +476,7 @@ export function OneVidProfileManager({
   }
 
   function startEdit(p: OneVidProfile) {
+    setProfileView(null);
     setPinActionStarted(false);
     setEditingId(p.id);
     setEditName(p.name);
@@ -464,6 +519,13 @@ export function OneVidProfileManager({
     }
   }
 
+  async function handleSaveLanguage(id: string, code: string) {
+    setBusy(true);
+    const result = await updateProfile(id, { language: code }, authArg());
+    setBusy(false);
+    handleResult(result, t("Idioma actualizado"));
+  }
+
   async function handleRemoveLock(id: string) {
     setBusy(true);
     const result = await updateProfile(id, { lockPin: null }, authArg());
@@ -499,9 +561,9 @@ export function OneVidProfileManager({
     ? profiles.filter((p) => p.id === singleId)
     : profiles;
 
-  return (
-    <Dialog onOpenChange={handleOpenChange} open={open}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
+  const body = (
+    <>
+      {!inline && (
         <DialogHeader>
           <DialogTitle>
             {focused ? t("Editar perfil") : t("Administrar perfiles")}
@@ -512,6 +574,7 @@ export function OneVidProfileManager({
             </DialogDescription>
           )}
         </DialogHeader>
+      )}
 
         {/* Profile list */}
         <ul className="flex flex-col gap-2">
@@ -520,19 +583,88 @@ export function OneVidProfileManager({
               return (
                 <li className="rounded-lg border bg-muted/30 p-5" key={p.id}>
                   <div className="flex flex-col gap-5">
-                    <div className="flex items-center gap-3">
-                      <AvatarPicker
-                        onChange={setEditAvatar}
-                        value={editAvatar}
-                      />
-                      <Input
-                        className="h-9 w-auto min-w-[6ch] max-w-full [field-sizing:content] px-3 text-sm"
-                        maxLength={MAX_PROFILE_NAME}
-                        onChange={(e) => setEditName(e.target.value)}
-                        value={editName}
-                      />
+                    {/* Tres columnas: avatar+nombre | PIN | interruptor. El
+                        PIN queda centrado en la fila, no pegado al nombre. */}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <AvatarPicker
+                          onChange={setEditAvatar}
+                          value={editAvatar}
+                        />
+                        <Input
+                          className="h-9 w-auto min-w-[6ch] max-w-full [field-sizing:content] px-3 text-sm"
+                          maxLength={MAX_PROFILE_NAME}
+                          onChange={(e) => setEditName(e.target.value)}
+                          value={editName}
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger
+                              aria-label={
+                                editHadPin
+                                  ? t("Cambiar PIN del perfil")
+                                  : t("PIN del perfil (opcional)")
+                              }
+                              className="flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                              data-dpad-focusable
+                              type="button"
+                            >
+                              <CircleHelpIcon className="size-4" />
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              {t("PIN de 4 dígitos que bloquea el perfil.")}
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                        <div className="relative">
+                          <Input
+                            aria-label={
+                              editHadPin
+                                ? t("Cambiar PIN del perfil")
+                                : t("PIN del perfil (opcional)")
+                            }
+                            autoComplete="off"
+                            className="h-9 w-36 pr-10 text-sm"
+                            id="edit-lock-pin"
+                            inputMode="numeric"
+                            maxLength={4}
+                            onChange={(e) => {
+                              setEditLockPin(e.target.value);
+                              setPinActionStarted(true);
+                            }}
+                            placeholder="••••"
+                            type="password"
+                            value={editLockPin}
+                          />
+                          {/* Quitar el bloqueo: acción destructiva, va como
+                              candado abierto dentro del propio campo para no
+                              competir con Guardar/Cancelar. */}
+                          {editHadPin && (
+                            <button
+                              aria-label={t("Quitar bloqueo")}
+                              className="absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                              data-dpad-focusable
+                              disabled={busy}
+                              onClick={() => {
+                                if (authPin.length < 4) {
+                                  setPinActionStarted(true);
+                                  toast(t("Escribe el PIN de control parental"));
+                                  return;
+                                }
+                                handleRemoveLock(p.id);
+                              }}
+                              title={t("Quitar bloqueo")}
+                              type="button"
+                            >
+                              <UnlockIcon className="size-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
                       <label
-                        className="ml-auto flex shrink-0 items-center gap-2.5 text-xs"
+                        className="flex shrink-0 items-center gap-2.5 text-xs"
                         htmlFor="edit-kids"
                       >
                         <Switch
@@ -543,46 +675,6 @@ export function OneVidProfileManager({
                         {t("Perfil infantil")}
                       </label>
                     </div>
-                    <div className="mt-2 flex flex-col gap-2.5">
-                      <Label className="text-xs" htmlFor="edit-lock-pin">
-                        {editHadPin
-                          ? t("Cambiar PIN del perfil (4 dígitos)")
-                          : t("PIN del perfil (4 dígitos, opcional)")}
-                      </Label>
-                      <div className="flex items-center gap-3">
-                        <Input
-                          autoComplete="off"
-                          className="h-9 w-32 text-sm"
-                          id="edit-lock-pin"
-                          inputMode="numeric"
-                          maxLength={4}
-                          onChange={(e) => {
-                            setEditLockPin(e.target.value);
-                            setPinActionStarted(true);
-                          }}
-                          placeholder="••••"
-                          type="password"
-                          value={editLockPin}
-                        />
-                        {editHadPin && (
-                          <Button
-                            disabled={busy}
-                            onClick={() => {
-                              if (authPin.length < 4) {
-                                setPinActionStarted(true);
-                                toast(t("Escribe el PIN de control parental"));
-                                return;
-                              }
-                              handleRemoveLock(p.id);
-                            }}
-                            size="sm"
-                            variant="ghost"
-                          >
-                            {t("Quitar bloqueo")}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
                     {managePinRequired &&
                     (pinActionStarted || editLockPin.length > 0) ? (
                       <AuthPinField
@@ -592,6 +684,13 @@ export function OneVidProfileManager({
                         value={authPin}
                       />
                     ) : null}
+                    {/* Guardar/Cancelar solo cuando hay algo que guardar:
+                        con el formulario intacto estorbaban y parecían
+                        obligatorios. */}
+                    {editName.trim() !== p.name ||
+                    editAvatar !== p.avatar ||
+                    editKids !== p.isKids ||
+                    editLockPin.length > 0 ? (
                     <div className="flex gap-3 pt-1">
                       <Button
                         className="btn-primary"
@@ -622,6 +721,81 @@ export function OneVidProfileManager({
                         {t("Cancelar")}
                       </Button>
                     </div>
+                    ) : null}
+
+                    {/* Ajustes propios del perfil, dentro de la misma card. */}
+                    {profileView ? (
+                      <div className="flex flex-col gap-3">
+                        <Button
+                          className="self-start"
+                          data-dpad-focusable
+                          onClick={() => setProfileView(null)}
+                          size="sm"
+                          variant="outline"
+                        >
+                          <ArrowLeftIcon className="size-3.5" />
+                          {t("Volver")}
+                        </Button>
+                        {profileView === "stats" && (
+                          <OneVidStats profileId={p.id} />
+                        )}
+                        {profileView === "quality" && (
+                          <OneVidQualityOrder profileId={p.id} />
+                        )}
+                        {profileView === "downloads" && (
+                          <OfflineDownloadsManager />
+                        )}
+                        {profileView === "language" && (
+                          <div className="flex flex-col gap-1">
+                            {SUPPORTED_LANGUAGES.map((lang) => {
+                              const current = p.language ?? language;
+                              return (
+                                <button
+                                  className="flex w-full items-center gap-3 rounded-md border border-transparent px-0 py-2 text-left text-sm transition-colors hover:text-primary"
+                                  data-dpad-focusable
+                                  key={lang.code}
+                                  onClick={() =>
+                                    handleSaveLanguage(p.id, lang.code)
+                                  }
+                                  type="button"
+                                >
+                                  <span className="flex-1">{lang.label}</span>
+                                  {current === lang.code && (
+                                    <CheckIcon className="size-4 text-primary" />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-1">
+                        <p className="text-muted-foreground text-xs">
+                          {t("Ajustes del perfil")}
+                        </p>
+                        <ProfileSettingRow
+                          icon={<ChartColumnIcon className="size-4" />}
+                          label={t("Estadísticas")}
+                          onClick={() => setProfileView("stats")}
+                        />
+                        <ProfileSettingRow
+                          icon={<GaugeIcon className="size-4" />}
+                          label={t("Calidad de video")}
+                          onClick={() => setProfileView("quality")}
+                        />
+                        <ProfileSettingRow
+                          icon={<DownloadIcon className="size-4" />}
+                          label={t("Descargas sin conexión")}
+                          onClick={() => setProfileView("downloads")}
+                        />
+                        <ProfileSettingRow
+                          icon={<GlobeIcon className="size-4" />}
+                          label={t("Idioma")}
+                          onClick={() => setProfileView("language")}
+                        />
+                      </div>
+                    )}
                   </div>
                 </li>
               );
@@ -786,6 +960,17 @@ export function OneVidProfileManager({
               {t("Crear perfil")}
             </Button>
           ))}
+    </>
+  );
+
+  if (inline) {
+    return <div className="flex flex-col gap-3">{body}</div>;
+  }
+
+  return (
+    <Dialog onOpenChange={handleOpenChange} open={open}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
+        {body}
       </DialogContent>
     </Dialog>
   );

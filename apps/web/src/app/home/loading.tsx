@@ -1,5 +1,5 @@
 import { Skeleton } from "@workspace/ui/components/skeleton";
-import { HEADER_BOTTOM_CORNERS_CLASS, HEADER_MIDDLE_DIVIDER_CLASS } from "@/lib/header-frame-classes";
+import { HEADER_BOTTOM_CORNERS_CLASS } from "@/lib/header-frame-classes";
 import {
   POSTER_ROW_CLASS,
   POSTER_ROW_ITEM_CLASS,
@@ -41,10 +41,10 @@ function HeaderSkeleton() {
         <Skeleton className="size-8 rounded-full" />
       </div>
       {/* Móvil: las pestañas pasan a una segunda fila a todo el ancho,
-          igual que en onevid-header.tsx (max-sm:order-3). El `-mx-4` lleva el
-          borde superior hasta los bordes del contenedor, no solo al padding. */}
+          igual que en onevid-header.tsx (max-sm:order-3). Sin línea superior,
+          igual que el header real. */}
       <div
-        className={`-mx-4 relative flex w-[calc(100%+2rem)] items-center justify-between px-4 pt-2 sm:hidden ${HEADER_MIDDLE_DIVIDER_CLASS}`}
+        className="-mx-4 relative flex w-[calc(100%+2rem)] items-center justify-between px-4 pt-2 sm:hidden"
       >
         <Skeleton className="h-7 w-12 rounded-full" />
         <Skeleton className="h-7 w-16 rounded-full" />

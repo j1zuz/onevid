@@ -29,6 +29,7 @@ export async function GET(request: Request) {
       avatar: oneVidProfile.avatar,
       isKids: oneVidProfile.isKids,
       pinHash: oneVidProfile.pinHash,
+      language: oneVidProfile.language,
       createdAt: oneVidProfile.createdAt,
     })
     .from(oneVidProfile)

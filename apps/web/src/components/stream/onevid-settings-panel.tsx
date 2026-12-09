@@ -1,12 +1,11 @@
 "use client";
 
+import { Button } from "@workspace/ui/components/button";
 import {
   ArrowLeftIcon,
   ChartColumnIcon,
   CheckIcon,
   ChevronRightIcon,
-  CircleCheckIcon,
-  CircleXIcon,
   DownloadIcon,
   GaugeIcon,
   GlobeIcon,
@@ -23,7 +22,7 @@ import {
   SetupStepper,
 } from "@/components/stepper-onevid";
 import { SUPPORTED_LANGUAGES, type SupportedLanguage } from "@/lib/languages";
-import { DEBRID_PROVIDER_NAMES, type DebridStatus } from "@/lib/debrid";
+import type { DebridStatus } from "@/lib/debrid";
 import type { OneVidFeedRow } from "@/lib/onevid-feed";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 import { OfflineDownloadsManager } from "./offline-downloads-manager";
@@ -103,22 +102,6 @@ function InfoRow({
   );
 }
 
-function StatusBadge({ ok }: { ok: boolean }) {
-  const { t: rawT } = useTranslation();
-  const t = (key: string) => rawT(key as never);
-  return ok ? (
-    <span className="inline-flex items-center gap-1 text-primary text-xs">
-      <CircleCheckIcon className="size-3.5" />
-      {t("Conectado")}
-    </span>
-  ) : (
-    <span className="inline-flex items-center gap-1 text-muted-foreground text-xs">
-      <CircleXIcon className="size-3.5" />
-      {t("Sin conectar")}
-    </span>
-  );
-}
-
 /**
  * Vista "Cuenta": solo muestra información (nombre, email, estado de
  * proveedores debrid / complementos). Para CONFIGURAR esas mismas cosas está
@@ -126,46 +109,18 @@ function StatusBadge({ ok }: { ok: boolean }) {
  * otra de acción.
  */
 function AccountInfoView({
-  addonsCount,
-  debrid,
   userEmail,
   userName,
 }: {
-  addonsCount: number;
-  debrid: DebridStatus;
   userEmail: string;
   userName: string;
 }) {
   const { t: rawT } = useTranslation();
   const t = (key: string) => rawT(key as never);
-  const active = DEBRID_PROVIDER_NAMES[debrid.provider];
   return (
     <div className="flex flex-col gap-1.5">
       <InfoRow label={t("Nombre")} value={userName} />
       <InfoRow label={t("Correo")} value={userEmail} />
-      <InfoRow
-        label="TorBox"
-        value={
-          <span className="inline-flex items-center gap-2">
-            <StatusBadge ok={debrid.hasTorbox} />
-          </span>
-        }
-      />
-      <InfoRow
-        label="Real-Debrid"
-        value={
-          <span className="inline-flex items-center gap-2">
-            <StatusBadge ok={debrid.hasRealDebrid} />
-          </span>
-        }
-      />
-      <InfoRow
-        label={t("Proveedor debrid")}
-        value={
-          debrid.hasTorbox || debrid.hasRealDebrid ? active : t("Sin conectar")
-        }
-      />
-      <InfoRow label={t("Complementos")} value={addonsCount} />
     </div>
   );
 }
@@ -177,64 +132,23 @@ function AccountInfoView({
  * y en el gate "¿Quién está viendo?" (onevid-profile-gate.tsx), no acá.
  */
 function ProfilesView() {
-  const { t: rawT } = useTranslation();
-  const t = (key: string) => rawT(key as never);
-  const { max, profiles } = useOneVidProfiles();
   const router = useRouter();
   const searchParams = useSearchParams();
-  // `?manage=<id>` (ej. llegando desde el modo "Administrar perfiles" del
-  // gate "¿Quién está viendo?") abre directo la edición de ese perfil acá.
+  // `?manage=<id>` (ej. llegando desde el dropdown del avatar) abre directo la
+  // edición de ese perfil.
   const manageId = searchParams.get("manage");
-  const [editId, setEditId] = useState<string | null>(manageId);
-  const [adding, setAdding] = useState(false);
-
-  function handleDialogOpenChange(open: boolean) {
-    if (!open) {
-      setEditId(null);
-      setAdding(false);
-      if (manageId) {
-        router.replace("/home/account?view=profiles");
-      }
-    }
-  }
 
   return (
-    <>
-      <div className="flex flex-col gap-1">
-        {profiles.map((p) => (
-          <button
-            className="flex w-full items-center gap-3 rounded-md border border-transparent px-3 py-2 text-left transition-colors hover:bg-muted"
-            data-dpad-focusable
-            key={p.id}
-            onClick={() => setEditId(p.id)}
-            type="button"
-          >
-            <OneVidProfileAvatar
-              avatar={p.avatar}
-              className="size-8 text-xs"
-              name={p.name}
-            />
-            <span className="flex-1 truncate text-sm">{p.name}</span>
-            {p.hasPin && <LockIcon className="size-3.5 text-muted-foreground" />}
-            <ChevronRightIcon className="size-4 text-muted-foreground" />
-          </button>
-        ))}
-      </div>
-
-      {profiles.length < max && (
-        <SettingsRow
-          icon={<PlusIcon className="size-4" />}
-          label={t("Agregar perfil")}
-          onClick={() => setAdding(true)}
-        />
-      )}
-
-      <OneVidProfileManager
-        initialEditId={editId}
-        onOpenChange={handleDialogOpenChange}
-        open={editId !== null || adding}
-      />
-    </>
+    <OneVidProfileManager
+      initialEditId={manageId}
+      inline
+      onOpenChange={(open) => {
+        if (!open && manageId) {
+          router.replace("/home/account?view=profiles");
+        }
+      }}
+      open
+    />
   );
 }
 
@@ -269,34 +183,9 @@ export function OneVidSettingsPanel({
           onClick={() => setView("account")}
         />
         <SettingsRow
-          icon={<ChartColumnIcon className="size-4" />}
-          label={t("Perfil")}
-          onClick={() => setView("profile")}
-        />
-        <SettingsRow
-          icon={<SettingsIcon className="size-4" />}
-          label={t("Configuración")}
-          onClick={() => setView("catalog")}
-        />
-        <SettingsRow
           icon={<UsersIcon className="size-4" />}
-          label={t("Administrar perfiles")}
+          label={t("Perfiles")}
           onClick={() => setView("profiles")}
-        />
-        <SettingsRow
-          icon={<GaugeIcon className="size-4" />}
-          label={t("Calidad de video")}
-          onClick={() => setView("quality")}
-        />
-        <SettingsRow
-          icon={<DownloadIcon className="size-4" />}
-          label={t("Descargas sin conexión")}
-          onClick={() => setView("downloads")}
-        />
-        <SettingsRow
-          icon={<GlobeIcon className="size-4" />}
-          label={t("Idioma")}
-          onClick={() => setView("language")}
         />
       </div>
     );
@@ -304,23 +193,36 @@ export function OneVidSettingsPanel({
 
   return (
     <div className="flex flex-col gap-3">
-      <button
-        className="flex items-center gap-1.5 self-start text-muted-foreground text-xs hover:text-foreground"
+      <Button
+        className="self-start"
         data-dpad-focusable
         onClick={() => setView("home")}
-        type="button"
+        size="sm"
+        variant="outline"
       >
         <ArrowLeftIcon className="size-3.5" />
         {t("Volver")}
-      </button>
+      </Button>
 
       {view === "account" && (
-        <AccountInfoView
-          addonsCount={initialAddons.length}
-          debrid={debrid}
-          userEmail={userEmail}
-          userName={userName}
-        />
+        <div className="flex flex-col gap-3">
+          <AccountInfoView
+            userEmail={userEmail}
+            userName={userName}
+          />
+          {/* La configuración (debrid, complementos y filas del feed) vive
+              dentro de Cuenta: era una sección aparte sin motivo. */}
+          <div className="mt-2 flex flex-col gap-3">
+            <SetupStepper
+              debrid={debrid}
+              discoverRows={discoverRows}
+              feedConfigured={feedConfigured}
+              feedRows={feedRows}
+              initialAddons={initialAddons}
+              setupCompleted={setupCompleted}
+            />
+          </div>
+        </div>
       )}
 
       {view === "profile" && <OneVidStats />}

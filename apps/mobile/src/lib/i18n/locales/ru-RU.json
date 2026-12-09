@@ -79,5 +79,12 @@
   "No se pudo abrir el navegador": "Не удалось открыть браузер",
   "Saltar intro": "Пропустить интро",
   "Saltar resumen": "Пропустить пересказ",
-  "Saltar créditos": "Пропустить титры"
+  "Saltar créditos": "Пропустить титры",
+  "Restablecer PIN": "Сбросить PIN",
+  "Te enviamos un código al correo de tu cuenta.": "Мы отправили код на почту вашей учётной записи.",
+  "Escribe tu PIN nuevo.": "Введите новый PIN.",
+  "PIN nuevo": "Новый PIN",
+  "Guardar PIN": "Сохранить PIN",
+  "Enviando código...": "Отправка кода...",
+  "Este perfil no tiene PIN": "У этого профиля нет PIN"
 }

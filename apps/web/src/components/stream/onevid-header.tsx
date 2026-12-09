@@ -23,7 +23,7 @@ import {
   SEARCH_INPUT_ID,
   SEARCH_STORAGE_KEY,
 } from "@/lib/search-storage";
-import { HEADER_BOTTOM_CORNERS_CLASS, HEADER_MIDDLE_DIVIDER_CLASS } from "@/lib/header-frame-classes";
+import { HEADER_BOTTOM_CORNERS_CLASS } from "@/lib/header-frame-classes";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 import type { FeedSurface, OneVidFeedRow } from "@/lib/onevid-feed";
 import type { MediaMeta } from "@/lib/tmdb";
@@ -395,12 +395,10 @@ export function OneVidHeader({
           "relative flex min-w-0 items-center gap-0.5 overflow-x-auto",
           // Móvil: las pestañas pasan a una segunda línea a todo el ancho, así
           // "Biblioteca" no queda cortada detrás del avatar. En sm+ vuelven a
-          // compartir la fila con el logo y los controles. La línea superior
-          // tiene las mismas puntas hacia abajo que el remate del header.
+          // compartir la fila con el logo y los controles. Sin línea superior:
+          // en móvil las pestañas van sin borde, solo separadas por el espacio.
           "max-sm:order-3 max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:justify-between max-sm:px-4 max-sm:pt-2",
           "sm:w-auto sm:justify-start sm:gap-1 sm:pt-0",
-          HEADER_MIDDLE_DIVIDER_CLASS,
-          "sm:before:hidden",
         )}
       >
         {SURFACE_TABS.map((tab) => (

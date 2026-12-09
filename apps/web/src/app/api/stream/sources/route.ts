@@ -17,8 +17,11 @@ import {
 } from "@/lib/addons/onevid";
 import type { ParsedStreamRef } from "@/lib/addons/types";
 import { auth } from "@/lib/auth";
-import { activeProfileIsKids } from "@/lib/onevid-profile";
-import { oneVid, oneVidAddon } from "@/lib/auth-schema";
+import {
+  activeProfileIdFromRequest,
+  activeProfileIsKids,
+} from "@/lib/onevid-profile";
+import { oneVid, oneVidAddon, oneVidProfile } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
 import {
   type DebridProvider,
@@ -64,7 +67,10 @@ interface UserContext {
   tmdbToken: string | null;
 }
 
-async function loadUserContext(userId: string): Promise<UserContext> {
+async function loadUserContext(
+  userId: string,
+  profileId: string | null
+): Promise<UserContext> {
   const [row] = await db
     .select({
       debridProvider: oneVid.debridProvider,
@@ -75,6 +81,23 @@ async function loadUserContext(userId: string): Promise<UserContext> {
     .from(oneVid)
     .where(eq(oneVid.userId, userId))
     .limit(1);
+
+  // El orden de calidad puede ser propio del perfil activo; si no tiene uno
+  // guardado, manda el de la cuenta (compatibilidad).
+  let profileOrder: QualityPref[] | null = null;
+  if (profileId) {
+    const [profile] = await db
+      .select({ order: oneVidProfile.streamQualityOrder })
+      .from(oneVidProfile)
+      .where(
+        and(
+          eq(oneVidProfile.id, profileId),
+          eq(oneVidProfile.userId, userId)
+        )
+      )
+      .limit(1);
+    profileOrder = profile?.order ?? null;
+  }
 
   const hasTorbox = Boolean(readTorboxKey(row?.torboxApiKey));
   const hasRealDebrid = Boolean(readRealDebridKey(row?.realDebridApiKey));
@@ -90,7 +113,7 @@ async function loadUserContext(userId: string): Promise<UserContext> {
   return {
     debridProvider,
     tmdbToken: getTmdbReadToken(),
-    qualityPref: normalizeQualityPref(row?.streamQualityOrder),
+    qualityPref: normalizeQualityPref(profileOrder ?? row?.streamQualityOrder),
   };
 }
 
@@ -201,7 +224,10 @@ export async function POST(request: Request) {
           { status: 404 }
         );
       }
-      const ctx = await loadUserContext(session.user.id);
+      const ctx = await loadUserContext(
+        session.user.id,
+        activeProfileIdFromRequest(request)
+      );
       const { sources, addonErrors } = await fetchOwnIdSources({
         addon: withAddonToken(addon),
         debridProvider: ctx.debridProvider,
@@ -238,7 +264,7 @@ export async function POST(request: Request) {
         })
         .from(oneVidAddon)
         .where(eq(oneVidAddon.userId, session.user.id)),
-      loadUserContext(session.user.id),
+      loadUserContext(session.user.id, activeProfileIdFromRequest(request)),
     ]);
     // Un addon Onevid que solo da catálogos o subtítulos no se consulta.
     const addons = installed
