@@ -104,6 +104,19 @@ export default function DiscoverTab() {
   useEffect(() => {
     if (searchResults.length > 0) prefetchMediaImages(searchResults);
   }, [searchResults]);
+  // Resultados en filas de `posterColumns` celdas con `flex: 1`. La grilla es
+  // una View normal, no un FlatList: como máximo son 40 títulos y así no se
+  // anida un VirtualizedList dentro del ScrollView. Antes era un único
+  // contenedor con `flexWrap` y celdas `flex: 1/columnas`: con base 0 Yoga las
+  // metía todas en una sola línea y las encogía a ~0 px, así que la búsqueda
+  // parecía no devolver nada.
+  const resultRows = useMemo(() => {
+    const rows: MediaMeta[][] = [];
+    for (let i = 0; i < searchResults.length; i += posterColumns) {
+      rows.push(searchResults.slice(i, i + posterColumns));
+    }
+    return rows;
+  }, [searchResults, posterColumns]);
   const searchLoading =
     searchMoviesQuery.isLoading ||
     searchSeriesQuery.isLoading ||
@@ -206,25 +219,31 @@ export default function DiscoverTab() {
               ) : null}
 
               {!searchLoading && searchResults.length > 0 ? (
-                // La búsqueda devuelve como máximo 40 títulos (20 por tipo).
-                // Una View con wrap evita anidar un VirtualizedList dentro del
-                // ScrollView y garantiza que se pinten todos los resultados.
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    flexWrap: 'wrap',
-                    gap: 12,
-                  }}
-                >
-                  {searchResults.map((item) => (
+                <View style={{ gap: 12 }}>
+                  {resultRows.map((row) => (
                     <View
-                      key={`${item.type}:${item.id}`}
-                      style={{ flex: 1 / posterColumns, minWidth: 0 }}
+                      key={row.map((item) => `${item.type}:${item.id}`).join('|')}
+                      style={{ flexDirection: 'row', gap: 12 }}
                     >
-                      <PosterCard
-                        item={item}
-                        onPress={() => handlePressItem(item)}
-                      />
+                      {row.map((item) => (
+                        <View
+                          key={`${item.type}:${item.id}`}
+                          style={{ flex: 1 }}
+                        >
+                          <PosterCard
+                            item={item}
+                            onPress={() => handlePressItem(item)}
+                          />
+                        </View>
+                      ))}
+                      {/* Relleno para que la última fila incompleta no estire
+                          sus tarjetas respecto a las demás. */}
+                      {Array.from({
+                        length: posterColumns - row.length,
+                      }).map((_, index) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: relleno estático
+                        <View key={`spacer-${index}`} style={{ flex: 1 }} />
+                      ))}
                     </View>
                   ))}
                 </View>
@@ -290,7 +309,7 @@ export default function DiscoverTab() {
 
 function SkeletonGrid({ columns = 2 }: { columns?: number }) {
   // Ancho por celda dejando ~3% de gap entre columnas.
-  const itemWidth = `${Math.floor(100 / columns) - 3}%` as `${number}%`;
+  const itemWidth = gridItemWidth(columns);
   return (
     <View
       style={{
@@ -311,6 +330,15 @@ function SkeletonGrid({ columns = 2 }: { columns?: number }) {
       ))}
     </View>
   );
+}
+
+/**
+ * Ancho de celda para una grilla con `columns` columnas y un hueco de ~3 %
+ * entre ellas. En una fila con `flexWrap` hay que fijar el ancho real: los
+ * `flex` con base 0 dejan todas las celdas en la misma línea.
+ */
+function gridItemWidth(columns: number) {
+  return `${Math.floor(100 / columns) - 3}%` as `${number}%`;
 }
 
 function interleave<T>(a: T[], b: T[]): T[] {

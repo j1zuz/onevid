@@ -214,6 +214,12 @@ export function LiveTvGuide({
   const programmeHeight = isTV ? 76 : 64;
 
   const [page, setPage] = useState(0);
+  // La búsqueda (y el cambio de categoría) acorta la lista: se vuelve a la
+  // primera página. Si no, la guía seguía en la página anterior y parecía que
+  // la búsqueda no devolvía nada.
+  useEffect(() => {
+    setPage(0);
+  }, [channels]);
   const [windowStart, setWindowStart] = useState(() =>
     getGuideWindowStart(Date.now()),
   );
