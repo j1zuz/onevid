@@ -22,7 +22,7 @@ npm install @j1zuz/onevid-sdk zod
 El paquete es solo ESM. Necesita `zod` 3.25 o superior.
 
 **Atajo para Cloudflare Workers.** Este comando crea un proyecto completo,
-con `wrangler.jsonc`, un catálogo y streams de ejemplo:
+con `cloudflare.config.ts`, un catálogo y streams de ejemplo:
 
 ```sh
 npm create onevid-addon hello-onevid
@@ -95,18 +95,29 @@ PORT=8787 bun run src/addon.ts
 
 **Cloudflare Workers**
 
-Crea `wrangler.jsonc`:
+Instala la CLI y su bundler (Wrangler sigue haciendo el build; los deploys
+salen por `cf`):
 
-```jsonc
-{
-  "name": "hello-onevid",
-  "main": "src/addon.ts",
-  "compatibility_date": "2026-01-01"
-}
+```sh
+npm install -D cf wrangler
+```
+
+Crea `cloudflare.config.ts`:
+
+```ts
+import { defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "hello-onevid",
+    entrypoint: "src/addon.ts",
+    compatibilityDate: "2026-01-01",
+  },
+});
 ```
 
 ```sh
-npx wrangler dev
+npx cf dev
 ```
 
 **Node**
@@ -243,8 +254,10 @@ Las opciones del comando están en la
 Con Cloudflare Workers:
 
 ```sh
-npx wrangler deploy
+npx cf deploy
 ```
+
+La primera vez, `cf deploy` pide iniciar sesión con `cf auth login`.
 
 El comando imprime la URL pública, por ejemplo
 `https://hello-onevid.tu-cuenta.workers.dev`. Comprueba el addon desplegado:

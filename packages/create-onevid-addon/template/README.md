@@ -12,6 +12,9 @@ Un addon del protocolo Onevid para Cloudflare Workers, hecho con
 | `npm run deploy` | Despliega el addon en Cloudflare Workers |
 | `npm run typecheck` | Comprueba los tipos |
 
+Requiere Node 22.18+ y [Cloudflare CLI](https://developers.cloudflare.com/cf/)
+(`npm run deploy` usa `cf deploy`; Wrangler queda solo como bundler de build).
+
 ## Pasos
 
 1. Cambia los datos de `TITLES` en `src/index.ts` por tu fuente de datos.

@@ -18,7 +18,12 @@ import { fileURLToPath } from "node:url";
 const TEMPLATE = join(dirname(fileURLToPath(import.meta.url)), "template");
 const PLACEHOLDER = "onevid-addon";
 /** Los archivos de la plantilla que llevan el nombre del addon. */
-const NAMED_FILES = ["package.json", "wrangler.jsonc", "src/index.ts", "README.md"];
+const NAMED_FILES = [
+  "package.json",
+  "cloudflare.config.ts",
+  "src/index.ts",
+  "README.md",
+];
 /** Mismo límite que Cloudflare Workers para el nombre de un Worker. */
 const NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
