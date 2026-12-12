@@ -191,6 +191,21 @@ export function StreamTrackPicker({
                 </div>
               </div>
             )}
+
+            {/* Con audio pero sin subtítulos el panel parecía no haber buscado
+                ninguno; el aviso deja claro que se consultaron. */}
+            {showAudio && !showSubtitles && (
+              <div aria-label="Subtítulos">
+                <h3 className="px-0.5 pb-2 font-semibold text-[0.6875rem] text-muted-foreground uppercase tracking-wide">
+                  Subtítulos
+                </h3>
+                <div className="rounded-lg border border-border/50 bg-muted/50 p-3">
+                  <p className="text-muted-foreground text-xs">
+                    Este medio no trae subtítulos disponibles.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         </DrawerContent>
       </Drawer>

@@ -348,6 +348,12 @@ export function WatchPartyChat({
     top: number;
   } | null>(null);
   const [kickTarget, setKickTarget] = useState<WatchMember | null>(null);
+  // Bordes del scroll: sin línea dura, el contenido se desvanece contra el
+  // fondo cuando hay algo más arriba o abajo (igual que en inicio).
+  const [scrollEdges, setScrollEdges] = useState({
+    atBottom: true,
+    atTop: true,
+  });
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -359,6 +365,55 @@ export function WatchPartyChat({
   const recorderTimerRef = useRef<number | null>(null);
   const recordStartedAtRef = useRef(0);
   const cancelRecordingRef = useRef(false);
+  const scrollFrameRef = useRef<number | null>(null);
+
+  const updateScrollEdges = () => {
+    const node = listRef.current;
+    if (!node) {
+      return;
+    }
+    const atTop = node.scrollTop <= 1;
+    const atBottom = node.scrollTop + node.clientHeight >= node.scrollHeight - 2;
+    setScrollEdges((current) =>
+      current.atTop === atTop && current.atBottom === atBottom
+        ? current
+        : { atBottom, atTop }
+    );
+  };
+
+  useEffect(() => {
+    const node = listRef.current;
+    if (!node) {
+      return;
+    }
+    const handleScroll = () => {
+      if (scrollFrameRef.current !== null) {
+        return;
+      }
+      scrollFrameRef.current = requestAnimationFrame(() => {
+        scrollFrameRef.current = null;
+        updateScrollEdges();
+      });
+    };
+    // El alto del contenido cambia al llegar mensajes, al cargar imágenes y al
+    // redimensionar el panel: sin el observer los degradados se quedarían
+    // pintados con el estado de un scroll que ya no es el real.
+    const observer = new ResizeObserver(updateScrollEdges);
+    node.addEventListener("scroll", handleScroll, { passive: true });
+    observer.observe(node);
+    if (node.firstElementChild) {
+      observer.observe(node.firstElementChild);
+    }
+    updateScrollEdges();
+    return () => {
+      node.removeEventListener("scroll", handleScroll);
+      observer.disconnect();
+      if (scrollFrameRef.current !== null) {
+        cancelAnimationFrame(scrollFrameRef.current);
+        scrollFrameRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const node = listRef.current;
@@ -765,13 +820,15 @@ export function WatchPartyChat({
         </Tooltip>
       </header>
 
-      <Separator />
-
       <div className="flex min-h-0 flex-1 flex-col">
+          {/* Envoltorio relativo: los degradados se montan sobre el scroll (no
+              sobre el compositor) para que el chat se desvanezca contra el
+              fondo en sus dos bordes, como el borde superior de inicio. */}
+          <div className="relative flex min-h-0 flex-1 flex-col">
           <div
             aria-live="polite"
             aria-relevant="additions"
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2 sm:px-3 sm:pb-3"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2 scrollbar-thin scrollbar-thumb-foreground/20 scrollbar-track-transparent sm:px-3 sm:pb-3"
             ref={listRef}
             role="log"
           >
@@ -1242,7 +1299,24 @@ export function WatchPartyChat({
             </div>
           </div>
 
-          <Separator />
+          {/* Bordes no lineales: arriba se desvanece hacia abajo (contenido
+              oculto por encima) y abajo hacia arriba (contenido oculto por
+              debajo). */}
+          <div
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute inset-x-0 top-0 z-10 h-10 bg-linear-to-b from-background to-transparent transition-opacity duration-150",
+              scrollEdges.atTop ? "opacity-0" : "opacity-100"
+            )}
+          />
+          <div
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute inset-x-0 bottom-0 z-10 h-10 bg-linear-to-t from-background to-transparent transition-opacity duration-150",
+              scrollEdges.atBottom ? "opacity-0" : "opacity-100"
+            )}
+          />
+          </div>
 
           <div className="flex flex-nowrap items-center justify-between gap-0.5 px-1 py-2 sm:gap-1 sm:px-2">
             {REACTIONS.map((emoji) => (
