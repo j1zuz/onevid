@@ -42,12 +42,47 @@
 }
 
 /* Los selectores de idioma y subtítulos viven en la barra superior del player
-   (`StreamTrackPicker`), junto al de medios. El botón de subtítulos del skin es
-   un simple on/off de la pista activa y, al lado del nuestro, se lee como un
-   duplicado — se oculta. Sin subtítulos incrustados no se pierde nada: nuestro
-   selector tampoco se muestra y el del skin no tendría qué activar. */
-.stream-video-player-root .media-default-skin .media-button--captions {
-  display: none;
+   (`StreamTrackPicker`), junto al de medios. El skin, al ver los `<track>` que
+   montamos, pinta su propio botón de subtítulos y su fila dentro de ajustes:
+   duplican el selector y no dejan elegir release ni sincronizar. Se ocultan
+   las dos; el control sigue siendo el nuestro. */
+.stream-video-player-root .media-default-skin .media-button--captions,
+.stream-video-player-root :is(.media-captions-button, .video-controls-captions-button),
+/* Solo la fila de subtítulos del menú: las demás filas del skin también son
+   "sub-trigger", así que se distingue por el icono (el único con un rect de
+   16×12). Calidad, audio y velocidad siguen visibles. */
+.stream-video-player-root
+  [id^="sub-trigger-"]:has(svg rect[width="16"][height="12"][x="1"][y="3"]) {
+  display: none !important;
+}
+
+/* Posición del texto de subtítulos: la misma que usaba el contenedor nativo
+   del skin (`--media-caption-track-y`), así sube cuando aparecen los controles.
+   La base queda donde estaban antes: abajo, con el margen del navegador. */
+/* El subtítulo usa las clases del tooltip del skin; solo se ajusta lo que el
+   tooltip no necesita: texto multilínea, más grande y centrado. */
+.stream-subtitle-overlay > .media-tooltip {
+  max-width: 85%;
+  padding-block: calc(var(--media-spacing) * 1.25);
+  white-space: pre-line;
+  font-size: calc(var(--media-spacing) * 5);
+  font-weight: 500;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.stream-subtitle-overlay {
+  bottom: 4%;
+  translate: 0 var(--media-caption-track-y, calc(var(--media-spacing, 4px) * -3));
+  transition: translate var(--media-caption-track-duration, 150ms) ease-out;
+}
+
+/* El texto de los subtítulos lo pinta `SubtitleOverlay` con el estilo del
+   player; el del navegador se oculta para no duplicarlo. */
+.stream-video-player-root video::cue {
+  color: transparent !important;
+  background-color: transparent !important;
+  text-shadow: none !important;
 }
 
 /* Live TV reproduce con hls.js sobre MSE, así que el <video> usa un origen

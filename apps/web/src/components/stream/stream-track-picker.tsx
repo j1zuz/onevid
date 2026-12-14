@@ -6,6 +6,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@workspace/ui/components/drawer";
+import { Skeleton } from "@workspace/ui/components/skeleton";
 import { cn } from "@workspace/ui/lib/utils";
 import { CaptionsOffIcon } from "@videojs/react/icons";
 import { CheckIcon, LanguagesIcon } from "lucide-react";
@@ -23,6 +24,8 @@ interface StreamTrackPickerProps {
   /** `null` = subtítulos desactivados. */
   activeSubtitleId: string | null;
   audioTracks: MediaTrackOption[];
+  /** La lectura de subtítulos incrustados está en curso. */
+  embeddedStatus?: "error" | "idle" | "ready" | "scanning";
   onSelectAudio: (id: string) => void;
   onSelectSubtitle: (id: string | null) => void;
   subtitleTracks: MediaTrackOption[];
@@ -78,6 +81,7 @@ export function StreamTrackPicker({
   activeAudioId,
   activeSubtitleId,
   audioTracks,
+  embeddedStatus = "idle",
   onSelectAudio,
   onSelectSubtitle,
   subtitleTracks,
@@ -163,8 +167,11 @@ export function StreamTrackPicker({
               </div>
             )}
 
-            {showSubtitles && (
-              <div aria-label="Subtítulos" role="radiogroup">
+            {(showSubtitles || embeddedStatus === "scanning") && (
+              <div
+                aria-label="Subtítulos"
+                role={showSubtitles ? "radiogroup" : undefined}
+              >
                 <h3 className="px-0.5 pb-2 font-semibold text-[0.6875rem] text-muted-foreground uppercase tracking-wide">
                   Subtítulos
                 </h3>
@@ -189,12 +196,29 @@ export function StreamTrackPicker({
                     />
                   ))}
                 </div>
+                {!showSubtitles && embeddedStatus === "scanning" ? (
+                  // Mientras se leen los subtítulos del archivo: las mismas
+                  // filas que van a aparecer, sin texto todavía.
+                  <div className="space-y-1.5">
+                    {[0, 1].map((row) => (
+                      <div
+                        className="flex w-full items-center justify-between gap-3 rounded-lg border border-border/50 p-2.5"
+                        key={row}
+                      >
+                        <Skeleton
+                          className={cn("h-3", row === 0 ? "w-20" : "w-28")}
+                        />
+                        <Skeleton className="size-4 rounded-full" />
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             )}
 
-            {/* Con audio pero sin subtítulos el panel parecía no haber buscado
-                ninguno; el aviso deja claro que se consultaron. */}
-            {showAudio && !showSubtitles && (
+            {/* Con audio pero sin subtítulos y sin lectura en curso, el panel
+                parecía no haber buscado ninguno; el aviso lo aclara. */}
+            {showAudio && !showSubtitles && embeddedStatus !== "scanning" && (
               <div aria-label="Subtítulos">
                 <h3 className="px-0.5 pb-2 font-semibold text-[0.6875rem] text-muted-foreground uppercase tracking-wide">
                   Subtítulos

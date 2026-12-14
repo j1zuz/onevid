@@ -36,6 +36,7 @@ import {
 import { WatchPartyRoom } from "@/components/watch/watch-party-room";
 import { useIntroSegments } from "@/hooks/use-intro-segments";
 import { useIsTv } from "@/hooks/use-is-tv";
+import { useEmbeddedSubtitles } from "@/hooks/use-embedded-subtitles";
 import { useMediaSourceSupport } from "@/hooks/use-media-source-support";
 import { trackLabel, useMediaTracks } from "@/hooks/use-media-tracks";
 import {
@@ -964,12 +965,45 @@ export function StreamOnevid({
     []
   );
   const browserTracks = useMediaTracks(playerRefs.video, playerRefs.media);
+  // Las pistas incrustadas se remontan cada vez que llegan más cues; se
+  // recuerda la elegida para volver a activarla sobre el `<track>` nuevo.
+  const selectedSubtitleRef = useRef<string | null>(null);
+  const handleSelectSubtitle = useCallback(
+    (id: string | null) => {
+      selectedSubtitleRef.current = id;
+      browserTracks.selectSubtitle(id);
+    },
+    [browserTracks.selectSubtitle]
+  );
   // Subtítulos de los addons. Se piden aparte de los medios porque mediabunny
   // no expone las pistas incrustadas del archivo (su API solo lee vídeo y
   // audio), así que en la ruta MSE no habría ninguna. Montados como `<track>`
   // aparecen en `video.textTracks` y el selector los recoge igual que los
   // nativos, sin distinguir de dónde vienen.
   const [subtitles, setSubtitles] = useState<SubtitleTrackSource[]>([]);
+  // Subtítulos dentro del propio `.mkv`. Se extraen a pedido porque hay que
+  // recorrer el archivo entero; al montarlos como `<track>` el selector los
+  // lista igual que los de los addons.
+  const isHlsSource = selectedMimeType === "application/x-mpegURL";
+  const embedded = useEmbeddedSubtitles(
+    offlineMediaUrl ? null : sourceUrl,
+    !isDirect && !isHlsSource
+  );
+  useEffect(() => {
+    if (embedded.tracks.length === 0) {
+      return;
+    }
+    setSubtitles((previous) => [
+      ...previous.filter((track) => !track.id.startsWith("embedded:")),
+      ...embedded.tracks,
+    ]);
+  }, [embedded.tracks]);
+  useEffect(() => {
+    const id = selectedSubtitleRef.current;
+    if (id) {
+      browserTracks.selectSubtitle(id);
+    }
+  }, [browserTracks.selectSubtitle, subtitles]);
   useEffect(() => {
     if (isDirect) {
       return;
@@ -990,8 +1024,8 @@ export function StreamOnevid({
       )
       .then((data: { subtitles?: { id: string; lang: string; url: string }[] }) => {
         const seenLabels = new Map<string, number>();
-        setSubtitles(
-          (data.subtitles ?? []).map((track) => {
+        setSubtitles((previous) => [
+          ...(data.subtitles ?? []).map((track) => {
             // Varias pistas del mismo idioma son lo normal; sin numerarlas el
             // menú muestra varias filas idénticas y no se sabe cuál se eligió.
             const base = trackLabel(undefined, track.lang, 0, "Subtítulos");
@@ -1003,8 +1037,11 @@ export function StreamOnevid({
               srcLang: track.lang,
               url: track.url,
             };
-          })
-        );
+          }),
+          // La lista de los addons llega después de una extracción: no pisar
+          // las pistas incrustadas que ya estaban montadas.
+          ...previous.filter((track) => track.id.startsWith("embedded:")),
+        ]);
       })
       .catch(() => {
         /* sin subtítulos externos: quedan los que traiga el medio */
@@ -1605,8 +1642,9 @@ export function StreamOnevid({
       activeAudioId={activeAudioId}
       activeSubtitleId={browserTracks.activeSubtitleId}
       audioTracks={audioTracks}
+      embeddedStatus={embedded.status}
       onSelectAudio={handleSelectAudio}
-      onSelectSubtitle={browserTracks.selectSubtitle}
+      onSelectSubtitle={handleSelectSubtitle}
       subtitleTracks={browserTracks.subtitleTracks}
     />
   );

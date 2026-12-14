@@ -16,6 +16,7 @@ import {
 } from "@videojs/react/media/hlsjs-video";
 import { Video, VideoSkin } from "@videojs/react/video";
 import { PlayIcon } from "lucide-react";
+import { SubtitleOverlay } from "@/components/stream/subtitle-overlay";
 import posthog from "posthog-js";
 import {
   useCallback,
@@ -802,6 +803,9 @@ export function VideoJsStreamPlayer({
           )}
           {/* Los selectores de audio y subtítulos se pintan en la barra
               superior, junto al de medios; acá solo se saca lo que necesitan. */}
+          {/* Texto de subtítulos con el estilo del player (las cues nativas se
+              ocultan por CSS en video-js-player-overrides.css). */}
+          <SubtitleOverlay video={videoEl} />
           <MediaBridge onMedia={handleMedia} />
           <PlayerControlsBridge onVisibilityChange={onControlsVisibility} />
           <Gesture type="tap" action="togglePaused" pointer="touch" region="center" />
