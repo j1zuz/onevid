@@ -351,15 +351,6 @@ function LibraryContent() {
 
   return (
     <div className="flex min-w-0 flex-col gap-6 px-2">
-      <header className="space-y-1 px-1">
-        <h1 className="font-semibold text-2xl md:text-3xl">
-          {t("Biblioteca")}
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          {t("Tus títulos guardados")}
-        </p>
-      </header>
-
       <LibraryRow
         emptyText={t("Aún no tienes favoritos.")}
         href={LIBRARY_VIEW_ALL_HREF("favorites")}
@@ -389,7 +380,7 @@ export function LibrarySurface({ headerProps }: { headerProps: HeaderProps }) {
         {/* `data-dpad-poster-grid` en el contenedor de todas las filas para que
             el mando de TV pueda bajar de una fila a la siguiente. */}
         <div
-          className="no-scrollbar flex h-full flex-col gap-8 overflow-y-auto pt-4"
+          className="no-scrollbar flex h-full flex-col gap-8 overflow-y-auto"
           data-dpad-poster-grid
           ref={scrollAreaRef}
         >
