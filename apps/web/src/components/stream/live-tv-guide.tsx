@@ -26,12 +26,19 @@ import {
   SelectValue,
 } from "@workspace/ui/components/select";
 import { Skeleton } from "@workspace/ui/components/skeleton";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@workspace/ui/components/tooltip";
 import { GlimmScope, type GlimmScopeHandle } from "glimm/next";
 import {
   BookmarkIcon,
   CalendarDaysIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  CircleHelpIcon,
   HeartIcon,
   Loader,
   RefreshCcwDotIcon,
@@ -96,15 +103,14 @@ export interface LiveTvGuideProps {
   group: string;
   groups: string[];
   onGroupChange: (group: string) => void;
+  sources?: LiveTvSourceSummary[];
+  onSourceChange?: (sourceId: string) => void;
   selectedChannelId?: string;
   onChannelSelect: (channel: LiveTvChannel) => void;
 }
 
 function ChannelIdentity({ channel }: { channel: LiveTvChannel }) {
   const [failed, setFailed] = useState(false);
-  // Proporción real del logo: el <img> se ajusta a ella (sin bandas vacías) y
-  // así el redondeo de las esquinas corta la imagen, no un hueco alrededor.
-  const [ratio, setRatio] = useState<number | null>(null);
   let logo: string | undefined;
   try {
     const url = new URL(channel.logo ?? "");
@@ -115,23 +121,19 @@ function ChannelIdentity({ channel }: { channel: LiveTvChannel }) {
   }
   if (logo && !failed) {
     return (
-      <span className="flex h-full w-full items-center justify-center">
+      <span
+        className="flex min-w-0 items-center justify-center overflow-hidden"
+        style={{ width: "100%", height: "100%", padding: "6px" }}
+      >
         {/* Provider logos are remote and must not pass through the image optimizer. */}
         {/* biome-ignore lint/performance/noImgElement: provider logos are remote and bypass the Next.js image optimizer. */}
         <img
           alt=""
-          className="max-h-full max-w-full rounded-md object-contain"
-          loading="lazy"
+          className="rounded-md"
           onError={() => setFailed(true)}
-          onLoad={(event) => {
-            const { naturalHeight, naturalWidth } = event.currentTarget;
-            if (naturalWidth > 0 && naturalHeight > 0) {
-              setRatio(naturalWidth / naturalHeight);
-            }
-          }}
           referrerPolicy="no-referrer"
           src={logo}
-          style={ratio ? { aspectRatio: ratio } : undefined}
+          style={{ width: "100%", height: "100%", objectFit: "contain" }}
         />
       </span>
     );
@@ -206,6 +208,8 @@ export function LiveTvGuide({
   group,
   groups,
   onGroupChange,
+  sources = [],
+  onSourceChange,
   selectedChannelId,
   onChannelSelect,
 }: LiveTvGuideProps) {
@@ -214,6 +218,7 @@ export function LiveTvGuide({
     rawT(key as never, options as never) as unknown as string;
   const titleId = useId();
   const categoryId = useId();
+  const sourceSelectId = useId();
   const [page, setPage] = useState(0);
   const [windowStart, setWindowStart] = useState<number | null>(null);
   const [now, setNow] = useState<number | null>(null);
@@ -485,8 +490,72 @@ export function LiveTvGuide({
             className="size-4 text-muted-foreground"
           />
           {t("Guía de Live TV")}
+          {!source.hasEpg ? (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger
+                  aria-label={t("Ayuda sobre la guía de Live TV")}
+                  className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                  data-dpad-focusable
+                  type="button"
+                >
+                  <CircleHelpIcon aria-hidden="true" className="size-3.5" />
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs text-left" side="bottom">
+                  <span className="block space-y-1">
+                    <span className="block font-medium">
+                      {t(
+                        "Esta fuente no tiene una guía de programación configurada.",
+                      )}
+                    </span>
+                    <span className="block opacity-90">
+                      {t(
+                        "Configura una guía en los ajustes de Live TV para ver horarios. Puedes ver los canales en vivo sin ella.",
+                      )}
+                    </span>
+                  </span>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          ) : null}
         </h2>
         <div className="flex min-w-0 items-center gap-2">
+          {sources.length > 1 && onSourceChange ? (
+            <Select
+              items={sources.map((item) => ({
+                value: item.id,
+                label: item.name,
+              }))}
+              onValueChange={(value) => {
+                if (value && value !== source.id) onSourceChange(value);
+              }}
+              value={source.id}
+            >
+              <SelectTrigger
+                aria-label={t("Fuente de Live TV")}
+                className="h-8 min-w-0 flex-1 justify-between rounded-lg px-2.5 text-xs [&>span]:truncate sm:flex-none"
+                data-dpad-focusable
+                id={sourceSelectId}
+                size="sm"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent
+                align="end"
+                className="max-w-[min(24rem,calc(100vw-2rem))] min-w-(--anchor-width) w-auto"
+              >
+                {sources.map((item) => (
+                  <SelectItem
+                    className="[&>div]:min-w-0 [&>div]:truncate"
+                    key={item.id}
+                    value={item.id}
+                  >
+                    {item.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
           {groups.length > 0 ? (
             <Select
               items={[
@@ -594,21 +663,7 @@ export function LiveTvGuide({
         </div>
       </div>
 
-      {!source.hasEpg ? (
-        <Alert
-          className="rounded-none border-0 border-b border-border"
-          role="status"
-        >
-          <AlertTitle>
-            {t("Esta fuente no tiene una guía de programación configurada.")}
-          </AlertTitle>
-          <AlertDescription>
-            {t(
-              "Configura una guía en los ajustes de Live TV para ver horarios. Puedes ver los canales en vivo sin ella.",
-            )}
-          </AlertDescription>
-        </Alert>
-      ) : currentState?.status === "error" ? (
+      {source.hasEpg && currentState?.status === "error" ? (
         <Alert
           className="rounded-none border-0 border-b border-border"
           variant="destructive"

@@ -241,10 +241,11 @@ describe("Live TV bounded pages and window", () => {
 });
 
 describe("Live TV guide markup", () => {
-  it("renders an honest no-guide banner, blank rows, bounded pagination and no fake schedule", () => {
+  it("explains the missing guide with a help icon and keeps honest blank rows without a fake schedule", () => {
     const html = renderGuide();
     assert.match(html, /Guía de Live TV/);
-    assert.match(html, /no tiene una guía de programación configurada/);
+    assert.match(html, /aria-label="Ayuda sobre la guía de Live TV"/);
+    assert.doesNotMatch(html, /data-slot="alert"/);
     assert.equal((html.match(/Sin guía configurada/g) ?? []).length, 10);
     assert.equal((html.match(/data-channel-id=/g) ?? []).length, 10);
     assert.match(html, /data-channel-id="channel-9"/);
