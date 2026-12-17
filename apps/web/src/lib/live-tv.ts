@@ -217,23 +217,19 @@ export function parseLiveTvPlaylist(
       "Los manifiestos HLS son URLs de reproducción, no listas de canales.",
     );
   }
-  if (
-    lines.some((line) =>
-      /^#(?:EXTVLCOPT|EXTHTTP|KODIPROP|EXTDRM|DRM)(?::|\s|$)/i.test(line),
-    )
-  ) {
-    throw new LiveTvError(
-      "No se admiten DRM ni cabeceras de reproducción personalizadas.",
-    );
-  }
-
   const channels: LiveTvChannel[] = [];
   const seen = new Set<string>();
   let pending:
     | { name: string; attributes: Record<string, string>; group: string }
     | undefined;
   for (const line of lines) {
-    if (/^#EXTINF:/i.test(line)) {
+    if (
+      /^#(?:EXTVLCOPT|EXTHTTP|KODIPROP|EXTDRM|DRM)(?::|\s|$)/i.test(line)
+    ) {
+      // Skip only the entry that needs custom headers/DRM instead of
+      // rejecting the whole playlist (providers often mix a few of these).
+      pending = undefined;
+    } else if (/^#EXTINF:/i.test(line)) {
       pending = undefined;
       const parts = splitInfo(line.slice(8));
       if (!parts || !/^-?\d+(?:\.\d+)?(?:\s|$)/.test(parts[0])) continue;

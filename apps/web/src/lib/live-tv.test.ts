@@ -149,10 +149,11 @@ describe("extended M3U parsing", () => {
     "#EXTVLCOPT:http-user-agent=custom",
     "#KODIPROP:inputstream.adaptive.license_key=secret",
     '#EXTHTTP:{"Referer":"x"}',
-  ])("rejects unsupported player directives", (directive: string) => {
-    expect(() => parse(`${playlist}\n${directive}`)).toThrow(
-      "No se admiten DRM ni cabeceras de reproducción personalizadas.",
+  ])("skips only entries with unsupported player directives", (directive: string) => {
+    const channels = parse(
+      `${playlist}\n#EXTINF:-1,Protected\n${directive}\n/live/protected.m3u8\n#EXTINF:-1,Public\n/live/public.m3u8`,
     );
+    expect(channels.map((channel) => channel.name)).toEqual(["News", "Public"]);
   });
 
   test.each([
