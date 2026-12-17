@@ -123,7 +123,7 @@
   "Cargando {{name}}...": "{{name}} लोड हो रहा है...",
   "Categoría": "श्रेणी",
   "Comprueba tu conexión y que la fuente siga disponible.": "अपना कनेक्शन और स्रोत की उपलब्धता जाँचें।",
-  "Configura una guía en los ajustes de Live TV para ver horarios. Puedes ver los canales en vivo sin ella.": "समय-सारणी देखने के लिए लाइव टीवी सेटिंग्स में गाइड सेट करें। इसके बिना भी चैनल लाइव देखे जा सकते हैं।",
+  "Configura una guía en los ajustes de Live TV para ver horarios.": "समय-सारणी देखने के लिए लाइव टीवी सेटिंग्स में गाइड सेट करें।",
   "Configurar Live TV": "लाइव टीवी सेट करें",
   "El canal está tardando demasiado": "यह चैनल बहुत समय ले रहा है",
   "El canal puede estar desconectado. Si el proveedor solo lo entrega por HTTP, el navegador lo bloquea desde una página HTTPS.": "चैनल ऑफ़लाइन हो सकता है। यदि प्रदाता इसे केवल HTTP पर देता है, तो ब्राउज़र HTTPS पेज से इसे ब्लॉक कर देता है।",

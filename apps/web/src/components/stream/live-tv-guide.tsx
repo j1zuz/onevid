@@ -510,7 +510,7 @@ export function LiveTvGuide({
                     </span>
                     <span className="block opacity-90">
                       {t(
-                        "Configura una guía en los ajustes de Live TV para ver horarios. Puedes ver los canales en vivo sin ella.",
+                        "Configura una guía en los ajustes de Live TV para ver horarios.",
                       )}
                     </span>
                   </span>
@@ -706,6 +706,9 @@ export function LiveTvGuide({
               brightness={0.95}
               curve={0.32}
               direction="ttb"
+              // El HTML-in-canvas de Glimm no pinta logos remotos dentro del
+              // canvas de la guía; sin surface los logos se renderizan normal.
+              pageEffect={false}
               palette="azure"
               ref={scope}
               style={{ height: "100%" }}
