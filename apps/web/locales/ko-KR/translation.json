@@ -123,7 +123,7 @@
   "Cargando {{name}}...": "{{name}} 불러오는 중...",
   "Categoría": "카테고리",
   "Comprueba tu conexión y que la fuente siga disponible.": "연결 상태와 소스가 아직 사용 가능한지 확인하세요.",
-  "Configura una guía en los ajustes de Live TV para ver horarios. Puedes ver los canales en vivo sin ella.": "편성표를 보려면 라이브 TV 설정에서 편성표를 설정하세요. 편성표 없이도 채널을 실시간으로 시청할 수 있습니다.",
+  "Configura una guía en los ajustes de Live TV para ver horarios.": "편성표를 보려면 라이브 TV 설정에서 편성표를 설정하세요.",
   "Configurar Live TV": "라이브 TV 설정",
   "El canal está tardando demasiado": "이 채널을 불러오는 데 너무 오래 걸립니다",
   "El canal puede estar desconectado. Si el proveedor solo lo entrega por HTTP, el navegador lo bloquea desde una página HTTPS.": "채널이 오프라인일 수 있습니다. 제공업체가 HTTP로만 제공하면 브라우저가 HTTPS 페이지에서 차단합니다.",

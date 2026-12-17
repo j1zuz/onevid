@@ -123,7 +123,7 @@
   "Cargando {{name}}...": "{{name}} laden...",
   "Categoría": "Categorie",
   "Comprueba tu conexión y que la fuente siga disponible.": "Controleer je verbinding en of de bron nog beschikbaar is.",
-  "Configura una guía en los ajustes de Live TV para ver horarios. Puedes ver los canales en vivo sin ella.": "Stel een gids in bij de live-tv-instellingen om uitzendtijden te zien. Je kunt zenders ook live bekijken zonder gids.",
+  "Configura una guía en los ajustes de Live TV para ver horarios.": "Stel een gids in bij de live-tv-instellingen om uitzendtijden te zien.",
   "Configurar Live TV": "Live-tv instellen",
   "El canal está tardando demasiado": "Deze zender duurt te lang",
   "El canal puede estar desconectado. Si el proveedor solo lo entrega por HTTP, el navegador lo bloquea desde una página HTTPS.": "De zender is mogelijk offline. Als de provider hem alleen via HTTP levert, blokkeert de browser hem op een HTTPS-pagina.",

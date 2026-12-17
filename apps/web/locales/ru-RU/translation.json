@@ -123,7 +123,7 @@
   "Cargando {{name}}...": "Загрузка {{name}}...",
   "Categoría": "Категория",
   "Comprueba tu conexión y que la fuente siga disponible.": "Проверьте подключение и доступность источника.",
-  "Configura una guía en los ajustes de Live TV para ver horarios. Puedes ver los canales en vivo sin ella.": "Настройте программу в настройках прямого эфира, чтобы видеть расписание. Каналы можно смотреть и без неё.",
+  "Configura una guía en los ajustes de Live TV para ver horarios.": "Настройте программу в настройках прямого эфира, чтобы видеть расписание.",
   "Configurar Live TV": "Настроить прямой эфир",
   "El canal está tardando demasiado": "Канал загружается слишком долго",
   "El canal puede estar desconectado. Si el proveedor solo lo entrega por HTTP, el navegador lo bloquea desde una página HTTPS.": "Возможно, канал недоступен. Если провайдер отдаёт его только по HTTP, браузер блокирует его на HTTPS-странице.",

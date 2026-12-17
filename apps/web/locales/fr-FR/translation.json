@@ -123,7 +123,7 @@
   "Cargando {{name}}...": "Chargement de {{name}}...",
   "Categoría": "Catégorie",
   "Comprueba tu conexión y que la fuente siga disponible.": "Vérifiez votre connexion et que la source est toujours disponible.",
-  "Configura una guía en los ajustes de Live TV para ver horarios. Puedes ver los canales en vivo sin ella.": "Configurez un guide dans les réglages de la TV en direct pour voir les horaires. Vous pouvez regarder les chaînes en direct sans guide.",
+  "Configura una guía en los ajustes de Live TV para ver horarios.": "Configurez un guide dans les réglages de la TV en direct pour voir les horaires.",
   "Configurar Live TV": "Configurer la TV en direct",
   "El canal está tardando demasiado": "Cette chaîne met trop de temps",
   "El canal puede estar desconectado. Si el proveedor solo lo entrega por HTTP, el navegador lo bloquea desde una página HTTPS.": "La chaîne est peut-être hors ligne. Si le fournisseur ne la diffuse qu'en HTTP, le navigateur la bloque depuis une page HTTPS.",
