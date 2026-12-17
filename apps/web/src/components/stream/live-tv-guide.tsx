@@ -26,12 +26,19 @@ import {
   SelectValue,
 } from "@workspace/ui/components/select";
 import { Skeleton } from "@workspace/ui/components/skeleton";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@workspace/ui/components/tooltip";
 import { GlimmScope, type GlimmScopeHandle } from "glimm/next";
 import {
   BookmarkIcon,
   CalendarDaysIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  CircleHelpIcon,
   HeartIcon,
   Loader,
   RefreshCcwDotIcon,
@@ -96,6 +103,8 @@ export interface LiveTvGuideProps {
   group: string;
   groups: string[];
   onGroupChange: (group: string) => void;
+  sources?: LiveTvSourceSummary[];
+  onSourceChange?: (sourceId: string) => void;
   selectedChannelId?: string;
   onChannelSelect: (channel: LiveTvChannel) => void;
 }
@@ -112,24 +121,25 @@ function ChannelIdentity({ channel }: { channel: LiveTvChannel }) {
   }
   if (logo && !failed) {
     return (
-      <span className="flex h-full w-full items-center justify-center">
+      <span
+        className="flex min-w-0 items-center justify-center overflow-hidden"
+        style={{ width: "100%", height: "100%", padding: "6px" }}
+      >
         {/* Provider logos are remote and must not pass through the image optimizer. */}
         {/* biome-ignore lint/performance/noImgElement: provider logos are remote and bypass the Next.js image optimizer. */}
         <img
           alt=""
-          className="h-9 w-16 shrink-0 rounded-md object-contain"
-          height={36}
-          width={64}
-          loading="lazy"
+          className="rounded-md"
           onError={() => setFailed(true)}
           referrerPolicy="no-referrer"
           src={logo}
+          style={{ width: "100%", height: "100%", objectFit: "contain" }}
         />
       </span>
     );
   }
   return (
-    <span className="line-clamp-2 min-w-0 flex-1 wrap-break-word text-sm leading-tight font-medium">
+    <span className="line-clamp-2 min-w-0 flex-1 wrap-break-word px-2 text-sm leading-tight font-medium">
       {channel.name}
     </span>
   );
@@ -198,6 +208,8 @@ export function LiveTvGuide({
   group,
   groups,
   onGroupChange,
+  sources = [],
+  onSourceChange,
   selectedChannelId,
   onChannelSelect,
 }: LiveTvGuideProps) {
@@ -206,6 +218,7 @@ export function LiveTvGuide({
     rawT(key as never, options as never) as unknown as string;
   const titleId = useId();
   const categoryId = useId();
+  const sourceSelectId = useId();
   const [page, setPage] = useState(0);
   const [windowStart, setWindowStart] = useState<number | null>(null);
   const [now, setNow] = useState<number | null>(null);
@@ -477,8 +490,72 @@ export function LiveTvGuide({
             className="size-4 text-muted-foreground"
           />
           {t("Guía de Live TV")}
+          {!source.hasEpg ? (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger
+                  aria-label={t("Ayuda sobre la guía de Live TV")}
+                  className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                  data-dpad-focusable
+                  type="button"
+                >
+                  <CircleHelpIcon aria-hidden="true" className="size-3.5" />
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs text-left" side="bottom">
+                  <span className="block space-y-1">
+                    <span className="block font-medium">
+                      {t(
+                        "Esta fuente no tiene una guía de programación configurada.",
+                      )}
+                    </span>
+                    <span className="block opacity-90">
+                      {t(
+                        "Configura una guía en los ajustes de Live TV para ver horarios.",
+                      )}
+                    </span>
+                  </span>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          ) : null}
         </h2>
         <div className="flex min-w-0 items-center gap-2">
+          {sources.length > 1 && onSourceChange ? (
+            <Select
+              items={sources.map((item) => ({
+                value: item.id,
+                label: item.name,
+              }))}
+              onValueChange={(value) => {
+                if (value && value !== source.id) onSourceChange(value);
+              }}
+              value={source.id}
+            >
+              <SelectTrigger
+                aria-label={t("Fuente de Live TV")}
+                className="h-8 min-w-0 flex-1 justify-between rounded-lg px-2.5 text-xs [&>span]:truncate sm:flex-none"
+                data-dpad-focusable
+                id={sourceSelectId}
+                size="sm"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent
+                align="end"
+                className="max-w-[min(24rem,calc(100vw-2rem))] min-w-(--anchor-width) w-auto"
+              >
+                {sources.map((item) => (
+                  <SelectItem
+                    className="[&>div]:min-w-0 [&>div]:truncate"
+                    key={item.id}
+                    value={item.id}
+                  >
+                    {item.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
           {groups.length > 0 ? (
             <Select
               items={[
@@ -586,21 +663,7 @@ export function LiveTvGuide({
         </div>
       </div>
 
-      {!source.hasEpg ? (
-        <Alert
-          className="rounded-none border-0 border-b border-border"
-          role="status"
-        >
-          <AlertTitle>
-            {t("Esta fuente no tiene una guía de programación configurada.")}
-          </AlertTitle>
-          <AlertDescription>
-            {t(
-              "Configura una guía en los ajustes de Live TV para ver horarios. Puedes ver los canales en vivo sin ella.",
-            )}
-          </AlertDescription>
-        </Alert>
-      ) : currentState?.status === "error" ? (
+      {source.hasEpg && currentState?.status === "error" ? (
         <Alert
           className="rounded-none border-0 border-b border-border"
           variant="destructive"
@@ -643,6 +706,9 @@ export function LiveTvGuide({
               brightness={0.95}
               curve={0.32}
               direction="ttb"
+              // El HTML-in-canvas de Glimm no pinta logos remotos dentro del
+              // canvas de la guía; sin surface los logos se renderizan normal.
+              pageEffect={false}
               palette="azure"
               ref={scope}
               style={{ height: "100%" }}
@@ -652,7 +718,7 @@ export function LiveTvGuide({
                 aria-label={t(
                   "Canales y horarios de Live TV. Usa las flechas para desplazarte.",
                 )}
-                className="h-full w-full min-w-0 overflow-hidden bg-card [--channel-width:170px] sm:[--channel-width:210px] **:data-[slot=scroll-area-viewport]:scroll-pt-12 **:data-[slot=scroll-area-viewport]:scroll-pl-(--channel-width)"
+                className="h-full w-full min-w-0 overflow-hidden bg-card [--channel-width:150px] sm:[--channel-width:180px] **:data-[slot=scroll-area-viewport]:scroll-pt-12 **:data-[slot=scroll-area-viewport]:scroll-pl-(--channel-width)"
                 data-dpad-focusable
                 role="region"
                 tabIndex={0}
@@ -720,11 +786,12 @@ export function LiveTvGuide({
                       windowEnd !== null
                         ? getProgrammeLayout(row.programmes, windowStart, windowEnd)
                         : [];
-                    const height = Math.max(
-                      84,
-                      (Math.max(0, ...layout.map((item) => item.lane)) + 1) * 64 +
-                        8,
-                    );
+                    const lanes =
+                      Math.max(0, ...layout.map((item) => item.lane)) + 1;
+                    const height = Math.max(84, lanes * 64 + 8);
+                    // Las tarjetas se centran en la fila: sin esto quedaban
+                    // pegadas arriba y sobraba hueco abajo.
+                    const topOffset = Math.max(4, (height - (lanes * 64 - 4)) / 2);
                     const selected = selectedChannelId === channel.id;
                     const mediaId = buildLiveSavedId(source.id, channel.id);
                     const status = savedStatuses[mediaId] ?? {
@@ -745,7 +812,7 @@ export function LiveTvGuide({
                             })}
                             aria-pressed={selected}
                             data-dpad-focusable
-                            className={`h-full min-w-0 flex-1 justify-start gap-2 rounded-none px-2 text-left whitespace-normal ${selected ? "border-l-2 border-l-primary bg-primary/10 text-primary" : "text-card-foreground"}`}
+                            className={`h-full min-w-0 flex-1 justify-start gap-2 rounded-none px-0 text-left whitespace-normal ${selected ? "border-l-2 border-l-primary bg-primary/10 text-primary" : "text-card-foreground"}`}
                             onClick={() => onChannelSelect(channel)}
                             variant="ghost"
                           >
@@ -856,9 +923,11 @@ export function LiveTvGuide({
                                           className={`absolute h-15 min-w-0 flex-col items-start justify-center gap-1 overflow-hidden rounded-md border px-2 text-left whitespace-normal focus-visible:z-10 ${live ? "border-primary/50 bg-primary/15 text-foreground hover:bg-primary/25" : "border-border bg-card text-card-foreground hover:bg-muted"}`}
                                           data-dpad-focusable
                                           style={{
-                                            left: `${x}%`,
-                                            width: `max(0px, calc(${width}% - 2px))`,
-                                            top: 4 + lane * 64,
+                                            // 2 px de aire a cada lado para que
+                                            // no se peguen al borde ni entre sí.
+                                            left: `calc(${x}% + 2px)`,
+                                            top: topOffset + lane * 64,
+                                            width: `max(0px, calc(${width}% - 4px))`,
                                           }}
                                           variant="ghost"
                                         />

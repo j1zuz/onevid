@@ -7,10 +7,17 @@ import {
   DrawerTitle,
 } from "@workspace/ui/components/drawer";
 import { Badge } from "@workspace/ui/components/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select";
 import { cn } from "@workspace/ui/lib/utils";
 import { SwitchesIcon } from "@videojs/react/icons";
 import { CheckIcon, LayersIcon, Loader } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   playerControlIconStyle,
   playerControlStyle,
@@ -151,9 +158,44 @@ export function StreamSourcePicker({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [sources, setSources] = useState<StreamWithAddon[]>([]);
+  const [selectedServer, setSelectedServer] = useState("all");
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+
+  const servers = useMemo(() => {
+    const map = new Map<string, { count: number; name: string }>();
+    for (const source of sources) {
+      const current = map.get(source.addonId);
+      if (current) {
+        current.count += 1;
+      } else {
+        map.set(source.addonId, {
+          count: 1,
+          name: source.addonName?.trim() || source.addonId,
+        });
+      }
+    }
+    return [...map.entries()]
+      .map(([id, value]) => ({ id, ...value }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [sources]);
+
+  const activeServer =
+    selectedServer === "all" ||
+    servers.some((server) => server.id === selectedServer)
+      ? selectedServer
+      : "all";
+  const activeServerName = servers.find(
+    (server) => server.id === activeServer
+  )?.name;
+  const visibleSources = useMemo(
+    () =>
+      activeServer === "all"
+        ? sources
+        : sources.filter((source) => source.addonId === activeServer),
+    [activeServer, sources]
+  );
 
   const load = useCallback(() => {
     abortRef.current?.abort();
@@ -231,7 +273,49 @@ export function StreamSourcePicker({
       <Drawer onOpenChange={setOpen} open={open} swipeDirection="right">
         <DrawerContent>
           <DrawerHeader>
-            <DrawerTitle>Medios</DrawerTitle>
+            <div className="flex items-center justify-between gap-3">
+              <DrawerTitle>Medios</DrawerTitle>
+              {!loading && !failed && servers.length > 1 && (
+                <Select
+                  onValueChange={(value) => {
+                    setSelectedServer(value || "all");
+                  }}
+                  value={activeServer}
+                >
+                  <SelectTrigger
+                    aria-label="Filtrar por servidor"
+                    className="h-8 w-auto min-w-0 max-w-44 rounded-lg bg-background px-2.5 text-xs"
+                  >
+                    <SelectValue>
+                      {activeServer === "all"
+                        ? "Todos los servidores"
+                        : activeServerName}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent
+                    align="end"
+                    className="max-h-64 w-auto min-w-44 rounded-lg"
+                    side="bottom"
+                  >
+                    <SelectItem
+                      className="rounded-md py-1.5 text-xs"
+                      value="all"
+                    >
+                      Todos los servidores
+                    </SelectItem>
+                    {servers.map((server) => (
+                      <SelectItem
+                        className="rounded-md py-1.5 text-xs"
+                        key={server.id}
+                        value={server.id}
+                      >
+                        {server.name} ({server.count})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
           </DrawerHeader>
           <div className="no-scrollbar min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 pt-3 pb-4">
             {loading && (
@@ -272,7 +356,7 @@ export function StreamSourcePicker({
 
             {!loading &&
               !failed &&
-              sources.map((source) => (
+              visibleSources.map((source) => (
                 <SourceItem
                   isActive={source.url === activeSource?.url}
                   key={`${source.addonId}-${source.sourceIndex}`}

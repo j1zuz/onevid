@@ -14,14 +14,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@workspace/ui/components/empty";
-import { Label } from "@workspace/ui/components/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui/components/select";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import {
   AlertCircleIcon,
@@ -32,7 +24,7 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useDeferredValue, useEffect, useId, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   LIVE_TV_MAX_CHANNELS,
   type LiveTvChannel,
@@ -146,10 +138,14 @@ function GuideSkeleton() {
 
 function ChannelBrowser({
   source,
+  sources,
+  onSourceChange,
   initialChannelId,
   initialGroup,
 }: {
   source: LiveTvSourceSummary;
+  sources: LiveTvSourceSummary[];
+  onSourceChange: (sourceId: string) => void;
   initialChannelId?: string | null;
   initialGroup?: string | null;
 }) {
@@ -254,8 +250,10 @@ function ChannelBrowser({
           ])}
           onChannelSelect={setSelected}
           onGroupChange={setGroup}
+          onSourceChange={onSourceChange}
           selectedChannelId={selected?.id}
           source={source}
+          sources={sources}
         />
       )}
     </div>
@@ -273,7 +271,6 @@ export function OneVidLiveTv() {
     null,
   );
   const [requestedGroup, setRequestedGroup] = useState<string | null>(null);
-  const selectorId = useId();
   const sources =
     request.status === "ready" && Array.isArray(request.data.sources)
       ? request.data.sources
@@ -294,41 +291,6 @@ export function OneVidLiveTv() {
       aria-label={t("Live TV")}
       className="min-w-0 space-y-4 pb-4 text-foreground"
     >
-      {sources.length > 1 && source ? (
-        <div className="flex justify-end">
-          <div className="min-w-0 w-full sm:w-52">
-            <Label className="sr-only" htmlFor={selectorId}>
-              {t("Fuente de Live TV")}
-            </Label>
-            <Select
-              items={sources.map((item) => ({
-                value: item.id,
-                label: item.name,
-              }))}
-              onValueChange={(value) => {
-                if (value) setSourceId(value);
-              }}
-              value={source.id}
-            >
-              <SelectTrigger
-                className="w-full"
-                data-dpad-focusable
-                id={selectorId}
-                size="sm"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {sources.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      ) : null}
       {request.status === "loading" ? (
         <GuideSkeleton />
       ) : request.status === "error" ? (
@@ -362,7 +324,9 @@ export function OneVidLiveTv() {
           initialChannelId={requestedChannelId}
           initialGroup={requestedGroup}
           key={source.id}
+          onSourceChange={setSourceId}
           source={source}
+          sources={sources}
         />
       ) : null}
     </section>

@@ -254,7 +254,7 @@ export function SetupLiveTvSources({
               id="onevid-live-url"
               maxLength={2048}
               name={type === "m3u" ? "url" : "serverUrl"}
-              pattern="https://.*"
+              pattern=".*"
               placeholder={
                 type === "m3u"
                   ? "https://mi-proveedor.com/canales.m3u"
@@ -323,7 +323,7 @@ export function SetupLiveTvSources({
                 id="onevid-live-epg"
                 maxLength={2048}
                 name="epgUrl"
-                pattern="https://.*"
+                pattern=".*"
                 placeholder="https://mi-proveedor.com/guia.xml"
                 spellCheck={false}
                 title="Solo se aceptan URLs HTTPS"
@@ -457,7 +457,7 @@ export function SetupLiveTvSources({
                     id={`live-guide-${source.id}`}
                     maxLength={2048}
                     name="epgUrl"
-                    pattern="https://.*"
+                    pattern=".*"
                     placeholder="https://mi-proveedor.com/guia.xml"
                     required
                     spellCheck={false}
