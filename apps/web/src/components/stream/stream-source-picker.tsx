@@ -283,12 +283,12 @@ export function StreamSourcePicker({
                   value={activeServer}
                 >
                   <SelectTrigger
-                    aria-label="Filtrar por servidor"
+                    aria-label="Filtrar por fuente"
                     className="h-8 w-auto min-w-0 max-w-44 rounded-lg bg-background px-2.5 text-xs"
                   >
                     <SelectValue>
                       {activeServer === "all"
-                        ? "Todos los servidores"
+                        ? "Todas las fuentes"
                         : activeServerName}
                     </SelectValue>
                   </SelectTrigger>
@@ -301,7 +301,7 @@ export function StreamSourcePicker({
                       className="rounded-md py-1.5 text-xs"
                       value="all"
                     >
-                      Todos los servidores
+                      Todas las fuentes
                     </SelectItem>
                     {servers.map((server) => (
                       <SelectItem
