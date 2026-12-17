@@ -80,7 +80,7 @@
     "oxc-transform-react": "^0.158.0",
     "react-email": "5.2.10",
     "typescript": "catalog:",
-    "vite": "8.3.6"
+    "vite": "8.3.7"
   },
   "type": "module"
 }
