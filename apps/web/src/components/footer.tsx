@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@workspace/ui/lib/utils";
+import { TransitionLink } from "glimm/next";
 import { useEffect, useState } from "react";
 import { FOOTER_TOP_CORNERS_CLASS } from "@/lib/header-frame-classes";
 
@@ -86,14 +87,12 @@ export default function Footer() {
           >
             © {year ? `${year} ` : ""}Onevid
           </span>
-          <a
+          <TransitionLink
             className="shrink-0 text-muted-foreground text-xs transition-colors hover:text-foreground"
-            href="https://deepwiki.com/j1zuz/onevid"
-            rel="noopener noreferrer"
-            target="_blank"
+            href="/docs"
           >
             Documentación
-          </a>
+          </TransitionLink>
         </div>
       </div>
     </footer>
