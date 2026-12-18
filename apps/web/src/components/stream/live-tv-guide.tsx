@@ -533,7 +533,7 @@ export function LiveTvGuide({
             >
               <SelectTrigger
                 aria-label={t("Fuente de Live TV")}
-                className="h-8 min-w-0 flex-1 justify-between rounded-lg px-2.5 text-xs [&>span]:truncate sm:flex-none"
+                className="h-8 min-w-0 flex-1 justify-between rounded-full px-3 text-xs [&>span]:truncate sm:flex-none"
                 data-dpad-focusable
                 id={sourceSelectId}
                 size="sm"
@@ -569,7 +569,7 @@ export function LiveTvGuide({
             >
               <SelectTrigger
                 aria-label={t("Categoría")}
-                className="h-8 min-w-0 flex-1 justify-between rounded-lg px-2.5 text-xs [&>span]:truncate sm:flex-none"
+                className="h-8 min-w-0 flex-1 justify-between rounded-full px-3 text-xs [&>span]:truncate sm:flex-none"
                 data-dpad-focusable
                 id={categoryId}
                 size="sm"
