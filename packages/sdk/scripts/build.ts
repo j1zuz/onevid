@@ -77,8 +77,15 @@ rmSync(DIST, { force: true, recursive: true });
 
 // Un archivo de salida por archivo fuente, sin empaquetar. Así las tres
 // entradas comparten una sola instancia de los esquemas.
+// TypeScript 7 ya no expone `typescript/bin/tsc` en sus `exports`: se resuelve
+// el `package.json` y se usa el binario declarado en `bin.tsc`.
+const require = createRequire(import.meta.url);
+const tsPackagePath = require.resolve("typescript/package.json");
+const tsPackage = JSON.parse(readFileSync(tsPackagePath, "utf8")) as {
+  bin: { tsc: string };
+};
 run([
-  createRequire(import.meta.url).resolve("typescript/bin/tsc"),
+  join(dirname(tsPackagePath), tsPackage.bin.tsc),
   "-p",
   "tsconfig.build.json",
 ]);

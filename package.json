@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "license": "Apache-2.0",
   "private": true,
-  "packageManager": "bun@1.4.0",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "dev": "bun --filter web dev",
     "build": "bun --filter web build",
@@ -14,7 +14,8 @@
     "mobile": "bun --filter onevid start",
     "tv:package": "bun --filter tv package",
     "tv:install": "bun --filter tv install:tv",
-    "tv:launch": "bun --filter tv launch:tv"
+    "tv:launch": "bun --filter tv launch:tv",
+    "typecheck": "bun check -p apps/web/tsconfig.json && bun check -p apps/mobile/tsconfig.json && bun check -p packages/sdk/tsconfig.json && bun check -p packages/create-onevid-addon/template/tsconfig.json && bun check -p packages/create-onevid-addon/tsconfig.json && bun check -p packages/ui/tsconfig.json"
   },
   "overrides": {
     "@types/react": "19.3.0",
@@ -44,7 +45,7 @@
       "react-dom": "^19.3.1",
       "sonner": "^2.0.8",
       "tailwindcss": "^4.3.3",
-      "typescript": "^5"
+      "typescript": "^7.1.2"
     }
   },
   "devDependencies": {
