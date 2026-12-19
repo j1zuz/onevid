@@ -7,7 +7,13 @@ import { usePathname } from "next/navigation";
 function getLightsLayout(
   pathname: string
 ): { topClass: string; widthClass: string } | null {
-  if (pathname === "/offline/play" || pathname.startsWith("/watch/")) {
+  if (
+    pathname === "/offline/play" ||
+    pathname === "/watch" ||
+    pathname.startsWith("/watch/") ||
+    pathname === "/home/player" ||
+    pathname.startsWith("/home/player/")
+  ) {
     return null;
   }
   if (pathname === "/home/account") {
