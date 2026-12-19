@@ -8,6 +8,7 @@ import {
   type MediaMeta,
   tmdbImage,
 } from './api';
+import { backdropSize, isLowMemoryTV } from './device-capabilities';
 
 // Fuente única de las queries del Inicio: `home.tsx` las usa en sus `useQuery` y
 // la selección de perfil las prefetchea con la MISMA queryKey, así React Query
@@ -50,6 +51,7 @@ export const continueWatchingQuery = (lang: string) => ({
 });
 
 export function prefetchMediaImages(items: MediaMeta[], limit = 16): void {
+  if (isLowMemoryTV) return;
   const urls = items
     .map((it) => tmdbImage(it.background ?? it.poster, 'w780'))
     .filter((u): u is string => Boolean(u))
@@ -61,17 +63,20 @@ export function prefetchMediaImages(items: MediaMeta[], limit = 16): void {
 
 /** Precarga las carátulas del hero (lo primero que se ve al entrar). */
 export async function prefetchHeroImages(items: MediaMeta[]): Promise<void> {
-  const urls = items
-    .map((it) => tmdbImage(it.background ?? it.poster, 'w780'))
+  const slides = isLowMemoryTV ? items.slice(0, 1) : items;
+  const size = isLowMemoryTV ? backdropSize(true) : 'w780';
+  const urls = slides
+    .map((it) => tmdbImage(it.background ?? it.poster, size))
     .filter((u): u is string => Boolean(u));
   if (urls.length === 0) return;
-  await Image.prefetch(urls, { cachePolicy: 'memory-disk' }).catch(
+  await Image.prefetch(urls, { cachePolicy: isLowMemoryTV ? 'disk' : 'memory-disk' }).catch(
     () => undefined,
   );
 }
 
 /** Precarga las primeras carátulas de cada fila (después del hero). */
 export function prefetchRowImages(sections: FeedSection[]): void {
+  if (isLowMemoryTV) return;
   prefetchMediaImages(sections.flatMap((s) => s.items.slice(0, 6)));
 }
 

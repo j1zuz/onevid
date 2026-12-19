@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
+import { useFocusEffect } from 'expo-router';
 import { Button, Typography } from 'heroui-native';
 import { GlassIcon } from '@/components/glass-icon';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -17,6 +18,7 @@ import { useTvFocus, tvFocusRing } from '@/hooks/use-tv-focus';
 import { apiFetch, type MediaMeta, tmdbImage } from '@/lib/api';
 import { useImageGeneration } from '@/lib/image-refresh';
 import { navigateToDetail } from '@/lib/detail-nav';
+import { backdropSize, isLowMemoryTV } from '@/lib/device-capabilities';
 import { COLORS } from '@/lib/theme';
 
 const AUTOPLAY_MS = 5000;
@@ -37,7 +39,7 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
   const indexRef = useRef(0);
   const userInteractingRef = useRef(false);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (items.length < 2) return;
     const id = setInterval(() => {
       if (userInteractingRef.current) return;
@@ -52,7 +54,7 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
       });
     }, AUTOPLAY_MS);
     return () => clearInterval(id);
-  }, [items.length, width]);
+  }, [items.length, width]));
 
   // Al cambiar el ancho (p. ej. volver del reproductor en horizontal a la
   // pantalla en vertical) las diapositivas se redimensionan pero el scroll
@@ -155,11 +157,7 @@ function HeroSlide({
   // En TV alineamos el contenido a la izquierda (estilo Netflix/Apple TV) y
   // mostramos la sinopsis. En móvil se mantiene centrado y sin descripción.
   const isTV = Platform.isTV;
-  // En TV pedimos el backdrop en 'original' (pantalla grande, se agradece la
-  // máxima calidad); en móvil 'w1280' basta. El placeholder 'w185' se muestra
-  // al instante mientras carga la versión grande (evita hero en negro si el
-  // reproductor desaloja las imágenes grandes de RAM en gama baja).
-  const bg = tmdbImage(item.background ?? item.poster, isTV ? 'original' : 'w1280');
+  const bg = tmdbImage(item.background ?? item.poster, backdropSize(isTV));
   const lowRes = tmdbImage(item.background ?? item.poster, 'w185');
   // Logo del título (imagen tipográfica de TMDB) en vez del nombre en texto.
   // El catálogo no trae logo, así que lo pedimos aparte y lo cacheamos por
@@ -183,7 +181,7 @@ function HeroSlide({
           placeholderContentFit="cover"
           contentFit="cover"
           transition={200}
-          cachePolicy="memory-disk"
+          cachePolicy={isLowMemoryTV ? 'disk' : 'memory-disk'}
           style={{ width: '100%', height: '100%' }}
         />
       ) : (

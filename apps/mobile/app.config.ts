@@ -60,13 +60,6 @@ const DEV_VERSION = devVersion.version;
 // Ambas variantes usan los iconos de `app.json` (el logo original, sin el
 // cartel "Beta"); los assets `onevid-icon-dev*.png` siguen en el repo por si
 // se quiere volver a distinguir la variante Dev en el launcher.
-//
-// Splash: Producción mantiene el logo suelto (sin tarjeta) de `app.json`; el
-// build Dev usa el icono original para que coincida con el icono de la app.
-const DEV_SPLASH = {
-  image: './assets/images/onevid-icon.png',
-  imageWidth: 200,
-} as const;
 
 export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
   const name = variant === 'development' ? DEV_NAME : (config.name ?? BASE_NAME);
@@ -90,7 +83,7 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
         Array.isArray(plugin) && typeof plugin[1] === 'object' && plugin[1]
           ? plugin[1]
           : {};
-      return ['expo-splash-screen', { ...options, ...DEV_SPLASH }];
+      return ['expo-splash-screen', { ...options, imageWidth: 112, resizeMode: 'contain' }];
     });
 
   const version =

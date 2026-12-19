@@ -16,7 +16,7 @@ import { useResponsive } from '@/hooks/use-responsive';
 import { apiFetch, type MediaMeta } from '@/lib/api';
 import { navigateToDetail } from '@/lib/detail-nav';
 import { COLORS } from '@/lib/theme';
-import { discoverSectionsQuery, prefetchMediaImages } from '@/lib/home-feed';
+import { discoverSectionsQuery, prefetchMediaImages, prefetchRowImages } from '@/lib/home-feed';
 
 // Filas de skeleton mientras llega el feed: no sabemos cuántas trae hasta que
 // responde el backend.
@@ -69,9 +69,7 @@ export default function DiscoverTab() {
 
   useEffect(() => {
     if (sections.length > 0) {
-      prefetchMediaImages(
-        sections.flatMap((section) => section.items.slice(0, 6)),
-      );
+      prefetchRowImages(sections);
     }
   }, [sections]);
 

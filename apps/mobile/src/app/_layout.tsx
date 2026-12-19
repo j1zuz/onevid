@@ -6,7 +6,7 @@ import { PostHogProvider } from 'posthog-react-native';
 import { posthog, registerDeviceMemory } from '@/lib/analytics';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Constants from 'expo-constants';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useSegments } from 'expo-router';
 import { NavigationBar } from 'expo-navigation-bar';
 import { Observe, ObserveRoot } from 'expo-observe';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -35,9 +35,10 @@ import { useDeviceLocale } from '@/lib/i18n/use-device-locale';
 import { type AppMode, loadAppMode } from '@/lib/app-mode';
 import { checkAppUpdate } from '@/lib/app-update';
 import { validateSession } from '@/lib/auth';
-import { getMaxHeapMb, memoryClassFor } from '@/lib/device-capabilities';
+import { getMaxHeapMb, isLowMemoryTV, memoryClassFor } from '@/lib/device-capabilities';
 import { queryClient } from '@/lib/query';
 import { COLORS } from '@/lib/theme';
+import { setTvDiagnosticScreen, startTvDiagnostics } from '@/lib/tv-diagnostics';
 
 // Métricas por pantalla (cold/warm TTR + TTI de Inicio, Detalle, Player…).
 // Debe ejecutarse antes de montar AppMetricsRoot; por eso va a nivel de módulo.
@@ -77,7 +78,16 @@ if (Platform.OS === 'android') {
   NavigationBar.setStyle('light');
 }
 
+function TvDiagnosticScreen() {
+  const segments = useSegments();
+  useEffect(() => { setTvDiagnosticScreen(segments); }, [segments]);
+  return null;
+}
+
 function RootLayout() {
+  useEffect(() => {
+    if (Platform.OS === 'android' && Platform.isTV) return startTvDiagnostics();
+  }, []);
   const [authReady, setAuthReady] = useState(false);
   const [hasToken, setHasToken] = useState(false);
   const [appMode, setMode] = useState<AppMode>('stream');
@@ -170,7 +180,7 @@ function RootLayout() {
 
   // La bienvenida (sin sesión) ya muestra el logo grande: nos saltamos el
   // overlay animado para no enseñar la misma marca dos veces seguidas.
-  const skipAnimatedSplash = !hasToken && appMode !== 'local';
+  const skipAnimatedSplash = isLowMemoryTV || (!hasToken && appMode !== 'local');
   useEffect(() => {
     if (!authReady || !skipAnimatedSplash) return;
     // Con el overlay desactivado, el splash nativo se oculta en cuanto la
@@ -240,6 +250,7 @@ function RootLayout() {
 
   return (
     <PostHogProvider client={posthog}>
+      {Platform.OS === 'android' && Platform.isTV ? <TvDiagnosticScreen /> : null}
       <GestureHandlerRootView
         style={{ flex: 1, backgroundColor: COLORS.background }}
       >

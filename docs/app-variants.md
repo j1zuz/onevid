@@ -10,7 +10,7 @@ prueba a la vez, sin desinstalar nada.
 | Android package | `tech.hackw.onevid` | `tech.hackw.onevid.dev` |
 | iOS bundle id | `tech.hackw.onevid` | `tech.hackw.onevid.dev` |
 | Icono | `onevid-icon.png` | `onevid-icon.png` (mismo logo) |
-| Splash | `onevid-logo.png` (logo suelto) | `onevid-icon.png` (icono original) |
+| Splash | `onevid-logo.png` (160 dp) | `onevid-logo.png` (112 dp) |
 | Perfil EAS para usuarios | `production` | `preview` (release + internal) |
 | Canal de OTA | `production` | `preview` |
 | `APP_VARIANT` | `production` | `development` |

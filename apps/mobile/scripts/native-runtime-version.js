@@ -36,6 +36,12 @@ function nativeRuntimeVersion(projectRoot, version) {
     readText(path.join(projectRoot, 'package.json')),
   );
   const rootPackage = JSON.parse(readText(path.join(repoRoot, 'package.json')));
+  const tvModule = path.join(projectRoot, 'modules', 'onevid-tv-diagnostics');
+  const readSources = (dir) => readdirSync(dir, { withFileTypes: true })
+    .map((entry) => entry.isDirectory()
+      ? [entry.name, readSources(path.join(dir, entry.name))]
+      : [entry.name, readText(path.join(dir, entry.name))])
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
 
   const inputs = {
     appJson: readText(path.join(projectRoot, 'app.json')),
@@ -49,6 +55,12 @@ function nativeRuntimeVersion(projectRoot, version) {
     patchedDependencies: rootPackage.patchedDependencies,
     plugins: readDir(path.join(projectRoot, 'plugins')),
     patches: readDir(path.join(repoRoot, 'patches')),
+    tvDiagnostics: [
+      readText(path.join(tvModule, 'package.json')),
+      readText(path.join(tvModule, 'expo-module.config.json')),
+      readText(path.join(tvModule, 'android', 'build.gradle')),
+      readSources(path.join(tvModule, 'android', 'src')),
+    ],
   };
   const hash = createHash('sha256')
     .update(JSON.stringify(inputs))

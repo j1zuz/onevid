@@ -1,5 +1,14 @@
 import * as Device from 'expo-device';
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
+
+export const isLowMemoryTV =
+  Platform.OS === 'android' && Platform.isTV &&
+  Device.totalMemory != null && Device.totalMemory > 0 && Device.totalMemory <= 2 * 1024 ** 3;
+
+export function backdropSize(largeScreen: boolean) {
+  return largeScreen && !isLowMemoryTV ? 'original' : 'w1280';
+}
 
 /**
  * Clase de memoria del dispositivo para adaptar la app a gama baja.

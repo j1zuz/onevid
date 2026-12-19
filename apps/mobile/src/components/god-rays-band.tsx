@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { isLowMemoryTV } from '@/lib/device-capabilities';
 import { COLORS } from '@/lib/theme';
 
 const VIDEO_SOURCE = require('../../assets/videos/god-rays.mp4');
@@ -24,27 +25,42 @@ export function GodRaysBand({
   fadeColor?: string;
   style?: StyleProp<ViewStyle>;
 }) {
-  const player = useVideoPlayer(VIDEO_SOURCE, (p) => {
-    p.muted = true;
-    p.loop = loop;
-    p.play();
-  });
+  if (isLowMemoryTV) {
+    return (
+      <LinearGradient
+        colors={[COLORS.surface, fadeColor]}
+        style={[styles.band, { height }, style]}
+        pointerEvents="none"
+      />
+    );
+  }
 
   return (
     <View style={[styles.band, { height }, style]} pointerEvents="none">
-      <VideoView
-        player={player}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-        nativeControls={false}
-        pointerEvents="none"
-      />
+      <BandVideo loop={loop} />
       <LinearGradient
         colors={['transparent', fadeColor]}
         style={styles.fade}
         pointerEvents="none"
       />
     </View>
+  );
+}
+
+function BandVideo({ loop }: { loop: boolean }) {
+  const player = useVideoPlayer(VIDEO_SOURCE, (player) => {
+    player.muted = true;
+    player.loop = loop;
+    player.play();
+  });
+  return (
+    <VideoView
+      player={player}
+      style={StyleSheet.absoluteFill}
+      contentFit="cover"
+      nativeControls={false}
+      pointerEvents="none"
+    />
   );
 }
 
