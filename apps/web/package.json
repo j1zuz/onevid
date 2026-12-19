@@ -52,7 +52,7 @@
     "next": "16.4.6",
     "nuqs": "2.10.2",
     "pg": "8.23.1",
-    "posthog-js": "1.444.3",
+    "posthog-js": "1.467.2",
     "posthog-node": "5.61.2",
     "qrcode": "^1.5.4",
     "react": "catalog:",
