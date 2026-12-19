@@ -1,3 +1,5 @@
+import { ChristmasLights } from "@/components/christmas-lights";
+import { ChristmasModeProvider } from "@/components/christmas-mode";
 import { CookieConsent } from "@/components/cookie-consent";
 import { LoginPromptProvider } from "@/components/login-dialog";
 import { OfflineIndicator } from "@/components/offline/offline-indicator";
@@ -81,29 +83,32 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body className="antialiased">
-        {process.env.NODE_ENV === "development" && <ReactScan />}
-        <GlimmProvider
-          brightness={0.9}
-          palette="azure"
-          sweepMs={1000}
-          waveAmount={0.8}
-        >
-          <InterceptLinks />
-          <DpadNavigation />
-          <OnevidI18nProvider initialLocale={initialLocale}>
-            <NuqsAdapter>
-              <LoginPromptProvider>
-                {children}
-                <CookieConsent />
-                <OfflineIndicator />
-              </LoginPromptProvider>
-            </NuqsAdapter>
-            <ServiceWorkerRegistrar />
-            <AuthCacheGuard />
-          </OnevidI18nProvider>
-          <SearchRestoreScript />
-          <Toaster position="bottom-center" />
-        </GlimmProvider>
+        <ChristmasModeProvider>
+          <ChristmasLights />
+          {process.env.NODE_ENV === "development" && <ReactScan />}
+          <GlimmProvider
+            brightness={0.9}
+            palette="azure"
+            sweepMs={1000}
+            waveAmount={0.8}
+          >
+            <InterceptLinks />
+            <DpadNavigation />
+            <OnevidI18nProvider initialLocale={initialLocale}>
+              <NuqsAdapter>
+                <LoginPromptProvider>
+                  {children}
+                  <CookieConsent />
+                  <OfflineIndicator />
+                </LoginPromptProvider>
+              </NuqsAdapter>
+              <ServiceWorkerRegistrar />
+              <AuthCacheGuard />
+            </OnevidI18nProvider>
+            <SearchRestoreScript />
+            <Toaster position="bottom-center" />
+          </GlimmProvider>
+        </ChristmasModeProvider>
       </body>
     </html>
   );

@@ -9,6 +9,7 @@ import { TransitionLink } from "glimm/next";
 import { CommandIcon, MagnetIcon, ScanSearchIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChristmasControls } from "@/components/christmas-mode";
 import type { OneVidAddonSummary } from "@/components/stepper-onevid";
 import { useLiveTvSearch } from "@/components/stream/live-tv-search";
 import { OneVidProfileSwitcher } from "@/components/stream/onevid-profile-switcher";
@@ -424,6 +425,8 @@ export function OneVidHeader({
           cadena que vivían aquí ahora son el paso 2 del stepper ("Configurar
           feed"): el usuario arma su inicio una vez y /home lo respeta. */}
       <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+        <ChristmasControls />
+
         {/* Móvil: la búsqueda se abre desde un icono y ocupa todo el header. */}
         {!mobileSearchOpen && (
           <Button
