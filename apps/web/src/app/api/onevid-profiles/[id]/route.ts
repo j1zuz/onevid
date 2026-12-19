@@ -79,6 +79,8 @@ export async function PATCH(
     isKids?: boolean;
     language?: string | null;
     pinHash?: string | null;
+    pinFailedAttempts?: number;
+    pinLockedUntil?: Date | null;
   } = {};
   if (typeof body.name === "string" && body.name.trim()) {
     const name = body.name.trim();
@@ -118,6 +120,14 @@ export async function PATCH(
         { status: 400 }
       );
     }
+  }
+
+  // Cambiar, poner o quitar el PIN debe limpiar intentos fallidos y un
+  // bloqueo temporal anterior: si no, el PIN nuevo se guarda pero /verify
+  // sigue rechazando (429 pin_locked) hasta que venza el bloqueo viejo.
+  if ("pinHash" in updates) {
+    updates.pinFailedAttempts = 0;
+    updates.pinLockedUntil = null;
   }
 
   if (Object.keys(updates).length > 0) {
