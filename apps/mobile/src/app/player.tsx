@@ -87,7 +87,9 @@ import { tvFocusRing } from '@/hooks/use-tv-focus';
 import { useNextEpisode } from '@/hooks/use-next-episode';
 import { useWatchProgress } from '@/hooks/use-watch-progress';
 import { track } from '@/lib/analytics';
-import { apiFetch } from '@/lib/api';
+import { createBufferWatch, reportTvIncident } from '@/lib/tv-diagnostics';
+import { apiFetch, tmdbImage } from '@/lib/api';
+import { backdropSize, isLowMemoryTV } from '@/lib/device-capabilities';
 import {
   findActiveSkipInterval,
   getOutroInterval,
@@ -1132,6 +1134,7 @@ export default function PlayerScreen() {
         pointerEvents={noSources ? 'box-none' : 'none'}
       >
         <LoadingArt
+          mounted={coverShown || !isLowMemoryTV}
           background={coverBackground}
           logo={logo}
           title={title}
@@ -1465,6 +1468,19 @@ export function Player({
   const liveAttemptsRef = useRef(0);
   const liveGiveUpRef = useRef(false);
   const lastTickAtRef = useRef(0);
+  const videoHeightRef = useRef<number | undefined>(undefined);
+  const reportTvPlayback = useCallback((trigger: 'rebuffer' | 'player_error' | 'startup_timeout' | 'live_stall', waitMs?: number) => {
+    if (Platform.OS !== 'android' || !Platform.isTV) return;
+    reportTvIncident(trigger, {
+      source_kind: sourceKind ?? (live ? 'live' : 'direct'),
+      after_first_frame: firstFrameRef.current,
+      video_height: videoHeightRef.current,
+      buffer_wait_ms: waitMs,
+      ms_since_progress: firstFrameRef.current && lastTickAtRef.current > 0
+        ? Math.max(0, Date.now() - lastTickAtRef.current) : undefined,
+    });
+  }, [live, sourceKind]);
+  const bufferWatch = useMemo(() => createBufferWatch(), []);
   const liveStartedAtRef = useRef(0);
   // Idioma elegido al descargar este contenido. Solo aplica cuando la fuente que
   // suena es el archivo offline (`offlineVideo.uri === url`); al abrirlo, VLC
@@ -1896,13 +1912,15 @@ export function Player({
       reportPlaybackEvent(eventSource, 'played', undefined, timeRef.current);
     };
     const subscription = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') bufferWatch.cancel();
       if (next === 'background') sendPlayed();
     });
     return () => {
       subscription.remove();
+      bufferWatch.cancel();
       sendPlayed();
     };
-  }, [eventSource]);
+  }, [eventSource, bufferWatch]);
 
   // Reanuda desde la posición guardada una vez que hay imagen (VLC ya abrió el
   // medio). Una sola vez por fuente y solo si vale la pena (> 30 s).
@@ -1950,6 +1968,7 @@ export function Player({
       return;
     }
     firedUnplayable.current = true;
+    if (reason === 'timeout') reportTvPlayback('startup_timeout');
     clearTimeout(startTimer.current);
     reportFailedEvent(reason === 'timeout' ? 'TIMEOUT' : 'UNKNOWN');
     // Momento de la decisión de salto: la sonda tarda hasta 6 s en resolver, y
@@ -1987,7 +2006,7 @@ export function Player({
       });
     }
     onUnplayable?.();
-  }, [onUnplayable, url, mediaHeaders, mediaType, mediaId, startTimeoutMs, reportFailedEvent]);
+  }, [onUnplayable, url, mediaHeaders, mediaType, mediaId, startTimeoutMs, reportFailedEvent, reportTvPlayback]);
 
   useEffect(() => {
     reportUnplayableRef.current = reportUnplayable;
@@ -2280,6 +2299,7 @@ export function Player({
   /** Recrea el reproductor del directo (nueva instancia nativa y contadores a 0). */
   const retryLivePlayback = useCallback(() => {
     if (!live) return false;
+    bufferWatch.cancel();
     if (liveAttemptsRef.current >= LIVE_MAX_RETRIES) {
       liveGiveUpRef.current = true;
       setErrorMsg('No se pudo reproducir este canal. Revisa tu conexión.');
@@ -2289,6 +2309,7 @@ export function Player({
       return false;
     }
     liveAttemptsRef.current += 1;
+    videoHeightRef.current = undefined;
     setErrorMsg(null);
     setRawError(null);
     setProbe(null);
@@ -2304,7 +2325,7 @@ export function Player({
     lastTickAtRef.current = Date.now();
     setLiveAttempt((value) => value + 1);
     return true;
-  }, [live, onReveal]);
+  }, [live, onReveal, bufferWatch]);
 
   /** Reintento manual desde la tarjeta de error (tras agotar los automáticos). */
   const manualRetryLive = useCallback(() => {
@@ -2328,11 +2349,12 @@ export function Player({
         ? now - lastTickAtRef.current
         : now - liveStartedAtRef.current;
       if (stuckFor >= LIVE_STALL_MS) {
+        reportTvPlayback('live_stall');
         retryLivePlayback();
       }
     }, 4000);
     return () => clearInterval(timer);
-  }, [live, errorMsg, retryLivePlayback]);
+  }, [live, errorMsg, retryLivePlayback, reportTvPlayback]);
 
   const handleBuffering = useCallback(
     ({ value: progress }: VlcEvent<'onBuffering'>) => {
@@ -2354,6 +2376,9 @@ export function Player({
       }
       // Rebuffer = corte DESPUÉS del primer fotograma. Capturamos una vez por
       // episodio (VLC repite onBuffering) para medir micro-cortes.
+      if (firstFrameRef.current && progress < 100 && playingRef.current && !scrubbingRef.current) {
+        bufferWatch.start((waitMs) => reportTvPlayback('rebuffer', waitMs));
+      }
       if (firstFrameRef.current && !rebufferingRef.current) {
         rebufferingRef.current = true;
         track('player_rebuffer', { mediaType, mediaId });
@@ -2365,7 +2390,7 @@ export function Player({
         rebufferingRef.current = false; // fin del episodio de buffering.
       }, 1_200);
     },
-    [mediaType, mediaId],
+    [mediaType, mediaId, bufferWatch, reportTvPlayback],
   );
 
   const handlePlaying = useCallback(() => {
@@ -2379,16 +2404,18 @@ export function Player({
   }, []);
 
   const handlePaused = useCallback(() => {
+    bufferWatch.cancel();
     setPlaying(false);
     hostPublishRef.current?.('pause');
     onFlush?.(); // guarda el progreso al pausar
-  }, [onFlush]);
+  }, [onFlush, bufferWatch]);
 
   const handleStopped = useCallback(() => {
+    bufferWatch.cancel();
     setPlaying(false);
     sawStoppedRef.current = true; // diagnóstico: VLC se detuvo solo
     onFlush?.();
-  }, [onFlush]);
+  }, [onFlush, bufferWatch]);
 
   // Diagnóstico clave en TV: VLC muestra diálogos OCULTOS (certificado SSL no
   // confiable, login del host, error) que sin manejar BLOQUEAN la reproducción en
@@ -2412,7 +2439,8 @@ export function Player({
   );
 
   const handleFirstPlay = useCallback(
-    ({ media }: VlcEvent<'onFirstPlay'>) => {
+    ({ media, video }: VlcEvent<'onFirstPlay'>) => {
+      videoHeightRef.current = video?.height > 0 ? video.height : undefined;
       durationRef.current = media.length;
       setDuration(media.length);
     },
@@ -2424,6 +2452,7 @@ export function Player({
       // Heartbeat del watchdog de directo: si esto deja de actualizarse, el
       // stream se quedó sin datos y se reintenta.
       lastTickAtRef.current = Date.now();
+      if (value !== timeRef.current) bufferWatch.cancel();
       // El tiempo avanza ⇒ hay fotogramas pintándose ⇒ ya podemos fundir la
       // carátula al vídeo (sin pasar por negro ni spinner). Sellamos el ref en el
       // acto para no re-disparar setFirstFrame en cada tick siguiente.
@@ -2443,7 +2472,7 @@ export function Player({
         setBuffering(false);
       }
     },
-    [onProgress],
+    [onProgress, bufferWatch],
   );
 
   const handleESAdded = useCallback(
@@ -2497,6 +2526,8 @@ export function Player({
   const handleEncounteredError = useCallback(
     ({ message }: VlcEvent<'onEncounteredError'>) => {
       const hadFirstFrame = firstFrameRef.current;
+      bufferWatch.cancel();
+      reportTvPlayback('player_error');
       track('player_error', {
         mediaType,
         mediaId,
@@ -2536,6 +2567,8 @@ export function Player({
       reportUnplayable,
       onReveal,
       retryLivePlayback,
+      reportTvPlayback,
+      bufferWatch,
       url,
       mediaHeaders,
       reportFailedEvent,
@@ -3271,6 +3304,7 @@ function PulsingLogo({
 }
 
 function LoadingArt({
+  mounted,
   background,
   logo,
   title,
@@ -3279,6 +3313,7 @@ function LoadingArt({
   status,
   providers,
 }: {
+  mounted: boolean;
   background?: string;
   logo?: string;
   title?: string;
@@ -3288,13 +3323,14 @@ function LoadingArt({
   /** Aviso de "dónde ver" que reemplaza al texto de error cuando no hay fuentes. */
   providers?: ReactNode;
 }) {
+  if (!mounted) return null;
   return (
     <View style={styles.artRoot} pointerEvents={error ? 'auto' : 'none'}>
       {background ? (
         <Image
-          source={background}
+          source={isLowMemoryTV ? tmdbImage(background, backdropSize(true)) : background}
           contentFit="cover"
-          cachePolicy="memory-disk"
+          cachePolicy={isLowMemoryTV ? 'disk' : 'memory-disk'}
           style={StyleSheet.absoluteFill}
         />
       ) : null}

@@ -43,6 +43,7 @@ import {
 } from '@/lib/saved';
 import { track } from '@/lib/analytics';
 import { navigateToDetail } from '@/lib/detail-nav';
+import { backdropSize, isLowMemoryTV } from '@/lib/device-capabilities';
 import { prewarmStreamUrl } from '@/lib/stream-url';
 import { COLORS } from '@/lib/theme';
 import { useWatchState } from '@/lib/watch-state';
@@ -254,9 +255,8 @@ export default function DetailPage() {
 
   const artParams = useMemo(
     () => ({
-      // En TV pasamos el backdrop en alta resolución al reproductor/fuentes.
       background:
-        tmdbImage(meta?.background, isLarge ? 'original' : 'w1280') ?? '',
+        tmdbImage(meta?.background, backdropSize(isLarge)) ?? '',
       logo: meta?.logo ?? '',
       title: meta?.name ?? '',
       // Póster (2:3) que el player guarda en el progreso para que "Continuar
@@ -396,14 +396,12 @@ export default function DetailPage() {
               source={
                 tmdbImage(
                   meta.background ?? meta.poster,
-                  // En pantallas grandes/TV pedimos la máxima resolución para
-                  // que el backdrop no se vea pixelado.
-                  isLarge ? 'original' : 'w1280',
+                  backdropSize(isLarge),
                 ) ?? ''
               }
               contentFit="cover"
               transition={200}
-              cachePolicy="memory-disk"
+              cachePolicy={isLowMemoryTV ? 'disk' : 'memory-disk'}
               style={{ width: '100%', height: '100%' }}
             />
           ) : (

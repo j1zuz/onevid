@@ -114,7 +114,10 @@ if [[ -n "$TV_SRC" ]]; then
 fi
 
 if gh release view "$TAG" >/dev/null 2>&1; then
-  gh release upload "$TAG" "$WORKDIR"/* --clobber
+  gh release upload "$TAG" "$WORKDIR"/*.apk --clobber
+  if [[ -f "$WORKDIR/$ASSET_MANIFEST" ]]; then
+    gh release upload "$TAG" "$WORKDIR/$ASSET_MANIFEST" --clobber
+  fi
 else
   gh release create "$TAG" "$WORKDIR"/* --title "onevid Dev (APK)" --notes "Canal de actualizaciones de la app Dev."
 fi

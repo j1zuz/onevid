@@ -1,7 +1,7 @@
 import { PostHog } from 'posthog-react-native';
 import { Platform } from 'react-native';
 import { appVariant } from './app-variant';
-import type { DeviceMemoryClass } from './device-capabilities';
+import { type DeviceMemoryClass, isLowMemoryTV } from './device-capabilities';
 
 // Instancia ÚNICA de PostHog, compartida entre los componentes (montada vía
 // <PostHogProvider client={posthog}> en _layout) y el código que NO es React
@@ -34,6 +34,7 @@ export const posthog = new PostHog(
 // él, las sesiones de prueba contaminarían los embudos reales.
 posthog.register({
   is_tv: Platform.isTV,
+  low_memory_tv: isLowMemoryTV,
   app_surface: Platform.isTV ? 'tv' : 'mobile',
   app_variant: appVariant,
 });
