@@ -39,7 +39,16 @@ const EMPTY: Snapshot = { byEpisode: new Map(), watchedTitles: new Set() };
 let cacheProfileId: string | null = null;
 let cacheSnapshot: Snapshot = EMPTY;
 let inFlight: Promise<void> | null = null;
+// Generación de la petición vigente: si se invalida mientras una respuesta
+// anterior sigue en vuelo, esa respuesta vieja no debe pisar el estado nuevo.
+let generation = 0;
 const listeners = new Set<() => void>();
+
+function notifyListeners() {
+  for (const listener of listeners) {
+    listener();
+  }
+}
 
 function buildSnapshot(items: WatchStateItem[]): Snapshot {
   const byEpisode = new Map<string, WatchStateItem>();
@@ -63,7 +72,8 @@ function load(profileId: string): Promise<void> {
     return inFlight;
   }
   cacheProfileId = profileId;
-  inFlight = fetch("/api/onevid-progress?state=1", {
+  const current = ++generation;
+  const request = fetch("/api/onevid-progress?state=1", {
     headers: { "X-Profile-Id": profileId },
   })
     .then((res) =>
@@ -72,26 +82,39 @@ function load(profileId: string): Promise<void> {
         : Promise.reject(new Error())
     )
     .then((data: { items?: WatchStateItem[] }) => {
+      if (current !== generation) {
+        return;
+      }
       cacheSnapshot = buildSnapshot(data.items ?? []);
     })
     .catch(() => {
+      if (current !== generation) {
+        return;
+      }
       // Sin perfil / sin red: no hay marca de visto, que es un adorno. No se
       // rompe nada por no tenerla.
       cacheSnapshot = EMPTY;
     })
     .finally(() => {
-      for (const listener of listeners) {
-        listener();
+      if (current === generation) {
+        notifyListeners();
       }
     });
-  return inFlight;
+  inFlight = request;
+  return request;
 }
 
-/** Invalida el estado para que la próxima tarjeta que monte lo vuelva a pedir. */
+/**
+ * Invalida el estado y avisa a las tarjetas ya montadas para que lo vuelvan a
+ * pedir. El siguiente `useWatchState` activo entra en `load` una sola vez y el
+ * resto comparte el mismo fetch.
+ */
 export function invalidateWatchState() {
   cacheProfileId = null;
   cacheSnapshot = EMPTY;
   inFlight = null;
+  generation += 1;
+  notifyListeners();
 }
 
 export function useWatchState(profileId: string | null): WatchState {
@@ -102,10 +125,22 @@ export function useWatchState(profileId: string | null): WatchState {
       setSnapshot(EMPTY);
       return;
     }
-    const listener = () => setSnapshot(cacheSnapshot);
+    let active = true;
+    const listener = () => {
+      if (!active) {
+        return;
+      }
+      setSnapshot(cacheSnapshot);
+      // Tras `invalidateWatchState` el caché queda sin perfil: el primer
+      // listener activo dispara el refetch y los demás reutilizan su promesa.
+      if (cacheProfileId === null) {
+        void load(profileId);
+      }
+    };
     listeners.add(listener);
-    load(profileId).then(listener);
+    void load(profileId);
     return () => {
+      active = false;
       listeners.delete(listener);
     };
   }, [profileId]);
