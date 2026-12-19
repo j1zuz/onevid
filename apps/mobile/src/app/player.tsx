@@ -32,6 +32,7 @@ import {
 import Svg, { Circle } from 'react-native-svg';
 import {
   type ComponentProps,
+  type ComponentRef,
   type ReactNode,
   useCallback,
   useEffect,
@@ -1528,6 +1529,15 @@ export function Player({
   const [subtitleId, setSubtitleId] = useState<number | null>(null);
   const [menu, setMenu] = useState<'audio' | 'subtitle' | null>(null);
   const [controlsVisible, setControlsVisible] = useState(true);
+  // TV: foco explícito de los controles al mostrarse y capa táctil enfocable
+  // cuando se ocultan, para que el D-pad nunca se quede sin foco (el
+  // `hasTVPreferredFocus` del botón play falla al remontarse tras auto-ocultarse).
+  const playBtnRef = useRef<ComponentRef<typeof Pressable> | null>(null);
+  const tvTouchLayerRef = useRef<ComponentRef<typeof Pressable> | null>(null);
+  const playFocusedRef = useRef(false);
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   // Segmento activo (intro/recap/outro) y supresión tras el seek para que el
   // botón no reaparezca mientras VLC aún reporta la posición anterior.
   const [activeSkipInterval, setActiveSkipInterval] =
@@ -2047,20 +2057,13 @@ export function Player({
     skipIntervals,
   ]);
 
-  // En TV no hay toque para revelar los controles: cualquier evento del mando
-  // los muestra y reinicia el auto-ocultado. No-op fuera de TV.
-  useTVEventHandler((evt) => {
-    if (evt?.eventType && evt.eventType !== 'focus' && evt.eventType !== 'blur') {
-      showControls();
-    }
-  });
-
   useEffect(() => {
     scheduleHide();
     return () => {
       clearTimeout(hideTimer.current);
       clearTimeout(bufferTimer.current);
       clearTimeout(seekHoldTimer.current);
+      clearTimeout(focusTimerRef.current);
       clearInterval(seekHoldInterval.current);
     };
   }, [scheduleHide]);
@@ -2086,6 +2089,40 @@ export function Player({
     },
     [showControls],
   );
+
+  // En TV no hay toque para revelar los controles: cualquier evento del mando
+  // los muestra y reinicia el auto-ocultado. Además, las teclas multimedia
+  // (play/pausa, rebobinar, avance) actúan aunque el foco esté en otra vista.
+  const handleTvEvent = useCallback(
+    (evt: { eventType?: string } | undefined) => {
+      if (!evt?.eventType || evt.eventType === 'focus' || evt.eventType === 'blur') {
+        return;
+      }
+      showControls();
+      if (evt.eventType === 'playPause') {
+        if (playingRef.current) playerRef.current?.pause();
+        else playerRef.current?.play();
+        return;
+      }
+      if (evt.eventType === 'play') {
+        playerRef.current?.play();
+        return;
+      }
+      if (evt.eventType === 'pause') {
+        playerRef.current?.pause();
+        return;
+      }
+      if (evt.eventType === 'fastForward') {
+        skip(SEEK_STEP_MS);
+        return;
+      }
+      if (evt.eventType === 'rewind') {
+        skip(-SEEK_STEP_MS);
+      }
+    },
+    [showControls, skip],
+  );
+  useTVEventHandler(handleTvEvent);
 
   const startSeekHold = useCallback(
     (direction: -1 | 1) => {
@@ -2181,7 +2218,48 @@ export function Player({
   // externa. Forzamos los controles visibles durante esta carga.
   const inPlayerLoading = !!loadingInline && showLoading;
   const controlsShown = !!errorMsg || controlsVisible || inPlayerLoading;
+  const controlsRendered = (!showLoading || inPlayerLoading) && controlsShown;
   const tracksInfo = errorMsg ? describeTracks(tracks) : undefined;
+
+  // TV: al aparecer los controles, enfocar el botón de play con el comando
+  // nativo `requestTVFocus` (reintenta hasta que el layout esté listo). Al
+  // ocultarse, el foco pasa a la capa táctil enfocable para que el D-pad siga
+  // dentro del reproductor y SELECT vuelva a mostrar los controles.
+  const focusTvPlay = useCallback(() => {
+    if (!Platform.isTV || embedded) return;
+    clearTimeout(focusTimerRef.current);
+    let attempts = 0;
+    const tryFocus = () => {
+      if (playFocusedRef.current) return;
+      const target = playBtnRef.current as unknown as {
+        requestTVFocus?: () => void;
+        focus?: () => void;
+      } | null;
+      if (target?.requestTVFocus) target.requestTVFocus();
+      else target?.focus?.();
+      if (attempts++ < 20 && !playFocusedRef.current) {
+        focusTimerRef.current = setTimeout(tryFocus, 80);
+      }
+    };
+    focusTimerRef.current = setTimeout(tryFocus, 60);
+  }, [embedded]);
+
+  useEffect(() => {
+    if (!Platform.isTV || embedded) return;
+    if (controlsRendered) {
+      focusTvPlay();
+      return () => clearTimeout(focusTimerRef.current);
+    }
+    const timer = setTimeout(() => {
+      const target = tvTouchLayerRef.current as unknown as {
+        requestTVFocus?: () => void;
+        focus?: () => void;
+      } | null;
+      if (target?.requestTVFocus) target.requestTVFocus();
+      else target?.focus?.();
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [controlsRendered, embedded, focusTvPlay]);
   // Prop `tracks` memoizado: un objeto nuevo por render bastaba para que Fabric
   // reenviara los props y el nativo reiniciara el player (ver VLC_OPTIONS). Así
   // solo cambia de identidad cuando cambia de verdad la pista elegida.
@@ -2527,9 +2605,11 @@ export function Player({
           normal: en error los controles quedan fijos). */}
       {!showLoading && !errorMsg ? (
         <Pressable
-          // No enfocable: en TV esta capa táctil cubre el vídeo y el D-pad
-          // caía en ella en vez de en los controles (play, pantalla completa).
-          focusable={false}
+          ref={tvTouchLayerRef}
+          // En TV solo es enfocable cuando los controles están ocultos: así el
+          // D-pad no cae en ella al navegar por los controles (play, pantalla
+          // completa) y, al ocultarse, recibe el foco para que SELECT los revele.
+          focusable={Platform.isTV && !controlsShown}
           style={StyleSheet.absoluteFill}
           onPress={() =>
             controlsVisible ? setControlsVisible(false) : showControls()
@@ -2903,8 +2983,15 @@ export function Player({
                 </Pressable>
               )}
               <Pressable
+                ref={playBtnRef}
                 style={withRing(styles.playBtn)}
                 onPress={togglePlay}
+                onFocus={() => {
+                  playFocusedRef.current = true;
+                }}
+                onBlur={() => {
+                  playFocusedRef.current = false;
+                }}
                 hitSlop={8}
                 hasTVPreferredFocus={!embedded}
               >
