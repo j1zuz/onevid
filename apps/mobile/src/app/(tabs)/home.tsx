@@ -173,9 +173,8 @@ export default function HomeTab() {
         logo: item.logo,
         type: item.type,
         id: item.id,
-        // Posición que YA conocemos (viene con la fila): el player abre el
-        // medio en ese segundo con `:start-time` en vez de pedir el progreso
-        // otra vez y hacer un seek después del primer fotograma.
+        // Posición que YA conocemos (viene con la fila): el player no pide el
+        // progreso otra vez y salta directamente a ese segundo al arrancar.
         ...(item.positionSec > 30
           ? { resume: String(Math.floor(item.positionSec)) }
           : {}),
