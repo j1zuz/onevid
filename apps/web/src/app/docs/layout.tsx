@@ -8,6 +8,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import { TransitionLink } from "glimm/next";
 import { SplinePointer } from "lucide-react";
 import type { ReactNode } from "react";
+import { ChristmasControls } from "@/components/christmas-mode";
 import { DocsAgentPrompt } from "@/components/docs/docs-agent-prompt";
 import { DocsSidebar } from "@/components/docs/docs-sidebar";
 import Footer from "@/components/footer";
@@ -33,15 +34,18 @@ export default function DocsLayout({ children }: { children: ReactNode }) {
           />
           <span className="font-semibold text-sm">Onevid</span>
         </TransitionLink>
-        <TransitionLink
-          className={cn(buttonVariants(), "btn-primary")}
-          data-dpad-focusable
-          data-dpad-primary
-          href="/home"
-        >
-          <SplinePointer data-icon="inline-start" />
-          Streaming
-        </TransitionLink>
+        <div className="flex items-center gap-2">
+          <ChristmasControls />
+          <TransitionLink
+            className={cn(buttonVariants(), "btn-primary")}
+            data-dpad-focusable
+            data-dpad-primary
+            href="/home"
+          >
+            <SplinePointer data-icon="inline-start" />
+            Streaming
+          </TransitionLink>
+        </div>
       </header>
 
       <div className="flex w-full min-w-0 flex-1">

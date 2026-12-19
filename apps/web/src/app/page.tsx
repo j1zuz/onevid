@@ -3,6 +3,7 @@ import { SplinePointer } from "lucide-react";
 import { headers } from "next/headers";
 import { buttonVariants } from "@workspace/ui/components/button";
 import { cn } from "@workspace/ui/lib/utils";
+import { ChristmasControls } from "@/components/christmas-mode";
 import Footer from "@/components/footer";
 import { LocalVideoPlayer } from "@/components/stream/local-video-player";
 import { TvDeviceLogin } from "@/components/tv/tv-device-login";
@@ -50,15 +51,18 @@ export default async function RootPage({
           />
           <span className="font-semibold text-sm">Onevid</span>
         </div>
-        <TransitionLink
-          className={cn(buttonVariants(), "btn-primary")}
-          data-dpad-focusable
-          data-dpad-primary
-          href="/home"
-        >
-          <SplinePointer data-icon="inline-start" />
-          Streaming
-        </TransitionLink>
+        <div className="flex items-center gap-2">
+          <ChristmasControls />
+          <TransitionLink
+            className={cn(buttonVariants(), "btn-primary")}
+            data-dpad-focusable
+            data-dpad-primary
+            href="/home"
+          >
+            <SplinePointer data-icon="inline-start" />
+            Streaming
+          </TransitionLink>
+        </div>
       </header>
 
       <main className="flex min-h-0 flex-1 flex-col pt-6 pb-8">
