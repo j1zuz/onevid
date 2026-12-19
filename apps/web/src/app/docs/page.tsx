@@ -8,6 +8,6 @@ export const metadata: Metadata = {
 };
 
 export default function DocsIndexPage() {
-  const { Content } = DOCS_PAGES.introduccion;
+  const { Content } = DOCS_PAGES.introduction;
   return <Content />;
 }

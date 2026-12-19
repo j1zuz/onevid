@@ -46,7 +46,7 @@ bun install
 - Web environment variables live in `apps/web/.env.local`.
 - Never commit that file and never print secret values in logs or responses.
 - If the task needs environment variables and the file is missing, ask the user
-  for the required values described in `https://onevid.hackw.tech/docs/entorno`.
+  for the required values described in `https://onevid.hackw.tech/docs/environment`.
 - Do not invent production credentials or database URLs.
 
 ## 4. Run and verify
@@ -61,7 +61,7 @@ Verify that these respond locally:
 
 - `http://localhost:3000`
 - `http://localhost:3000/docs`
-- `http://localhost:3000/docs/formatos`
+- `http://localhost:3000/docs/formats`
 
 Useful checks:
 
@@ -71,7 +71,7 @@ bun --filter web email:dev
 ```
 
 Mobile and TV commands are documented at
-`https://onevid.hackw.tech/docs/primeros-pasos`.
+`https://onevid.hackw.tech/docs/getting-started`.
 
 ## 5. Project conventions
 
@@ -80,7 +80,7 @@ Mobile and TV commands are documented at
 - Onevid uses Bun workspaces, Next.js 16, vinext on Cloudflare Workers,
   Tailwind v4 and Drizzle with Postgres.
 - Supported media formats are documented at
-  `https://onevid.hackw.tech/docs/formatos`.
+  `https://onevid.hackw.tech/docs/formats`.
 - Do not revert unrelated user changes and do not commit generated files unless
   the task explicitly requires it.
 

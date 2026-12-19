@@ -57,7 +57,7 @@ function IntroduccionContent() {
           ],
           [
             "Formatos compatibles",
-            <DocsInternalLink key="formatos" href="/docs/formatos">
+            <DocsInternalLink key="formats" href="/docs/formats">
               MKV, MP4, WebM, MOV, TS y audio AC-3, E-AC-3, DTS y TrueHD
             </DocsInternalLink>,
           ],
@@ -110,7 +110,7 @@ function PrimerosPasosContent() {
       <p>
         ¿Quieres ejecutar el proyecto en tu equipo o contribuir al código?
         Consulta{" "}
-        <DocsInternalLink href="/docs/desarrollo-local">
+        <DocsInternalLink href="/docs/local-development">
           Desarrollo local
         </DocsInternalLink>
         .
@@ -133,7 +133,7 @@ bun dev`}</CodeBlock>
         <InlineCode>http://localhost:3000</InlineCode>. Las variables de
         entorno de desarrollo se leen desde{" "}
         <InlineCode>apps/web/.env.local</InlineCode>; están detalladas en{" "}
-        <DocsInternalLink href="/docs/entorno">
+        <DocsInternalLink href="/docs/environment">
           Variables de entorno
         </DocsInternalLink>
         .
@@ -993,46 +993,46 @@ function ProyectoContent() {
 }
 
 export const DOCS_PAGES = {
-  introduccion: {
+  introduction: {
     title: "Introducción",
     description:
       "Guía de Onevid: catálogo, reproductor, debrid, Live TV, PWA sin conexión, addons, protocolo y SDK.",
     Content: IntroduccionContent,
   },
-  "primeros-pasos": {
+  "getting-started": {
     title: "Primeros pasos",
     description: "Cómo empezar a usar Onevid en web, Android y TV.",
     Content: PrimerosPasosContent,
   },
-  "desarrollo-local": {
+  "local-development": {
     title: "Desarrollo local",
     description:
       "Cómo ejecutar Onevid en tu equipo, comandos útiles y entorno local.",
     Content: DesarrolloLocalContent,
   },
-  arquitectura: {
+  architecture: {
     title: "Arquitectura",
     description: "Apps y paquetes que forman el monorepo de Onevid.",
     Content: ArquitecturaContent,
   },
-  conceptos: {
+  concepts: {
     title: "Conceptos clave",
     description:
       "Glosario de catálogo, addons, fuentes, debrid, perfiles y superficies.",
     Content: ConceptosContent,
   },
-  catalogo: {
+  catalog: {
     title: "Catálogo y búsqueda",
     description: "Catálogo TMDB, superficies de /home y búsqueda.",
     Content: CatalogoContent,
   },
-  reproduccion: {
+  playback: {
     title: "Reproducción y fuentes",
     description:
       "Reproductor web, tipos de fuentes, subtítulos y progreso.",
     Content: ReproduccionContent,
   },
-  formatos: {
+  formats: {
     title: "Formatos compatibles",
     description:
       "Contenedores, códecs de vídeo y audio, subtítulos y plataformas soportadas por Onevid.",
@@ -1056,13 +1056,13 @@ export const DOCS_PAGES = {
       "Fuentes M3U y Xtream Codes, EPG y límites de Live TV.",
     Content: LiveTvContent,
   },
-  "sin-conexion": {
+  offline: {
     title: "Sin conexión (PWA)",
     description:
       "PWA instalable, service worker y descargas OPFS sin red.",
     Content: SinConexionContent,
   },
-  perfiles: {
+  profiles: {
     title: "Perfiles y ajustes",
     description: "Perfiles, PIN, modo infantil y ajustes de la cuenta.",
     Content: PerfilesContent,
@@ -1072,7 +1072,7 @@ export const DOCS_PAGES = {
     description: "Protocolos y funcionamiento de los addons de Onevid.",
     Content: AddonsContent,
   },
-  protocolo: {
+  protocol: {
     title: "Protocolo Onevid",
     description:
       "Endpoints y principios del protocolo de addons Onevid.",
@@ -1083,19 +1083,19 @@ export const DOCS_PAGES = {
     description: "Paquete @j1zuz/onevid-sdk y creación de addons.",
     Content: SdkContent,
   },
-  entorno: {
+  environment: {
     title: "Variables de entorno",
     description:
       "Variables de entorno para desarrollo y producción.",
     Content: EntornoContent,
   },
-  seguridad: {
+  security: {
     title: "Seguridad y privacidad",
     description:
       "Controles de seguridad, cifrado, PIN y rate limiting.",
     Content: SeguridadContent,
   },
-  proyecto: {
+  project: {
     title: "Proyecto y enlaces",
     description: "Repositorio, enlaces y documentación ampliada.",
     Content: ProyectoContent,
@@ -1105,3 +1105,21 @@ export const DOCS_PAGES = {
 export type DocsSlug = keyof typeof DOCS_PAGES;
 
 export const DOCS_SLUGS = Object.keys(DOCS_PAGES) as DocsSlug[];
+
+// Rutas antiguas en español: se redirigen a las rutas canónicas en inglés.
+export const DOCS_LEGACY_SLUGS = {
+  introduccion: "introduction",
+  "primeros-pasos": "getting-started",
+  "desarrollo-local": "local-development",
+  arquitectura: "architecture",
+  conceptos: "concepts",
+  catalogo: "catalog",
+  reproduccion: "playback",
+  formatos: "formats",
+  "sin-conexion": "offline",
+  perfiles: "profiles",
+  protocolo: "protocol",
+  entorno: "environment",
+  seguridad: "security",
+  proyecto: "project",
+} as const satisfies Record<string, DocsSlug>;
