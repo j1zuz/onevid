@@ -50,40 +50,66 @@ export function useWatchProgress(params: WatchProgressParams) {
     paramsRef.current = params;
   });
 
-  const [resumeMs, setResumeMs] = useState<number | null>(
-    initialPositionSec && initialPositionSec > 0 ? initialPositionSec * 1000 : null,
-  );
+  const active = enabled && Boolean(mediaId);
+  const identity = `${mediaType}:${mediaId ?? ''}:${season}:${episode}`;
+  const initialMs =
+    initialPositionSec && initialPositionSec > 0
+      ? initialPositionSec * 1000
+      : null;
+  const needsResumeFetch = active && initialMs === null;
+  // Estado por identidad (título/temporada/episodio): evita que al cambiar de
+  // episodio en la misma pantalla se use la posición del episodio anterior.
+  const [resumeState, setResumeState] = useState<{
+    key: string;
+    positionMs: number | null;
+  } | null>(null);
+  const resumeReady =
+    initialMs !== null ||
+    !needsResumeFetch ||
+    resumeState?.key === identity;
+  const resumeMs =
+    initialMs !== null
+      ? initialMs
+      : resumeState?.key === identity
+        ? resumeState.positionMs
+        : null;
   const lastSavedAt = useRef(0);
   const latest = useRef({ position: 0, duration: 0 });
-  const active = enabled && Boolean(mediaId);
 
   useEffect(() => {
-    if (!(active && mediaId)) {
-      return;
-    }
-    // La posición ya vino por parámetro (fila "Continuar viendo"): no hay nada
-    // que preguntar al servidor y el player puede abrir el medio directamente
-    // en ese segundo.
-    if (initialPositionSec && initialPositionSec > 0) {
+    if (initialMs !== null || !needsResumeFetch || !mediaId) {
       return;
     }
     let cancelled = false;
-    const qs = `?id=${encodeURIComponent(mediaId)}&type=${mediaType}&season=${season}&episode=${episode}`;
+    const qs = new URLSearchParams({
+      id: mediaId,
+      type: mediaType,
+      season: String(season),
+      episode: String(episode),
+    });
     apiFetch<{ durationSec: number; positionSec: number }>(
-      `/api/onevid-progress${qs}`,
+      `/api/onevid-progress?${qs.toString()}`,
     )
       .then((data) => {
-        if (!cancelled && data && typeof data.positionSec === 'number') {
-          setResumeMs(data.positionSec * 1000);
-        }
+        if (cancelled) return;
+        setResumeState({
+          key: identity,
+          positionMs:
+            data && typeof data.positionSec === 'number'
+              ? Math.max(0, data.positionSec) * 1000
+              : null,
+        });
       })
       .catch(() => {
-        /* no profile / offline — resume unavailable, ignore */
+        if (cancelled) return;
+        // Sin perfil / offline: no hay posición guardada; el reproductor puede
+        // empezar desde 0 en vez de quedarse esperando.
+        setResumeState({ key: identity, positionMs: null });
       });
     return () => {
       cancelled = true;
     };
-  }, [active, mediaId, mediaType, season, episode, initialPositionSec]);
+  }, [identity, initialMs, needsResumeFetch, mediaId, mediaType, season, episode]);
 
   const post = useCallback((positionSec: number, durationSec: number) => {
     const p = paramsRef.current;
@@ -138,5 +164,5 @@ export function useWatchProgress(params: WatchProgressParams) {
   // Flush on unmount so we don't lose the last <10 s of progress.
   useEffect(() => flush, [flush]);
 
-  return { onTime, flush, resumeMs };
+  return { onTime, flush, resumeMs, resumeReady };
 }

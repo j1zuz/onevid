@@ -208,7 +208,10 @@ const PLAYBACK_FIRST_FRAME_TIMEOUT_MS = 20_000;
 // la fuente está viva y va a reproducir → la dejamos llegar hasta ~120 s (cubre
 // el p90 real de series). Una fuente muerta no bufferea nunca y salta al corte.
 const START_EXTENSION_MS = 15_000; // duración de cada prórroga
-const MAX_START_EXTENSIONS = 7; // tope: 15 s + 7×15 s = 120 s máx por fuente
+// Tope: 15 s + 3×15 s = 60 s máx por fuente. Antes eran 7 (120 s) y una fuente
+// lenta podía dejar al usuario más de un minuto en la carátula antes de probar
+// la siguiente; 60 s cubre el arranque típico de TV (~33 s) y acorta la espera.
+const MAX_START_EXTENSIONS = 3;
 // Elección manual del usuario: le damos algo más de margen "sin pistas" antes de
 // saltar, porque pidió ESA fuente explícitamente (p. ej. torbox lento de arrancar).
 const PLAYBACK_MANUAL_TIMEOUT_MS = 20_000;
@@ -512,13 +515,25 @@ export default function PlayerScreen() {
   // fallback (key={url}); we hand its callbacks + resume position down as props.
   //
   // Si la fila "Continuar viendo" ya nos pasó la posición (`?resume=`), se usa
-  // tal cual: sin GET extra y con `:start-time` el medio abre directamente ahí.
+  // tal cual: sin GET extra y el player salta ahí al primer fotograma.
   const startAtSec = useMemo(() => {
     const raw = Number(params.resume);
-    return Number.isFinite(raw) && raw > 30 ? Math.floor(raw) : undefined;
-  }, [params.resume]);
+    if (!Number.isFinite(raw) || raw <= 30) return undefined;
+    // El `resume` de la ruta solo aplica al episodio con el que se entró. Al
+    // saltar al siguiente episodio dentro del mismo player ya no debe heredar
+    // la posición del episodio anterior.
+    if (mediaType === 'series') {
+      if (params.season && Number(params.season) !== Number(season)) {
+        return undefined;
+      }
+      if (params.episode && Number(params.episode) !== Number(episode)) {
+        return undefined;
+      }
+    }
+    return Math.floor(raw);
+  }, [params.resume, params.season, params.episode, mediaType, season, episode]);
 
-  const { onTime: reportTime, flush, resumeMs } = useWatchProgress({
+  const { onTime: reportTime, flush, resumeMs, resumeReady } = useWatchProgress({
     mediaId,
     mediaType,
     season: season ? Number(season) : 0,
@@ -1054,7 +1069,7 @@ export default function PlayerScreen() {
               : PLAYBACK_START_TIMEOUT_MS
           }
           resumeMs={resumeMs}
-          startAtSec={startAtSec}
+          resumeReady={resumeReady}
           onProgress={onTime}
           onFlush={flush}
           onBack={handleBack}
@@ -1311,7 +1326,7 @@ export function Player({
   loadingInline,
   startTimeoutMs = PLAYBACK_START_TIMEOUT_MS,
   resumeMs,
-  startAtSec,
+  resumeReady = true,
   onProgress,
   onFlush,
   onBack,
@@ -1356,11 +1371,8 @@ export function Player({
   startTimeoutMs?: number;
   /** Posición guardada (ms) a la que saltar al primer fotograma ("Continuar viendo"). */
   resumeMs?: number | null;
-  /**
-   * Segundo en el que abrir el medio (`:start-time` de VLC). Evita el arranque
-   * en 0 + seek posterior, que reabría el stream y añadía buffering.
-   */
-  startAtSec?: number;
+  /** La posición guardada ya se consultó (o no hacía falta) y se puede aplicar. */
+  resumeReady?: boolean;
   /** Reporta la posición actual (ms) y la duración (ms) para guardar el progreso. */
   onProgress?: (positionMs: number, durationMs: number) => void;
   /** Fuerza un guardado inmediato del progreso (pausa / detenido). */
@@ -1787,9 +1799,7 @@ export function Player({
     [],
   );
   // Opciones del player nativo. Las bases son constantes de módulo (ver
-  // lib/vlc-options): un array nuevo por render reinicia el player. `:start-time`
-  // se añade SOLO cuando la posición de reanudar se conoce de antemano, porque
-  // cambia la identidad del array una vez (al montar), no en cada render.
+  // lib/vlc-options): un array nuevo por render reinicia el player.
   // Las cabeceras se fijan al montar: el player se keya por fuente, y si la
   // lista de fuentes se refresca a mitad de reproducción un objeto nuevo
   // cambiaría `vlcOptions` y reiniciaría el stream.
@@ -1807,15 +1817,14 @@ export function Player({
     },
     [eventSource],
   );
-  const vlcOptions = useMemo(() => {
-    const base = vlcOptionsForSource(
-      sourceKind ?? (live ? 'live' : 'direct'),
-      mediaHeaders,
-    );
-    return startAtSec && startAtSec > 30
-      ? [...base, `:start-time=${startAtSec}`]
-      : base;
-  }, [sourceKind, live, startAtSec, mediaHeaders]);
+  const vlcOptions = useMemo(
+    () =>
+      vlcOptionsForSource(
+        sourceKind ?? (live ? 'live' : 'direct'),
+        mediaHeaders,
+      ),
+    [sourceKind, live, mediaHeaders],
+  );
   // La ventana ya está en pantalla completa. Este estado controla si la imagen
   // conserva todo el fotograma ("contain", con posibles bandas negras) o llena
   // físicamente la pantalla ("cover", recortando sólo el excedente).
@@ -1922,21 +1931,23 @@ export function Player({
     };
   }, [eventSource, bufferWatch]);
 
-  // Reanuda desde la posición guardada una vez que hay imagen (VLC ya abrió el
-  // medio). Una sola vez por fuente y solo si vale la pena (> 30 s).
+  // Reanuda desde la posición guardada una vez que hay imagen y el progreso ya
+  // está resuelto. Si el primer fotograma llega antes que la consulta, el efecto
+  // se re-ejecuta cuando `resumeReady` cambia y hace el seek entonces, antes de
+  // activar el guardado (así no se sobrescribe la posición con el segundo 0).
+  // No usamos `:start-time` en VLC: con debrid/CDN demoraba mucho el arranque;
+  // el seek tras el primer fotograma fue más rápido y uniforme.
   useEffect(() => {
-    if (resumedRef.current || !firstFrame) {
+    if (resumedRef.current || !firstFrame || !resumeReady) {
       return;
     }
-    // Con `startAtSec` el medio ya se abrió en ese segundo (`:start-time`): un
-    // seek extra solo reabriría el stream y añadiría buffering.
-    if (!startAtSec && resumeMs && resumeMs > 30_000) {
+    if (resumeMs && resumeMs > 30_000) {
       // El seek dispara onTimeChanged, que actualiza `time` (no lo tocamos aquí
       // para no llamar setState dentro del effect).
       playerRef.current?.seek(resumeMs, 'time');
     }
     resumedRef.current = true;
-  }, [firstFrame, resumeMs, startAtSec]);
+  }, [firstFrame, resumeReady, resumeMs]);
 
   // Reporta la fuente como no reproducible al padre (auto-fallback). Una sola vez
   // por fuente y solo si aún no se había visto imagen: un corte tras el primer

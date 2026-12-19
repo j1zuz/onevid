@@ -876,7 +876,10 @@ export async function getProfileProgress(
         eq(oneVidProfileProgress.mediaType, mediaType),
         eq(oneVidProfileProgress.mediaId, mediaId),
         eq(oneVidProfileProgress.season, season),
-        eq(oneVidProfileProgress.episode, episode)
+        eq(oneVidProfileProgress.episode, episode),
+        // Un título terminado no debe reanudarse en el final al volver a
+        // abrirlo desde el detalle: sin progreso activo, empieza de cero.
+        eq(oneVidProfileProgress.finished, false)
       )
     )
     .limit(1);
