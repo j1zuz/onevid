@@ -160,6 +160,11 @@ export function useWatchProgress(params: WatchProgressParams) {
           // no se anuncia para no recargar la lista en balde.
           if (response.ok) {
             notifyProgressChanged();
+            // El estado de visionado (marca de "visto" y progreso de
+            // episodios) se invalida DESPUÉS de que el servidor confirmó el
+            // guardado: si se invalida antes, las tarjetas vuelven a pedirlo
+            // mientras el POST sigue en vuelo y reciben el estado anterior.
+            invalidateWatchState();
           }
         })
         .catch(() => {
@@ -206,10 +211,9 @@ export function useWatchProgress(params: WatchProgressParams) {
     const { duration } = latest.current;
     if (duration > 0) {
       // position === duration → server sees it as finished and drops the row.
+      // La invalidación del estado de visionado ocurre cuando el POST confirma
+      // (ver `post`), no aquí: así el refetch ya ve `finished: true`.
       post(duration, duration);
-      // El título pasa de "Continuar viendo" a "visto": el estado cacheado que
-      // pinta esa marca en las carátulas queda obsoleto en cuanto se guarda.
-      invalidateWatchState();
     }
   }, [post]);
 
