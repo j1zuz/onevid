@@ -18,7 +18,7 @@ import { DOCS_NAV } from "@/components/docs/docs-nav";
 
 function getActiveSection(pathname: string): string {
   if (pathname === "/docs") {
-    return "introduccion";
+    return "introduction";
   }
   if (pathname.startsWith("/docs/")) {
     return pathname.slice("/docs/".length).split("/")[0] ?? "";
@@ -27,7 +27,7 @@ function getActiveSection(pathname: string): string {
 }
 
 function getDocsHref(id: string): string {
-  return id === "introduccion" ? "/docs" : `/docs/${id}`;
+  return id === "introduction" ? "/docs" : `/docs/${id}`;
 }
 
 export function DocsSidebar() {
