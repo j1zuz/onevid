@@ -211,7 +211,7 @@ export async function clearPrimaryProfilePin(userId: string): Promise<void> {
   }
   await db
     .update(oneVidProfile)
-    .set({ pinHash: null })
+    .set({ pinFailedAttempts: 0, pinHash: null, pinLockedUntil: null })
     .where(eq(oneVidProfile.id, row.id));
 }
 
