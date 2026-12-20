@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Badge } from "@workspace/ui/components/badge";
 import {
   CodeBlock,
@@ -9,6 +10,174 @@ import {
   DocsTable,
   InlineCode,
 } from "@/components/docs/docs-ui";
+import {
+  AndroidIcon,
+  ChromeIcon,
+  EdgeIcon,
+  FirefoxIcon,
+  SafariIcon,
+} from "@/components/docs/platform-icons";
+
+type FormatSupport = "yes" | "partial" | "no";
+
+const FORMAT_PLATFORM_SUPPORT: Array<{
+  format: string;
+  detail: string;
+  android: FormatSupport;
+  chrome: FormatSupport;
+  firefox: FormatSupport;
+  safari: FormatSupport;
+  edge: FormatSupport;
+}> = [
+  {
+    format: "MP4 / M4V",
+    detail: "H.264 + AAC",
+    android: "yes",
+    chrome: "yes",
+    firefox: "yes",
+    safari: "yes",
+    edge: "yes",
+  },
+  {
+    format: "WebM",
+    detail: "VP9/AV1 + Opus",
+    android: "yes",
+    chrome: "yes",
+    firefox: "yes",
+    safari: "partial",
+    edge: "yes",
+  },
+  {
+    format: "MKV",
+    detail: "MediaBunny en web",
+    android: "yes",
+    chrome: "yes",
+    firefox: "yes",
+    safari: "partial",
+    edge: "yes",
+  },
+  {
+    format: "MOV",
+    detail: "MediaBunny en web",
+    android: "yes",
+    chrome: "yes",
+    firefox: "yes",
+    safari: "partial",
+    edge: "yes",
+  },
+  {
+    format: "MPEG-TS (.ts)",
+    detail: "MediaBunny en web",
+    android: "yes",
+    chrome: "yes",
+    firefox: "yes",
+    safari: "partial",
+    edge: "yes",
+  },
+  {
+    format: "HLS (.m3u8)",
+    detail: "Nativo / hls.js",
+    android: "yes",
+    chrome: "yes",
+    firefox: "yes",
+    safari: "yes",
+    edge: "yes",
+  },
+  {
+    format: "AVI, FLV, WMV, OGV",
+    detail: "Según libVLC en app",
+    android: "partial",
+    chrome: "no",
+    firefox: "no",
+    safari: "no",
+    edge: "no",
+  },
+  {
+    format: "Audio AC-3 / E-AC-3 / DTS / TrueHD",
+    detail: "MediaBunny → AAC en web",
+    android: "yes",
+    chrome: "yes",
+    firefox: "yes",
+    safari: "partial",
+    edge: "yes",
+  },
+  {
+    format: "Audio MP2",
+    detail: "Sin decoder en MediaBunny",
+    android: "yes",
+    chrome: "no",
+    firefox: "no",
+    safari: "no",
+    edge: "no",
+  },
+  {
+    format: "Subtítulos SRT / VTT / ASS (texto)",
+    detail: "Se convierten a WebVTT",
+    android: "yes",
+    chrome: "yes",
+    firefox: "yes",
+    safari: "yes",
+    edge: "yes",
+  },
+  {
+    format: "Subtítulos PGS / VobSub (imagen)",
+    detail: "Requieren OCR",
+    android: "no",
+    chrome: "no",
+    firefox: "no",
+    safari: "no",
+    edge: "no",
+  },
+];
+
+function FormatSupportBadge({ level }: { level: FormatSupport }) {
+  const config = {
+    yes: {
+      className:
+        "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+      icon: "✓",
+      label: "Sí",
+    },
+    partial: {
+      className:
+        "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+      icon: "◐",
+      label: "Parcial",
+    },
+    no: {
+      className: "border-border/70 bg-muted/40 text-muted-foreground",
+      icon: "—",
+      label: "No",
+    },
+  } satisfies Record<
+    FormatSupport,
+    { className: string; icon: string; label: string }
+  >;
+  const { className, icon, label } = config[level];
+  return (
+    <span
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${className}`}
+    >
+      <span aria-hidden="true">{icon}</span>
+      {label}
+    </span>
+  );
+}
+
+function PlatformHeader({
+  icon,
+  label,
+}: {
+  icon: ReactNode;
+  label: string;
+}) {
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap">
+      {icon}
+      <span>{label}</span>
+    </span>
+  );
+}
 
 function IntroduccionContent() {
   return (
@@ -328,6 +497,66 @@ function FormatosContent() {
         MediaBunny (WebCodecs) para abrir o convertir en el propio cliente los
         formatos que el navegador no soporta. En la app móvil se usa libVLC y en
         la TV el decodificador del dispositivo.
+      </p>
+
+      <DocsSubheading>Compatibilidad por plataforma</DocsSubheading>
+      <p>
+        Resumen de qué formatos acepta cada cliente. La columna Android
+        corresponde a la app móvil con libVLC; Chrome, Firefox, Safari y Edge
+        son los navegadores web. En iPhone/iPad, Safari no dispone de
+        MediaSource y se limita a los formatos nativos y HLS.
+      </p>
+      <DocsTable
+        head={[
+          "Formato",
+          <PlatformHeader
+            icon={<AndroidIcon className="h-5 w-auto shrink-0" />}
+            key="android"
+            label="Android"
+          />,
+          <PlatformHeader
+            icon={<ChromeIcon className="h-5 w-auto shrink-0" />}
+            key="chrome"
+            label="Chrome"
+          />,
+          <PlatformHeader
+            icon={<FirefoxIcon className="h-5 w-auto shrink-0" />}
+            key="firefox"
+            label="Firefox"
+          />,
+          <PlatformHeader
+            icon={<SafariIcon className="h-5 w-auto shrink-0" />}
+            key="safari"
+            label="Safari"
+          />,
+          <PlatformHeader
+            icon={<EdgeIcon className="h-5 w-auto shrink-0" />}
+            key="edge"
+            label="Edge"
+          />,
+        ]}
+        rows={FORMAT_PLATFORM_SUPPORT.map((row) => [
+          <span className="flex flex-col gap-0.5" key="format">
+            <span className="font-medium text-foreground">{row.format}</span>
+            <span className="text-[11px] leading-4 text-muted-foreground">
+              {row.detail}
+            </span>
+          </span>,
+          <FormatSupportBadge key="android" level={row.android} />,
+          <FormatSupportBadge key="chrome" level={row.chrome} />,
+          <FormatSupportBadge key="firefox" level={row.firefox} />,
+          <FormatSupportBadge key="safari" level={row.safari} />,
+          <FormatSupportBadge key="edge" level={row.edge} />,
+        ])}
+      />
+      <p className="text-[13px] leading-5">
+        <strong className="font-medium text-foreground">✓ Sí</strong>: se
+        reproduce directamente (nativo o libVLC).{" "}
+        <strong className="font-medium text-foreground">◐ Parcial</strong>: se
+        reproduce con conversión local en el navegador (MediaBunny/hls.js) o
+        solo en escritorio, con limitaciones según el dispositivo.{" "}
+        <strong className="font-medium text-foreground">— No</strong>: ese
+        cliente no acepta el formato.
       </p>
 
       <DocsSubheading>Contenedores de vídeo</DocsSubheading>
