@@ -11,14 +11,16 @@ import {
   InlineCode,
 } from "@/components/docs/docs-ui";
 import {
+  type FormatSupport,
+  FormatSupportBadge,
+} from "@/components/docs/format-support-badge";
+import {
   AndroidIcon,
   ChromeIcon,
   EdgeIcon,
   FirefoxIcon,
   SafariIcon,
 } from "@/components/docs/platform-icons";
-
-type FormatSupport = "yes" | "partial" | "no";
 
 const FORMAT_PLATFORM_SUPPORT: Array<{
   format: string;
@@ -129,40 +131,6 @@ const FORMAT_PLATFORM_SUPPORT: Array<{
     edge: "no",
   },
 ];
-
-function FormatSupportBadge({ level }: { level: FormatSupport }) {
-  const config = {
-    yes: {
-      className:
-        "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-      icon: "✓",
-      label: "Sí",
-    },
-    partial: {
-      className:
-        "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-      icon: "◐",
-      label: "Parcial",
-    },
-    no: {
-      className: "border-border/70 bg-muted/40 text-muted-foreground",
-      icon: "—",
-      label: "No",
-    },
-  } satisfies Record<
-    FormatSupport,
-    { className: string; icon: string; label: string }
-  >;
-  const { className, icon, label } = config[level];
-  return (
-    <span
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${className}`}
-    >
-      <span aria-hidden="true">{icon}</span>
-      {label}
-    </span>
-  );
-}
 
 function PlatformHeader({
   icon,
@@ -550,13 +518,14 @@ function FormatosContent() {
         ])}
       />
       <p className="text-[13px] leading-5">
-        <strong className="font-medium text-foreground">✓ Sí</strong>: se
+        <strong className="font-medium text-foreground">✓</strong>: se
         reproduce directamente (nativo o libVLC).{" "}
-        <strong className="font-medium text-foreground">◐ Parcial</strong>: se
+        <strong className="font-medium text-foreground">●</strong>: se
         reproduce con conversión local en el navegador (MediaBunny/hls.js) o
-        solo en escritorio, con limitaciones según el dispositivo.{" "}
-        <strong className="font-medium text-foreground">— No</strong>: ese
-        cliente no acepta el formato.
+        solo en escritorio, con limitaciones según el dispositivo; pasa el
+        cursor por el punto para ver el detalle.{" "}
+        <strong className="font-medium text-foreground">—</strong>: ese cliente
+        no acepta el formato.
       </p>
 
       <DocsSubheading>Contenedores de vídeo</DocsSubheading>
