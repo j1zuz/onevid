@@ -254,7 +254,7 @@ export async function POST(
 
   return Response.json({
     apiKey,
-    token: client.createToken(userId),
+    token: await client.createToken(userId),
     userId,
     userName,
     userImage,

@@ -104,7 +104,15 @@ export async function POST(request: Request) {
     return rateLimitResponse(limit.retryAfter);
   }
 
-  if (!getStreamServerClient()) {
+  let streamClientReady = false;
+  try {
+    streamClientReady = getStreamServerClient() !== null;
+  } catch (error) {
+    console.error("[watch-rooms] No se pudo inicializar Stream", {
+      type: error instanceof Error ? error.constructor.name : typeof error,
+    });
+  }
+  if (!streamClientReady) {
     return Response.json(
       { error: "Stream no está configurado en este entorno." },
       { status: 503 }
@@ -219,7 +227,16 @@ export async function POST(request: Request) {
     console.error("[watch-rooms] No se pudo crear el canal de Stream", {
       type: error instanceof Error ? error.constructor.name : typeof error,
     });
-    await db.delete(watchRoom).where(eq(watchRoom.id, roomId));
+    try {
+      await db.delete(watchRoom).where(eq(watchRoom.id, roomId));
+    } catch (cleanupError) {
+      console.error("[watch-rooms] No se pudo limpiar la sala", {
+        type:
+          cleanupError instanceof Error
+            ? cleanupError.constructor.name
+            : typeof cleanupError,
+      });
+    }
     return Response.json(
       { error: "No se pudo crear la watch party. Inténtalo de nuevo." },
       { status: 503 }
