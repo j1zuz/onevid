@@ -9,6 +9,13 @@ import {
 
 export type FormatSupport = "yes" | "partial" | "no";
 
+export type FormatSupportValue =
+  | FormatSupport
+  | {
+      level: FormatSupport;
+      tooltip: string;
+    };
+
 const SUPPORT_CONFIG = {
   yes: {
     className:
@@ -27,8 +34,15 @@ const SUPPORT_CONFIG = {
   },
 } satisfies Record<FormatSupport, { className: string; label: string }>;
 
-export function FormatSupportBadge({ level }: { level: FormatSupport }) {
-  const { className, label } = SUPPORT_CONFIG[level];
+export function FormatSupportBadge({
+  value,
+}: {
+  value: FormatSupportValue;
+}) {
+  const level = typeof value === "string" ? value : value.level;
+  const label =
+    typeof value === "string" ? SUPPORT_CONFIG[level].label : value.tooltip;
+  const { className } = SUPPORT_CONFIG[level];
   const badgeClassName = `inline-flex size-6 items-center justify-center rounded-md border text-[13px] font-semibold ${className}`;
 
   if (level === "partial") {

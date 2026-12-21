@@ -11,8 +11,8 @@ import {
   InlineCode,
 } from "@/components/docs/docs-ui";
 import {
-  type FormatSupport,
   FormatSupportBadge,
+  type FormatSupportValue,
 } from "@/components/docs/format-support-badge";
 import {
   AndroidIcon,
@@ -25,11 +25,11 @@ import {
 const FORMAT_PLATFORM_SUPPORT: Array<{
   format: string;
   detail: string;
-  android: FormatSupport;
-  chrome: FormatSupport;
-  firefox: FormatSupport;
-  safari: FormatSupport;
-  edge: FormatSupport;
+  android: FormatSupportValue;
+  chrome: FormatSupportValue;
+  firefox: FormatSupportValue;
+  safari: FormatSupportValue;
+  edge: FormatSupportValue;
 }> = [
   {
     format: "MP4 / M4V",
@@ -46,35 +46,39 @@ const FORMAT_PLATFORM_SUPPORT: Array<{
     android: "yes",
     chrome: "yes",
     firefox: "yes",
-    safari: "partial",
+    safari: {
+      level: "partial",
+      tooltip:
+        "Parcial en Safari: el soporte de WebM, Opus y AV1 varía según la versión de Safari y el dispositivo.",
+    },
     edge: "yes",
   },
   {
     format: "MKV",
-    detail: "MediaBunny en web",
+    detail: "H.264/HEVC; MediaBunny en web",
     android: "yes",
-    chrome: "yes",
-    firefox: "yes",
+    chrome: "partial",
+    firefox: "partial",
     safari: "partial",
-    edge: "yes",
+    edge: "partial",
   },
   {
     format: "MOV",
-    detail: "MediaBunny en web",
+    detail: "H.264/HEVC; MediaBunny en web",
     android: "yes",
-    chrome: "yes",
-    firefox: "yes",
+    chrome: "partial",
+    firefox: "partial",
     safari: "partial",
-    edge: "yes",
+    edge: "partial",
   },
   {
     format: "MPEG-TS (.ts)",
-    detail: "MediaBunny en web",
+    detail: "H.264/HEVC; MediaBunny en web",
     android: "yes",
-    chrome: "yes",
-    firefox: "yes",
+    chrome: "partial",
+    firefox: "partial",
     safari: "partial",
-    edge: "yes",
+    edge: "partial",
   },
   {
     format: "HLS (.m3u8)",
@@ -88,7 +92,11 @@ const FORMAT_PLATFORM_SUPPORT: Array<{
   {
     format: "AVI, FLV, WMV, OGV",
     detail: "Según libVLC en app",
-    android: "partial",
+    android: {
+      level: "partial",
+      tooltip:
+        "Parcial: la app con libVLC reproduce estos contenedores según el dispositivo.",
+    },
     chrome: "no",
     firefox: "no",
     safari: "no",
@@ -98,10 +106,10 @@ const FORMAT_PLATFORM_SUPPORT: Array<{
     format: "Audio AC-3 / E-AC-3 / DTS / TrueHD",
     detail: "MediaBunny → AAC en web",
     android: "yes",
-    chrome: "yes",
-    firefox: "yes",
+    chrome: "partial",
+    firefox: "partial",
     safari: "partial",
-    edge: "yes",
+    edge: "partial",
   },
   {
     format: "Audio MP2",
@@ -114,7 +122,7 @@ const FORMAT_PLATFORM_SUPPORT: Array<{
   },
   {
     format: "Subtítulos SRT / VTT / ASS (texto)",
-    detail: "Se convierten a WebVTT",
+    detail: "WebVTT / pistas de texto",
     android: "yes",
     chrome: "yes",
     firefox: "yes",
@@ -123,8 +131,12 @@ const FORMAT_PLATFORM_SUPPORT: Array<{
   },
   {
     format: "Subtítulos PGS / VobSub (imagen)",
-    detail: "Requieren OCR",
-    android: "no",
+    detail: "Imagen; requieren OCR en web",
+    android: {
+      level: "partial",
+      tooltip:
+        "Parcial: la app con libVLC puede mostrar subtítulos de imagen incrustados; los navegadores no los muestran sin OCR.",
+    },
     chrome: "no",
     firefox: "no",
     safari: "no",
@@ -510,22 +522,32 @@ function FormatosContent() {
               {row.detail}
             </span>
           </span>,
-          <FormatSupportBadge key="android" level={row.android} />,
-          <FormatSupportBadge key="chrome" level={row.chrome} />,
-          <FormatSupportBadge key="firefox" level={row.firefox} />,
-          <FormatSupportBadge key="safari" level={row.safari} />,
-          <FormatSupportBadge key="edge" level={row.edge} />,
+          <FormatSupportBadge key="android" value={row.android} />,
+          <FormatSupportBadge key="chrome" value={row.chrome} />,
+          <FormatSupportBadge key="firefox" value={row.firefox} />,
+          <FormatSupportBadge key="safari" value={row.safari} />,
+          <FormatSupportBadge key="edge" value={row.edge} />,
         ])}
       />
       <p className="text-[13px] leading-5">
         <strong className="font-medium text-foreground">✓</strong>: se
-        reproduce directamente (nativo o libVLC).{" "}
+        reproduce sin conversión de vídeo/audio (nativo, hls.js o libVLC).{" "}
         <strong className="font-medium text-foreground">●</strong>: se
         reproduce con conversión en el cliente del navegador y puede tener
         limitaciones según el dispositivo; pasa el cursor por el punto para ver
         el detalle.{" "}
         <strong className="font-medium text-foreground">—</strong>: ese cliente
         no acepta el formato.
+      </p>
+      <p className="text-[13px] leading-5">
+        La conversión en web requiere un navegador moderno con{" "}
+        <InlineCode>MediaSource</InlineCode> y <InlineCode>WebCodecs</InlineCode>{" "}
+        (Chrome/Edge 94+, Firefox 130+, Safari 26+ en escritorio). En Safari de
+        iPhone/iPad no hay <InlineCode>MediaSource</InlineCode>, así que solo
+        reproduce los formatos nativos y HLS. MKV, MOV y TS en web funcionan con
+        vídeo H.264/AVC, y con HEVC, VP9 o AV1 solo si el equipo puede
+        decodificarlo; códecs como MPEG-2 o VC-1 no están soportados en la ruta
+        web.
       </p>
 
       <DocsSubheading>Contenedores de vídeo</DocsSubheading>
