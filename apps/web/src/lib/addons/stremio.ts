@@ -16,6 +16,12 @@ interface StremioStreamResponse {
     name?: unknown;
     title?: unknown;
     url?: unknown;
+    behaviorHints?: {
+      notWebReady?: unknown;
+      proxyHeaders?: {
+        request?: Record<string, unknown>;
+      };
+    };
   }>;
 }
 
@@ -85,6 +91,35 @@ export function buildStremioSubtitlesUrl(
   return `${baseUrl}/subtitles/${type}/${stremioResourceId(imdbId, ref.season, ref.episode)}.json`;
 }
 
+/**
+ * Cabeceras de `behaviorHints.proxyHeaders` que Onevid acepta reenviar.
+ * `Origin`, `Cookie` y `Authorization` se ignoran: el reproductor nativo no
+ * las envía y el navegador no puede enviarlas.
+ */
+const ALLOWED_PROXY_HEADERS = ["referer", "user-agent"] as const;
+const PROXY_HEADER_VALUE_RE = /^[\x20-\x7E]{1,2048}$/;
+
+function readStremioProxyHeaders(
+  item: NonNullable<StremioStreamResponse["streams"]>[number]
+): Record<string, string> | undefined {
+  const request = item.behaviorHints?.proxyHeaders?.request;
+  if (!request || typeof request !== "object") {
+    return undefined;
+  }
+  const headers: Record<string, string> = {};
+  for (const [rawName, rawValue] of Object.entries(request)) {
+    const name = rawName.toLowerCase();
+    if (
+      (ALLOWED_PROXY_HEADERS as readonly string[]).includes(name) &&
+      typeof rawValue === "string" &&
+      PROXY_HEADER_VALUE_RE.test(rawValue)
+    ) {
+      headers[name] = rawValue;
+    }
+  }
+  return Object.keys(headers).length > 0 ? headers : undefined;
+}
+
 export function parseStremioStreams(
   data: StremioStreamResponse,
   debridProvider: DebridProvider | null
@@ -107,7 +142,15 @@ export function parseStremioStreams(
     const finalUrl = rewriteMagnetUrl(rawUrl, debridProvider);
     const name = typeof item.name === "string" ? item.name : "";
     const title = typeof item.title === "string" ? item.title : name;
-    streams.push({ title, url: finalUrl, name: name || undefined });
+    const headers = readStremioProxyHeaders(item);
+    const notWebReady = item.behaviorHints?.notWebReady === true;
+    streams.push({
+      title,
+      url: finalUrl,
+      name: name || undefined,
+      ...(headers ? { headers } : {}),
+      ...(notWebReady ? { notWebReady: true } : {}),
+    });
   }
   return streams;
 }

@@ -105,6 +105,45 @@ describe("parseStremioStreams", () => {
     ]);
   });
 
+  test("lee behaviorHints.proxyHeaders permitidos y notWebReady", () => {
+    expect(
+      parseStremioStreams(
+        {
+          streams: [
+            {
+              name: "Latino Play",
+              url: "https://addon.example.com/play",
+              behaviorHints: {
+                notWebReady: true,
+                proxyHeaders: {
+                  request: {
+                    "User-Agent": "Stremio",
+                    Origin: "https://akirabox.to/",
+                    Referer: "https://akirabox.to/downloads",
+                    Cookie: "session=1",
+                    "X-Otra": "no",
+                  },
+                },
+              },
+            },
+          ],
+        },
+        null
+      )
+    ).toEqual([
+      {
+        title: "Latino Play",
+        url: "https://addon.example.com/play",
+        name: "Latino Play",
+        headers: {
+          referer: "https://akirabox.to/downloads",
+          "user-agent": "Stremio",
+        },
+        notWebReady: true,
+      },
+    ]);
+  });
+
   test("reescribe magnets solo si hay proveedor de debrid", () => {
     const data = { streams: [{ name: "Torrent", url: MAGNET }] };
     expect(parseStremioStreams(data, null)[0].url).toBe(MAGNET);

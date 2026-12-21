@@ -1,6 +1,7 @@
 import type { DebridProvider } from "@/lib/debrid";
 import type {
   AggregatedStreamResponse,
+  StreamSource,
   StreamType,
   StreamWithAddon,
 } from "@/types/stream";
@@ -58,6 +59,28 @@ export interface DispatchTelemetry {
   /** Protocolo del que salió cada fuente. Sigue válido después de ordenar. */
   protocolOf: WeakMap<StreamWithAddon, AddonProtocol>;
   sourcesByProtocol: ProtocolCounts;
+}
+
+/**
+ * Un stream con cabeceras solo se entrega si el cliente declaró que sabe
+ * enviarlas. `notWebReady` sin cabeceras solo se descarta para el reproductor
+ * web (que no declara `playbackHeaders`); el selector de la web sí lo recibe
+ * para mostrarlo desactivado como "Solo en la app".
+ */
+function filterPlayableStreams(
+  streams: StreamSource[],
+  playbackHeaders: readonly string[]
+): StreamSource[] {
+  return streams.filter((stream) => {
+    const headerNames = Object.keys(stream.headers ?? {});
+    if (headerNames.some((name) => !playbackHeaders.includes(name))) {
+      return false;
+    }
+    if (stream.notWebReady && playbackHeaders.length === 0) {
+      return false;
+    }
+    return true;
+  });
 }
 
 export function createDispatchTelemetry(): DispatchTelemetry {
@@ -202,13 +225,17 @@ export async function fetchAddonSources(opts: {
       // título) no cuenta como error.
       const anySuccess = results.some((r) => r.success);
       if (anySuccess) {
+        const playable = results.map((r, index) => ({
+          protocol: protocols[index],
+          streams: filterPlayableStreams(r.streams, playbackHeaders ?? []),
+        }));
         return {
           addon,
-          protocols: results.flatMap((r, index) =>
-            r.streams.map(() => protocols[index])
+          protocols: playable.flatMap((entry) =>
+            entry.streams.map(() => entry.protocol)
           ),
           success: true,
-          streams: results.flatMap((r) => r.streams),
+          streams: playable.flatMap((entry) => entry.streams),
         };
       }
 
@@ -306,8 +333,8 @@ export async function fetchOwnIdSources(opts: {
         debridProvider
       );
   return {
-    sources: result.streams.map((stream, index) =>
-      withAddon(stream, addon, index)
+    sources: filterPlayableStreams(result.streams, playbackHeaders ?? []).map(
+      (stream, index) => withAddon(stream, addon, index)
     ),
     addonErrors: result.success
       ? []

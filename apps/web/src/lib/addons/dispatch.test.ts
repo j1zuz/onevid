@@ -82,6 +82,54 @@ describe("fetchAddonSources", () => {
     });
   });
 
+  test("Stremio con proxyHeaders solo se entrega si el cliente declara esas cabeceras", async () => {
+    const fake = fakeFetch({
+      [stremioUrl(STREMIO)]: {
+        streams: [
+          {
+            title: "Latino Play",
+            url: "https://addon.example.com/play",
+            behaviorHints: {
+              notWebReady: true,
+              proxyHeaders: {
+                request: {
+                  "User-Agent": "Stremio",
+                  Origin: "https://akirabox.to/",
+                  Referer: "https://akirabox.to/downloads",
+                },
+              },
+            },
+          },
+        ],
+      },
+    });
+    const withoutHeaders = await fetchAddonSources({
+      addons: [STREMIO],
+      debridProvider: null,
+      fetchImpl: fake.fetch,
+      imdbId: IMDB,
+      ref: REF,
+      type: "movie",
+    });
+    expect(withoutHeaders.sources).toEqual([]);
+
+    const withHeaders = await fetchAddonSources({
+      addons: [STREMIO],
+      debridProvider: null,
+      fetchImpl: fake.fetch,
+      imdbId: IMDB,
+      playbackHeaders: ["referer", "user-agent"],
+      ref: REF,
+      type: "movie",
+    });
+    expect(withHeaders.sources).toHaveLength(1);
+    expect(withHeaders.sources[0]?.headers).toEqual({
+      referer: "https://akirabox.to/downloads",
+      "user-agent": "Stremio",
+    });
+    expect(withHeaders.sources[0]?.notWebReady).toBe(true);
+  });
+
   test("si todos los intentos fallan se informa el primer error", async () => {
     const fake = fakeFetch({
       [legacyUrl(STREMIO)]: 500,

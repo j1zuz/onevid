@@ -57,7 +57,9 @@ function getStreamLines(source: StreamWithAddon): string[] {
  * enviar. La app móvil sí las envía.
  */
 function needsPlaybackHeaders(source: StreamWithAddon): boolean {
-  return Object.keys(source.headers ?? {}).length > 0;
+  return (
+    source.notWebReady === true || Object.keys(source.headers ?? {}).length > 0
+  );
 }
 
 function SourceItem({

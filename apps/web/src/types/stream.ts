@@ -40,6 +40,8 @@ export interface StreamSource {
    * la petición: el navegador no puede enviarlas.
    */
   headers?: Record<string, string>;
+  /** El addon Stremio marcó la fuente como no reproducible en navegador. */
+  notWebReady?: boolean;
   name?: string;
   /** Calidad deducida del texto del addon; la resuelve el servidor. */
   quality?: QualityTier;
