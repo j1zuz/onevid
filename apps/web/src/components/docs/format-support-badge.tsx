@@ -19,7 +19,7 @@ const SUPPORT_CONFIG = {
     className:
       "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
     label:
-      "Parcial: se reproduce con conversión local en el navegador (MediaBunny/hls.js) o solo en escritorio, con limitaciones según el dispositivo.",
+      "Parcial: se reproduce con conversión en el cliente del navegador y puede tener limitaciones según el dispositivo.",
   },
   no: {
     className: "border-border/70 bg-muted/40 text-muted-foreground",

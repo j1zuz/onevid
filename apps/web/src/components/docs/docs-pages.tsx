@@ -521,9 +521,9 @@ function FormatosContent() {
         <strong className="font-medium text-foreground">✓</strong>: se
         reproduce directamente (nativo o libVLC).{" "}
         <strong className="font-medium text-foreground">●</strong>: se
-        reproduce con conversión local en el navegador (MediaBunny/hls.js) o
-        solo en escritorio, con limitaciones según el dispositivo; pasa el
-        cursor por el punto para ver el detalle.{" "}
+        reproduce con conversión en el cliente del navegador y puede tener
+        limitaciones según el dispositivo; pasa el cursor por el punto para ver
+        el detalle.{" "}
         <strong className="font-medium text-foreground">—</strong>: ese cliente
         no acepta el formato.
       </p>
