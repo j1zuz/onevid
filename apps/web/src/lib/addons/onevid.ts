@@ -87,7 +87,7 @@ const RESOLUTION_TIERS: Record<Resolution, QualityTier> = {
   "240": "480",
 };
 
-// Texto para el usuario. El `message` del addon no se muestra: es de un tercero.
+// Texto de respaldo para el usuario cuando el addon no manda un mensaje útil.
 const ERROR_MESSAGES: Record<OnevidErrorCode, string> = {
   AUTH_REQUIRED: "El complemento pide un token",
   BAD_REQUEST: "El complemento rechazó la petición",
@@ -100,8 +100,36 @@ const ERROR_MESSAGES: Record<OnevidErrorCode, string> = {
   RATE_LIMITED: "El complemento recibió demasiadas peticiones",
 };
 
+const MAX_ADDON_ERROR_MESSAGE_LENGTH = 180;
+const TECHNICAL_ERROR_MESSAGES = new Set([
+  "The deadline ended before the addon finished",
+  "The deadline ended before this item finished",
+  "The response ended before the `done` line",
+  "Unexpected addon error",
+]);
+
+function cleanAddonErrorMessage(message: string | undefined): string {
+  const clean = (message ?? "")
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (
+    !clean ||
+    TECHNICAL_ERROR_MESSAGES.has(clean) ||
+    clean.startsWith("The handler returned an invalid ")
+  ) {
+    return "";
+  }
+  return clean.length > MAX_ADDON_ERROR_MESSAGE_LENGTH
+    ? `${clean.slice(0, MAX_ADDON_ERROR_MESSAGE_LENGTH - 3)}...`
+    : clean;
+}
+
 function describeError(error: OnevidError): string {
-  return `${ERROR_MESSAGES[error.code]} (${error.code})`;
+  const message = cleanAddonErrorMessage(error.message);
+  return message
+    ? `${message} (${error.code})`
+    : `${ERROR_MESSAGES[error.code]} (${error.code})`;
 }
 
 export function buildOnevidMediaRef(
