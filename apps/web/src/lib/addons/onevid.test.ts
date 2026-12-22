@@ -608,7 +608,7 @@ describe("fetchOnevidStreams", () => {
     });
     const result = await run(addon.fetch);
     expect(result.success).toBe(false);
-    expect(result.error).toBe("upstream text (PROVIDER_TIMEOUT)");
+    expect(result.error).toBe("upstream text");
     expect(result.errorCodes).toEqual(["PROVIDER_TIMEOUT"]);
   });
 
@@ -644,7 +644,7 @@ describe("fetchOnevidStreams", () => {
       )
     );
     expect(result.success).toBe(false);
-    expect(result.error).toBe("slow down (RATE_LIMITED)");
+    expect(result.error).toBe("slow down");
     expect(result.errorCodes).toEqual(["RATE_LIMITED"]);
   });
 
