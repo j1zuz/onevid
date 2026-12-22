@@ -602,16 +602,24 @@ describe("fetchOnevidStreams", () => {
     });
   });
 
-  test("un error del addon sin fuentes es un fallo con texto del host", async () => {
+  test("un error del addon sin fuentes muestra su mensaje", async () => {
     const addon = sdkAddon(() => {
       throw new OnevidAddonError("PROVIDER_TIMEOUT", "upstream text");
     });
     const result = await run(addon.fetch);
     expect(result.success).toBe(false);
-    expect(result.error).toBe(
-      "El proveedor del complemento tardó demasiado (PROVIDER_TIMEOUT)"
-    );
+    expect(result.error).toBe("upstream text (PROVIDER_TIMEOUT)");
     expect(result.errorCodes).toEqual(["PROVIDER_TIMEOUT"]);
+  });
+
+  test("un error del SDK usa el texto de respaldo del host", async () => {
+    const addon = sdkAddon(() => {
+      throw new Error("boom interno");
+    });
+    const result = await run(addon.fetch);
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("El complemento tuvo un error (INTERNAL)");
+    expect(result.errorCodes).toEqual(["INTERNAL"]);
   });
 
   test("un error parcial con fuentes no es un fallo", async () => {
@@ -636,10 +644,23 @@ describe("fetchOnevidStreams", () => {
       )
     );
     expect(result.success).toBe(false);
+    expect(result.error).toBe("slow down (RATE_LIMITED)");
+    expect(result.errorCodes).toEqual(["RATE_LIMITED"]);
+  });
+
+  test("error HTTP con mensaje vacío usa el texto de respaldo", async () => {
+    const result = await run(
+      rawAddon(() =>
+        Response.json(
+          { error: { code: "RATE_LIMITED", message: "   " } },
+          { status: 429 }
+        )
+      )
+    );
+    expect(result.success).toBe(false);
     expect(result.error).toBe(
       "El complemento recibió demasiadas peticiones (RATE_LIMITED)"
     );
-    expect(result.errorCodes).toEqual(["RATE_LIMITED"]);
   });
 
   test("error HTTP sin cuerpo tipado", async () => {

@@ -537,8 +537,9 @@ Dónde termina el error:
   `Unexpected addon error`. El detalle no sale del addon: solo llega a
   `onError`.
 
-Escribe el `message` para una persona que mantiene un addon o un host. OneVid
-no muestra ese texto al usuario: muestra un texto propio y el `code`.
+Escribe el `message` para una persona que usa OneVid: el host muestra ese
+texto (limpiado y limitado a 180 caracteres) junto al `code`. Si falta o es un
+mensaje técnico del SDK, muestra un texto propio de respaldo y el `code`.
 
 ## Validación
 
