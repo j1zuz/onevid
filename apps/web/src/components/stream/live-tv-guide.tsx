@@ -67,6 +67,25 @@ type GuideState =
   | { key: string; status: "ready"; rows: Map<string, LiveTvGuideRow> };
 
 const GUIDE_TIMEOUT_MS = 90_000;
+// Caché en memoria de la sesión por payload (fuente + canales visibles +
+// ventana horaria): volver a Live TV dentro del mismo rango reutiliza la guía
+// al instante en vez de mostrar otra vez los skeletons de programación.
+const GUIDE_CLIENT_CACHE_TTL_MS = 60_000;
+const GUIDE_CLIENT_CACHE_MAX_ENTRIES = 6;
+const guideRowsCache = new Map<
+  string,
+  { rows: Map<string, LiveTvGuideRow>; fetchedAt: number }
+>();
+
+function rememberGuideRows(payload: string, rows: Map<string, LiveTvGuideRow>) {
+  guideRowsCache.set(payload, { rows, fetchedAt: Date.now() });
+  if (guideRowsCache.size > GUIDE_CLIENT_CACHE_MAX_ENTRIES) {
+    const oldest = [...guideRowsCache.entries()].sort(
+      (a, b) => a[1].fetchedAt - b[1].fetchedAt
+    )[0]?.[0];
+    if (oldest) guideRowsCache.delete(oldest);
+  }
+}
 
 async function fetchGuideRows(
   payload: string,
@@ -372,22 +391,38 @@ export function LiveTvGuide({
   useEffect(() => {
     if (!canLoad || payload === null) return;
     const body = payload;
+    const cached = guideRowsCache.get(body);
+    if (
+      cached &&
+      Date.now() - cached.fetchedAt < GUIDE_CLIENT_CACHE_TTL_MS &&
+      attempt === 0
+    ) {
+      setState({ key: requestKey, status: "ready", rows: cached.rows });
+      return;
+    }
     const controller = new AbortController();
     let active = true;
     const timeout = window.setTimeout(() => {
       controller.abort();
-      if (active) setState({ key: requestKey, status: "error", timeout: true });
+      if (active)
+        setState({ key: requestKey, status: "error", timeout: true });
     }, GUIDE_TIMEOUT_MS);
+    if (cached) {
+      // Revalidación en segundo plano: se pinta la guía cacheada y se
+      // reemplaza cuando llega la respuesta nueva.
+      setState({ key: requestKey, status: "ready", rows: cached.rows });
+    }
 
     async function load() {
       try {
         const rows = await fetchGuideRows(body, controller.signal);
         if (active && !controller.signal.aborted) {
+          rememberGuideRows(body, rows);
           setState({ key: requestKey, status: "ready", rows });
         }
       } catch {
         // Never expose provider errors, URLs or source credentials in the UI.
-        if (active && !controller.signal.aborted)
+        if (active && !controller.signal.aborted && !cached)
           setState({ key: requestKey, status: "error", timeout: false });
       } finally {
         window.clearTimeout(timeout);
@@ -461,7 +496,10 @@ export function LiveTvGuide({
           window.clearTimeout(timer);
         }
       },
-      change: (rows) => setState({ key, status: "ready", rows }),
+      change: (rows) => {
+        if (body) rememberGuideRows(body, rows);
+        setState({ key, status: "ready", rows });
+      },
       onBurst: () => setRefreshing(false),
       onFail: (error) => {
         setRefreshing(false);

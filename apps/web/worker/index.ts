@@ -36,6 +36,11 @@ export default {
     }
 
     setEmailBinding(env.EMAIL);
+    // La ruta de imágenes no toca la base de datos: abrir una conexión
+    // Postgres por cada imagen añadía latencia y consumo innecesarios.
+    if (new URL(request.url).pathname.startsWith("/api/tmdb-image/")) {
+      return handler.fetch(request, env as Parameters<HandlerFetch>[1], ctx);
+    }
     return runWithDatabase(connectionString, () =>
       handler.fetch(request, env as Parameters<HandlerFetch>[1], ctx)
     );

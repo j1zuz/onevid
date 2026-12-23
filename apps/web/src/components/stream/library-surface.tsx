@@ -45,6 +45,11 @@ interface LibraryData {
   watchlist: MediaMeta[];
 }
 
+// Caché en memoria (por perfil) para que volver a la pestaña Biblioteca muestre
+// al instante lo ya cargado en vez de repetir el skeleton mientras se
+// revalida en segundo plano. No se guarda en Storage ni en el Service Worker.
+const libraryCache = new Map<string, LibraryData>();
+
 /** Intercala las listas para que la fila no quede agrupada por tipo. */
 function interleaveMany<T>(lists: T[][]): T[] {
   const result: T[] = [];
@@ -249,7 +254,9 @@ function LibraryContent() {
   const t = (key: string) => rawT(key as never) as unknown as string;
   const searchParams = useSearchParams();
   const { activeProfileId, refresh } = useOneVidProfiles();
-  const [data, setData] = useState<LibraryData | null>(null);
+  const [data, setData] = useState<LibraryData | null>(() =>
+    activeProfileId ? (libraryCache.get(activeProfileId) ?? null) : null
+  );
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
@@ -267,25 +274,39 @@ function LibraryContent() {
     }
     const controller = new AbortController();
     let active = true;
-    setData(null);
-    setFailed(false);
+    const cached = libraryCache.get(activeProfileId) ?? null;
+    // Si ya hay datos en memoria se muestran de inmediato y se revalidan en
+    // segundo plano; el skeleton solo sale en la primera carga real.
+    if (cached) {
+      setData(cached);
+      setFailed(false);
+    } else {
+      setData(null);
+      setFailed(false);
+    }
     Promise.all([
       fetchKind("favorites", activeProfileId, controller.signal),
       fetchKind("watchlist", activeProfileId, controller.signal),
     ])
       .then(([favorites, watchlist]) => {
-        if (active) setData({ favorites, watchlist });
+        if (!active) return;
+        const next = { favorites, watchlist };
+        libraryCache.set(activeProfileId, next);
+        setData(next);
+        setFailed(false);
       })
       .catch((error: unknown) => {
         if (active && !controller.signal.aborted) {
-          setData({ favorites: [], watchlist: [] });
-          setFailed(true);
           // 403 = el token firmado del perfil ya no vale (caducó, cambió el PIN,
           // cambió el secreto). `refresh()` lo detecta en el servidor y reabre
           // el gate para volver a pedir el PIN: reintentar a ciegas devolvería
           // el mismo 403 para siempre.
           if (error instanceof LibraryFetchError && error.status === 403) {
             void refresh();
+          }
+          if (!cached) {
+            setData({ favorites: [], watchlist: [] });
+            setFailed(true);
           }
         }
       });

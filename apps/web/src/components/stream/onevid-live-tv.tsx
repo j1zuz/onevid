@@ -57,15 +57,54 @@ type RequestState<T> =
   | { status: "error"; data?: never }
   | { status: "ready"; data: T };
 
+// Caché en memoria de la sesión para las respuestas de Live TV (fuentes y
+// canales, que puede pesar ~1 MB). Al volver a la pestaña se reutiliza la
+// respuesta y se revalida en segundo plano; el skeleton solo aparece si de
+// verdad no hay nada cargado todavía.
+const LIVE_TV_CLIENT_CACHE_TTL_MS = 60_000;
+const LIVE_TV_CLIENT_CACHE_MAX_ENTRIES = 6;
+const liveTvRequestCache = new Map<
+  string,
+  { data: unknown; fetchedAt: number }
+>();
+
+function rememberLiveTvResponse(path: string, data: unknown) {
+  liveTvRequestCache.set(path, { data, fetchedAt: Date.now() });
+  if (liveTvRequestCache.size > LIVE_TV_CLIENT_CACHE_MAX_ENTRIES) {
+    const oldest = [...liveTvRequestCache.entries()].sort(
+      (a, b) => a[1].fetchedAt - b[1].fetchedAt
+    )[0]?.[0];
+    if (oldest) liveTvRequestCache.delete(oldest);
+  }
+}
+
 function useLiveTvRequest<T>(path: string) {
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<RequestState<T>>({ status: "loading" });
+  const [state, setState] = useState<RequestState<T>>(() => {
+    const cached = liveTvRequestCache.get(path);
+    return cached
+      ? { status: "ready", data: cached.data as T }
+      : { status: "loading" };
+  });
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is a retry trigger, not read inside the effect.
   useEffect(() => {
+    const cached = liveTvRequestCache.get(path);
+    if (
+      cached &&
+      Date.now() - cached.fetchedAt < LIVE_TV_CLIENT_CACHE_TTL_MS &&
+      attempt === 0
+    ) {
+      setState({ status: "ready", data: cached.data as T });
+      return;
+    }
     const controller = new AbortController();
     let active = true;
     const timeout = window.setTimeout(() => controller.abort(), 45_000);
-    setState({ status: "loading" });
+    if (cached) {
+      setState({ status: "ready", data: cached.data as T });
+    } else {
+      setState({ status: "loading" });
+    }
     async function load() {
       try {
         const response = await fetch(path, {
@@ -75,9 +114,12 @@ function useLiveTvRequest<T>(path: string) {
         });
         if (!response.ok) throw new Error("Live TV unavailable");
         const data: T = await response.json();
-        if (active) setState({ status: "ready", data });
+        if (active) {
+          rememberLiveTvResponse(path, data);
+          setState({ status: "ready", data });
+        }
       } catch {
-        if (active) setState({ status: "error" });
+        if (active && !cached) setState({ status: "error" });
       } finally {
         window.clearTimeout(timeout);
       }

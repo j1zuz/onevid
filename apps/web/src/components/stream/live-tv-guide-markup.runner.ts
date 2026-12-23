@@ -12,11 +12,12 @@ const { outputFiles } = buildSync({
       import { createElement } from "react";
       import { renderToStaticMarkup } from "react-dom/server";
       import { OnevidI18nProvider } from "../../lib/onevid-i18n-context";
+      import { getLocaleMessages } from "../../lib/translations";
       import { LiveTvGuide } from "./live-tv-guide";
       export function render(props) {
         return renderToStaticMarkup(createElement(
           OnevidI18nProvider,
-          { initialLocale: "es-419" },
+          { initialLocale: "es-419", initialMessages: getLocaleMessages("es-419") },
           createElement(LiveTvGuide, {
             group: "",
             groups: [],

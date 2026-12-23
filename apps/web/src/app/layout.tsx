@@ -14,6 +14,7 @@ import {
   type SupportedLanguage,
 } from "@/lib/languages";
 import { OnevidI18nProvider } from "@/lib/onevid-i18n-context";
+import { getLocaleMessages } from "@/lib/translations";
 import { Toaster } from "@workspace/ui/components/sonner";
 import "@workspace/ui/globals.css";
 import { GlimmProvider, InterceptLinks } from "glimm/next";
@@ -30,6 +31,9 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  // La mono solo se usa en detalles (código/teclas): no hace falta que el
+  // navegador la precargue en cada página antes del primer pintado.
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -76,6 +80,8 @@ export default async function RootLayout({
     ? (saved as SupportedLanguage)
     : DEFAULT_LANGUAGE;
 
+  const initialMessages = getLocaleMessages(initialLocale);
+
   return (
     <html
       lang={initialLocale}
@@ -94,7 +100,10 @@ export default async function RootLayout({
           >
             <InterceptLinks />
             <DpadNavigation />
-            <OnevidI18nProvider initialLocale={initialLocale}>
+            <OnevidI18nProvider
+              initialLocale={initialLocale}
+              initialMessages={initialMessages}
+            >
               <NuqsAdapter>
                 <LoginPromptProvider>
                   {children}

@@ -233,7 +233,7 @@ function LoadingArt({ logo }: { logo?: string }) {
       <img
         alt=""
         className="max-h-full max-w-full object-contain drop-shadow-lg"
-        src={logo}
+        src={tmdbImage(logo, "w500")}
       />
     </span>
   );
@@ -322,6 +322,11 @@ export function StreamOnevid({
   );
   const [selectedMimeType, setSelectedMimeType] =
     useState<MimeType>("video/mp4");
+  // Lista completa de fuentes: solo se pide si la primera falla (para saltar a
+  // la siguiente) o si el usuario abre el selector de medios.
+  const [allSources, setAllSources] = useState<StreamWithAddon[] | null>(null);
+  const fallbackInFlightRef = useRef(false);
+  const fallbackTriedUrlRef = useRef<string | null>(null);
   const [autoTried, setAutoTried] = useState(false);
   // Motivos que devolvió el endpoint cuando no hay fuentes (p. ej. un addon
   // caído o bloqueado por el guard anti-SSRF). Se muestran en la pantalla de
@@ -797,11 +802,52 @@ export function StreamOnevid({
   }, [restartPlayback]);
 
   const retrySources = useCallback(() => {
+    fallbackTriedUrlRef.current = null;
+    setAllSources(null);
     setSelectedSource(null);
     setAutoTried(false);
     setSourceErrors([]);
     setSourcesAttempt((current) => current + 1);
   }, []);
+
+  const tryFallbackSource = useCallback(async () => {
+    if (isDirect || fallbackInFlightRef.current) {
+      return;
+    }
+    const currentUrl =
+      typeof selectedSource?.url === "string" ? selectedSource.url : null;
+    if (!currentUrl || fallbackTriedUrlRef.current === currentUrl) {
+      return;
+    }
+    fallbackTriedUrlRef.current = currentUrl;
+    fallbackInFlightRef.current = true;
+    try {
+      const res = await fetch("/api/stream/sources", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: rawId, type: contentType }),
+      });
+      if (!res.ok) {
+        return;
+      }
+      const data = (await res.json()) as {
+        sources?: StreamWithAddon[];
+      };
+      const list = data.sources ?? [];
+      setAllSources(list);
+      const next = list.find(
+        (source) =>
+          typeof source.url === "string" && source.url !== currentUrl
+      );
+      if (next) {
+        setSelectedSource(next);
+      }
+    } catch {
+      /* sin lista alternativa: se queda el error actual */
+    } finally {
+      fallbackInFlightRef.current = false;
+    }
+  }, [contentType, isDirect, rawId, selectedSource]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset retry state whenever the SOURCE changes; these values are triggers, not reads.
   useEffect(() => {
     setPlaybackRetry(0);
@@ -844,6 +890,8 @@ export function StreamOnevid({
         setMediaBunnyRestart((current) => current + 1);
         retryTimerRef.current = null;
       }, 300);
+    } else {
+      void tryFallbackSource();
     }
   }, [
     contentId,
@@ -852,6 +900,7 @@ export function StreamOnevid({
     mediaBunnyRetry,
     sourceCodecHint,
     sourceFilename,
+    tryFallbackSource,
   ]);
   // El navegador no puede transcodificar (sin MSE): se registra una vez por
   // fuente para medir cuántos usuarios caen aquí. Antes esto solo se veía como
@@ -918,6 +967,7 @@ export function StreamOnevid({
         reportPlaybackEvent("failed", "UNSUPPORTED");
         setIsBuffering(false);
         setPlaybackError(error.message);
+        void tryFallbackSource();
         return;
       }
       if (playbackRetry < MAX_PLAYBACK_RETRIES) {
@@ -935,6 +985,7 @@ export function StreamOnevid({
       reportPlaybackEvent("failed");
       setIsBuffering(false);
       setPlaybackError(error.message);
+      void tryFallbackSource();
     },
     [
       contentId,
@@ -952,6 +1003,7 @@ export function StreamOnevid({
       sourceCodecHint,
       sourceFilename,
       transcodeUnavailable,
+      tryFallbackSource,
     ]
   );
   // El <video> real y el objeto media del skin, que publica el player: los
@@ -1076,12 +1128,23 @@ export function StreamOnevid({
   // El fondo se pinta a pantalla completa (1920+), así que pedimos la versión
   // grande a TMDB. El `contentBackground` original se mantiene para el progreso
   // guardado (tarjetas de Continuar viendo), que no necesita tanta resolución.
-  const backgroundArt =
-    tmdbImage(contentBackground, "original") ?? contentBackground;
-  // Para títulos de addon no hay backdrop de TMDB: usamos el póster que viene
-  // en la URL como fondo de las pantallas de carga para no dejar negro.
+  // Fondo de las pantallas de carga: usamos w1280 (mismo tamaño que el hero
+  // del detalle, así suele estar ya en caché) en vez de `original`, que era
+  // mucho más pesado y dejaba el logo sobre negro mientras descargaba. Debajo
+  // ponemos w780 como respaldo inmediato (lo suelen tener las tarjetas).
+  const loadingBackgroundBase = contentBackground ?? _contentPoster;
   const loadingArt =
-    backgroundArt ?? tmdbImage(_contentPoster, "w1280") ?? _contentPoster;
+    tmdbImage(loadingBackgroundBase, "w1280") ?? loadingBackgroundBase;
+  const loadingArtFallback =
+    tmdbImage(loadingBackgroundBase, "w780") ?? loadingBackgroundBase;
+  const loadingBackgroundStyle: React.CSSProperties = loadingArt
+    ? {
+        backgroundImage:
+          loadingArtFallback && loadingArtFallback !== loadingArt
+            ? `url("${loadingArt}"), url("${loadingArtFallback}")`
+            : `url("${loadingArt}")`,
+      }
+    : { backgroundColor: "#000" };
   // Loader con pulso: el logo del título si existe; si no, su inicial.
 
   const { onTimeUpdate, onEnded, initialResume, flush } = useWatchProgress({
@@ -1494,7 +1557,11 @@ export function StreamOnevid({
 
       try {
         const res = await fetch("/api/stream/sources", {
-          body: JSON.stringify({ id: rawId, type: contentType }),
+          body: JSON.stringify({
+            firstOnly: true,
+            id: rawId,
+            type: contentType,
+          }),
           headers: { "Content-Type": "application/json" },
           method: "POST",
         });
@@ -1562,11 +1629,7 @@ export function StreamOnevid({
     return (
       <div
         className="fixed inset-0 z-50 flex items-center justify-center bg-center bg-cover bg-no-repeat"
-        style={
-          loadingArt
-            ? { backgroundImage: `url(${loadingArt})` }
-            : { backgroundColor: "#000" }
-        }
+        style={loadingBackgroundStyle}
       >
         <div aria-hidden className="absolute inset-0 bg-black/45" />
         <LoadingArt logo={logo} />
@@ -1580,11 +1643,7 @@ export function StreamOnevid({
     return (
       <div
         className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-center bg-cover bg-no-repeat"
-        style={
-          loadingArt
-            ? { backgroundImage: `url(${loadingArt})` }
-            : { backgroundColor: "#000" }
-        }
+        style={loadingBackgroundStyle}
       >
         <div className="flex flex-col items-center gap-4 rounded-lg bg-black/60 p-6 backdrop-blur-sm">
           <p className="text-sm text-white">
@@ -1691,6 +1750,7 @@ export function StreamOnevid({
       activeSource={selectedSource}
       contentId={rawId}
       contentType={contentType}
+      initialSources={allSources}
       onSelect={handleSourceChange}
     />
   );
@@ -1943,7 +2003,7 @@ export function StreamOnevid({
           >
             <div
               className="absolute inset-0 bg-center bg-cover bg-no-repeat"
-              style={{ backgroundImage: `url(${loadingArt})` }}
+              style={loadingBackgroundStyle}
             />
             <div className="absolute inset-0 bg-black/45" />
           </div>

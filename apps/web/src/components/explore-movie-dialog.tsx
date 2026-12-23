@@ -621,6 +621,33 @@ function MovieDialogContent({
     [movie.type]
   );
 
+  // Para reproducir solo hace falta la primera fuente: no esperamos a que
+  // respondan todos los addons ni guardamos la lista completa. Si esa fuente
+  // falla al reproducir, el reproductor pide la lista completa bajo demanda.
+  const loadFirstSource = useCallback(
+    async (streamId: string) => {
+      try {
+        const res = await fetch("/api/stream/sources", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            firstOnly: true,
+            id: streamId,
+            type: movie.type,
+          }),
+        });
+        if (!res.ok) {
+          return null;
+        }
+        const data = (await res.json()) as { sources?: StreamWithAddon[] };
+        return data.sources?.[0] ?? null;
+      } catch {
+        return null;
+      }
+    },
+    [movie.type]
+  );
+
   useEffect(
     () => () => {
       sourcesAbortRef.current?.abort();
@@ -687,7 +714,7 @@ function MovieDialogContent({
       const source =
         !isSeries && sourcesLoaded && sources[0]
           ? sources[0]
-          : await loadSources(episode?.id ?? movie.id);
+          : await loadFirstSource(episode?.id ?? movie.id);
       if (source) {
         handlePlay(source, episode);
       } else {
@@ -706,8 +733,8 @@ function MovieDialogContent({
     handlePlay,
     isGuest,
     isSeries,
+    loadFirstSource,
     loadSeriesMeta,
-    loadSources,
     movie.id,
     promptLogin,
     push,
@@ -726,7 +753,7 @@ function MovieDialogContent({
     }
     setStartingEpisodeId(episode.id);
     try {
-      const source = await loadSources(episode.id);
+      const source = await loadFirstSource(episode.id);
       if (source) {
         handlePlay(source, episode);
       } else {
@@ -750,16 +777,25 @@ function MovieDialogContent({
     }
   }, [isOpen, isSeries, seriesLoaded, seriesLoading, loadSeriesMeta]);
 
-  // Auto-load movie sources when drawer opens. Un visitante no tiene addons
-  // configurados: ni lo intentamos (la API respondería 401).
+  // En el drawer (lista de fuentes visible) se cargan todas al abrir. La
+  // página de detalle no las pide hasta que el usuario pulsa Reproducir, y
+  // entonces solo pide la primera.
   useEffect(() => {
-    if (isOpen && !isGuest && !isSeries && !sourcesLoaded && !sourcesLoading) {
+    if (
+      isOpen &&
+      !pageMode &&
+      !isGuest &&
+      !isSeries &&
+      !sourcesLoaded &&
+      !sourcesLoading
+    ) {
       loadSources(movie.id);
     }
   }, [
     isGuest,
     isOpen,
     isSeries,
+    pageMode,
     sourcesLoaded,
     sourcesLoading,
     loadSources,
@@ -807,7 +843,7 @@ function MovieDialogContent({
                   <img
                     alt={movie.name}
                     className="hidden max-h-14 max-w-64 object-contain drop-shadow-lg md:block md:max-h-24 md:max-w-96"
-                    src={movie.logo}
+                    src={tmdbImage(movie.logo, "w500")}
                   />
                 ) : (
                   <h1 className="hidden max-w-lg font-bold text-white text-xl drop-shadow-lg md:block md:text-4xl">
@@ -823,7 +859,7 @@ function MovieDialogContent({
                   <Button
                     className="btn-primary"
                     data-dpad-focusable
-                    disabled={startingPlayback || sourcesLoading || seriesLoading}
+                    disabled={startingPlayback || (isSeries && seriesLoading)}
                     onClick={handlePlayFirstAvailable}
                     size="sm"
                   >
@@ -832,9 +868,7 @@ function MovieDialogContent({
                     ) : (
                       <Play className="size-3.5 fill-current" />
                     )}
-                    {startingPlayback
-                      ? t("Cargando...")
-                      : t("Reproducir")}
+                    {t("Reproducir")}
                   </Button>
                   <Button
                     data-dpad-focusable
@@ -957,7 +991,7 @@ function MovieDialogContent({
                 <img
                   alt={movie.name}
                   className="h-full w-auto object-contain"
-                  src={logo}
+                  src={tmdbImage(logo, "w500")}
                 />
               )}
             </div>
@@ -1333,7 +1367,7 @@ function MovieDialogContent({
                                       className="absolute inset-0 size-full object-cover object-top transition-[filter] duration-200 group-hover/episode:brightness-110"
                                       height={pageMode ? 180 : 64}
                                       loading="lazy"
-                                      src={ep.thumbnail ?? movie.poster}
+                                      src={tmdbImage(ep.thumbnail ?? movie.poster, "w300")}
                                       width={pageMode ? 320 : 112}
                                     />
                                   </div>

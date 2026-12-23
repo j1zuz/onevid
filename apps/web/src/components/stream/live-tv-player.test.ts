@@ -34,6 +34,7 @@ const {
 } = await import("./live-tv-player");
 const { VideoJsStreamPlayer } = await import("./video-js-stream-player");
 const { OnevidI18nProvider } = await import("../../lib/onevid-i18n-context");
+const { getLocaleMessages } = await import("../../lib/translations");
 
 function renderPlayer(
   channel: Parameters<typeof LiveTvPlayer>[0]["channel"],
@@ -41,6 +42,7 @@ function renderPlayer(
   return renderToStaticMarkup(
     createElement(OnevidI18nProvider, {
       initialLocale: "es-419",
+      initialMessages: getLocaleMessages("es-419"),
       children: createElement(LiveTvPlayer, { channel }),
     }),
   );

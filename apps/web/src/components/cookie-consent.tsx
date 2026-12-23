@@ -4,7 +4,7 @@ import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent } from "@workspace/ui/components/card";
 import { CookieIcon, X } from "lucide-react";
 import Link from "next/link";
-import posthog from "posthog-js";
+import { setPosthogConsent } from "@/lib/posthog-client";
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 
@@ -39,32 +39,20 @@ export function CookieConsent() {
       return;
     }
     if (consent === CONSENT_ACCEPTED) {
-      try {
-        posthog.opt_in_capturing();
-      } catch {
-        /* ignore */
-      }
+      setPosthogConsent(true);
     }
   }, []);
 
   function reject() {
     setConsentCookie(CONSENT_REJECTED);
     setVisible(false);
-    try {
-      posthog.opt_out_capturing();
-    } catch {
-      /* ignore */
-    }
+    setPosthogConsent(false);
   }
 
   function accept() {
     setConsentCookie(CONSENT_ACCEPTED);
     setVisible(false);
-    try {
-      posthog.opt_in_capturing();
-    } catch {
-      /* ignore */
-    }
+    setPosthogConsent(true);
   }
 
   if (!visible) {

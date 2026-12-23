@@ -7,7 +7,7 @@
  * el color de borde del tema.
  *
  * Vive en un módulo sin `"use client"` para que también lo puedan importar
- * los skeletons de servidor (app/home/loading.tsx).
+ * los skeletons de servidor (app/home/skeletons.tsx).
  */
 export const HEADER_BOTTOM_CORNERS_CLASS =
   "before:pointer-events-none before:absolute before:-inset-x-px before:top-full before:h-6 before:rounded-t-[20px] before:border-border before:border-t-2 before:content-['']";

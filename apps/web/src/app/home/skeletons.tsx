@@ -6,19 +6,6 @@ import {
 } from "@/lib/poster-row-classes";
 import { getServerT } from "@/lib/server-t";
 
-/**
- * Next's automatic fallback for the /home route segment — shown the instant
- * you navigate here, while `OneVidPage` resolves the session + the lightweight
- * profile query that decides whether to show the "¿Quién está viendo?" gate
- * (see src/app/home/page.tsx). Deliberately neutral/blank instead of a
- * home-shaped skeleton: a gated profile should never get a glimpse of
- * anything that looks like it's already inside the app, even for a split
- * second, while that decision is still pending.
- */
-export default function HomeLoading() {
-  return <main className="h-dvh w-full bg-background" />;
-}
-
 function HeaderSkeleton() {
   return (
     <header className={`-mx-4 mb-6 md:-mx-6 sticky top-0 z-20 flex flex-wrap items-center gap-3 bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 sm:flex-nowrap md:px-6 ${HEADER_BOTTOM_CORNERS_CLASS}`}>
