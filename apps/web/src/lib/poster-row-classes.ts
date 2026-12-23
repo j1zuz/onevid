@@ -2,7 +2,7 @@
  * Clases compartidas por las filas horizontales del feed.
  *
  * Viven en un módulo sin `"use client"` para que también las puedan importar
- * los skeletons de servidor (`app/home/loading.tsx`) sin cruzar el límite de
+ * los skeletons de servidor (`app/home/skeletons.tsx`) sin cruzar el límite de
  * cliente de `poster-card.tsx`.
  */
 

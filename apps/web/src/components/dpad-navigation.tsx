@@ -516,7 +516,14 @@ export function DpadNavigation() {
         clearDpadActive();
         return;
       }
-      setDpadActive(focusable);
+      // El foco provocado por un click/tap (mouse o touch) no debe activar el
+      // resaltado del D-pad: en el hero el filtro de brillo creaba un
+      // containing block y colapsaba el layout, perdiendo el click.
+      if (focusable.matches(":focus-visible")) {
+        setDpadActive(focusable);
+      } else {
+        clearDpadActive();
+      }
     }
 
     window.addEventListener("pointermove", handlePointerMove, {

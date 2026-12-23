@@ -129,7 +129,7 @@ export function StreamEpisodePicker({
       const response = await fetch("/api/stream/sources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: item.playId, type: "series" }),
+        body: JSON.stringify({ firstOnly: true, id: item.playId, type: "series" }),
       });
       if (!response.ok) {
         throw new Error(String(response.status));

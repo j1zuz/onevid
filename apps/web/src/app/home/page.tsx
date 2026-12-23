@@ -10,16 +10,18 @@ import { desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { type ReactNode, Suspense } from "react";
-import { HomeFeedSkeleton, LiveTvSkeleton, LibrarySkeleton } from "@/app/home/loading";
+import { HomeFeedSkeleton, LiveTvSkeleton, LibrarySkeleton } from "@/app/home/skeletons";
 import { LoginDialog } from "@/components/login-dialog";
-import { SetupStepper } from "@/components/stepper-onevid";
+import { SetupStepperLazy as SetupStepper } from "@/components/setup-stepper-lazy";
 import { FeedRow } from "@/components/stream/feed-row";
 import { FeedRowSkeleton } from "@/components/stream/feed-row-skeleton";
-import { LibrarySurface } from "@/components/stream/library-surface";
 import { OneVidHeader } from "@/components/stream/onevid-header";
-import { LiveTvSurface } from "@/components/stream/live-tv-surface";
 import { listLiveTvSources } from "@/lib/live-tv-server";
 import { OneVidPageClient } from "@/components/stream/onevid-page-client";
+import {
+  LibrarySurfaceLazy as LibrarySurface,
+  LiveTvSurfaceLazy as LiveTvSurface,
+} from "@/components/stream/home-surface-lazy";
 import {
   ACTIVE_PROFILE_COOKIE,
   OneVidProfileProvider,
@@ -31,7 +33,8 @@ import {
 import { summarizeAddonAuth } from "@/lib/addons/auth";
 import { scheduleManifestRefresh } from "@/lib/addons/refresh-server";
 import { auth } from "@/lib/auth";
-import { oneVid, oneVidAddon, oneVidProfile } from "@/lib/auth-schema";
+import { summarizeLiveAddon } from "@/lib/addons/onevid-live";
+import { oneVid, oneVidAddon, oneVidLiveTvSource, oneVidProfile } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
 import { readAddonToken } from "@/lib/secret-box";
 import {
@@ -192,14 +195,12 @@ export default async function OneVidPage({
   );
 }
 
-async function FeedRowServer({
-  deps,
-  row,
+async function ResolvedFeedRow({
+  promise,
 }: {
-  deps: ResolveFeedSectionOptions;
-  row: OneVidFeedRow;
+  promise: Promise<Awaited<ReturnType<typeof resolveFeedSection>>>;
 }) {
-  const section = await resolveFeedSection(row, deps).catch(() => null);
+  const section = await promise;
   return section ? <FeedRow section={section} /> : null;
 }
 
@@ -219,7 +220,7 @@ async function OneVidContent({
     scheduleManifestRefresh(userId);
   }
 
-  const [params, oneVidRow, addonRows] = await Promise.all([
+  const [params, oneVidRow, addonRows, liveTvSourceRows] = await Promise.all([
     searchParams,
     userId
       ? db
@@ -245,6 +246,7 @@ async function OneVidContent({
             manifestVersion: oneVidAddon.manifestVersion,
             supportsStreams: oneVidAddon.supportsStreams,
             supportsOnevid: oneVidAddon.supportsOnevid,
+            capabilities: oneVidAddon.capabilities,
             catalogs: oneVidAddon.catalogs,
             authToken: oneVidAddon.authToken,
             manifestAuth: oneVidAddon.manifestAuth,
@@ -253,7 +255,25 @@ async function OneVidContent({
           .where(eq(oneVidAddon.userId, userId))
           .orderBy(desc(oneVidAddon.createdAt))
       : Promise.resolve([]),
+    userId
+      ? db
+          .select({ id: oneVidLiveTvSource.id })
+          .from(oneVidLiveTvSource)
+          .where(eq(oneVidLiveTvSource.userId, userId))
+          .limit(1)
+      : Promise.resolve([]),
   ]);
+  const liveTvConfigured =
+    Boolean(userId) &&
+    (liveTvSourceRows.length > 0 ||
+      addonRows.some(
+        (addon) =>
+          summarizeLiveAddon({
+            capabilities: addon.capabilities,
+            id: addon.id,
+            manifestName: addon.manifestName,
+          }) !== null
+      ));
 
   // Token de lectura global del dueño; ningún usuario conecta su TMDB.
   const tmdbToken = getTmdbReadToken();
@@ -302,11 +322,13 @@ async function OneVidContent({
   const allNetworks = getNetworkOptions();
   const networksById = new Map(allNetworks.map((n) => [n.id, n]));
   // `addons` va a componentes de cliente: lleva `hasToken`, nunca el token.
-  const addons = addonRows.map(({ authToken, manifestAuth, ...addon }) => ({
-    ...addon,
-    ...summarizeAddonAuth({ authToken, manifestAuth }),
-    catalogs: addon.catalogs ?? [],
-  }));
+  const addons = addonRows.map(
+    ({ authToken, capabilities: _capabilities, manifestAuth, ...addon }) => ({
+      ...addon,
+      ...summarizeAddonAuth({ authToken, manifestAuth }),
+      catalogs: addon.catalogs ?? [],
+    })
+  );
   const addonsById = new Map(
     addonRows.map((addon) => [
       addon.id,
@@ -359,6 +381,7 @@ async function OneVidContent({
     feedRows,
     debrid,
     isGuest,
+    liveTvConfigured,
     setupCompleted,
     surface,
   };
@@ -621,11 +644,20 @@ async function OneVidContent({
       token,
       trendingPromise,
     };
+    // Arranca las filas ANTES de esperar al hero: crear el elemento React no
+    // ejecutaba `FeedRowServer` hasta que el render continuaba, así que las
+    // filas quedaban en cascada detrás de las dos peticiones del hero. Ahora
+    // todas las peticiones a TMDB salen en paralelo y cada fila sigue
+    // transmitiéndose en su propio Suspense.
+    const heroPromise = resolveHero({ tmdbLocale, tmdbRegion, token });
+    const rowPromises = renderRows.map((row) =>
+      resolveFeedSection(row, rowDeps).catch(() => null)
+    );
     const rowsContent = (
       <>
-        {renderRows.map((row, index) => (
+        {rowPromises.map((promise, index) => (
           <Suspense fallback={<FeedRowSkeleton />} key={`feed-row-${index}`}>
-            <FeedRowServer deps={rowDeps} row={row} />
+            <ResolvedFeedRow promise={promise} />
           </Suspense>
         ))}
       </>
@@ -634,7 +666,7 @@ async function OneVidContent({
     // El hero (elemento LCP) se espera aparte: es lo primero que pinta /home y
     // sirve de sonda de auth (mismo token que las filas). Un token muerto lleva
     // al stepper; si no, se transmiten las filas.
-    const heroResult = await resolveHero({ tmdbLocale, tmdbRegion, token });
+    const heroResult = await heroPromise;
     heroItems = kids
       ? heroResult.hero.filter(isKidsSafeMedia)
       : heroResult.hero;
@@ -705,6 +737,7 @@ async function OneVidContent({
         debrid={debrid}
         heroItems={heroItems}
         isGuest={isGuest}
+        liveTvConfigured={liveTvConfigured}
         posters={posters}
         postersTopTenRanks={postersTopTenRanks}
         postersAreTopTen={

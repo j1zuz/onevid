@@ -739,7 +739,11 @@ export async function setProfileProgress(
       set: {
         positionSec,
         durationSec,
-        finished,
+        // La marca de "visto" es pegajosa: si el título ya estaba terminado,
+        // volver a empezarlo (para repetir la película o un capítulo) no debe
+        // desmarcarlo. Solo se pasa a `true` cuando se completa; el progreso
+        // de la nueva reproducción se sigue guardando igual.
+        finished: sql`${oneVidProfileProgress.finished} OR ${finished}`,
         name: input.name ?? null,
         poster: input.poster ?? null,
         background: input.background ?? null,

@@ -57,37 +57,38 @@ async function PlayerContent({
 }) {
   const cookieStore = await cookies();
   const profileId = cookieStore.get(ACTIVE_PROFILE_COOKIE)?.value ?? null;
-  const [profile] = profileId
-    ? await db
-        .select({ isKids: oneVidProfile.isKids })
-        .from(oneVidProfile)
-        .where(
-          and(
-            eq(oneVidProfile.id, profileId),
-            eq(oneVidProfile.userId, userId)
-          )
-        )
-        .limit(1)
-    : await db
-        .select({ isKids: oneVidProfile.isKids })
-        .from(oneVidProfile)
-        .where(eq(oneVidProfile.userId, userId))
-        .orderBy(oneVidProfile.createdAt)
-        .limit(1);
-  const kids = profile?.isKids === true;
-
   const { type: typeParam, id: rawId } = await params;
   const id = decodeURIComponent(rawId);
   const contentType = typeParam === "series" ? "series" : "movie";
   const baseId = contentType === "series" ? id.split(":")[0] : id;
 
+  const profilePromise = (
+    profileId
+      ? db
+          .select({ isKids: oneVidProfile.isKids })
+          .from(oneVidProfile)
+          .where(
+            and(
+              eq(oneVidProfile.id, profileId),
+              eq(oneVidProfile.userId, userId)
+            )
+          )
+          .limit(1)
+      : db
+          .select({ isKids: oneVidProfile.isKids })
+          .from(oneVidProfile)
+          .where(eq(oneVidProfile.userId, userId))
+          .orderBy(oneVidProfile.createdAt)
+          .limit(1)
+  ).then((rows) => rows[0]?.isKids === true);
+
   // Pelis/series de un addon con id propio: no pasan por TMDB; el propio addon
   // resuelve el stream con su id. El título/póster vienen en la URL.
   if (parseAddonMediaId(baseId)) {
+    const [kids, sp] = await Promise.all([profilePromise, searchParams]);
     if (kids) {
       redirect("/home");
     }
-    const sp = await searchParams;
     const title = typeof sp.title === "string" ? sp.title : "";
     const poster = typeof sp.poster === "string" ? sp.poster : undefined;
     return (
@@ -109,15 +110,20 @@ async function PlayerContent({
     redirect("/home");
   }
 
-  let meta: MediaMeta | null = null;
-  try {
-    meta =
-      contentType === "movie"
-        ? await fetchMovieDetail(token, baseId, getTmdbLocale(locale))
-        : await fetchTvDetail(token, baseId, getTmdbLocale(locale));
-  } catch (error) {
-    console.error("Failed to fetch media detail:", error);
-  }
+  // La ficha de TMDB y el perfil son independientes: se piden en paralelo.
+  const metaPromise: Promise<MediaMeta | null> =
+    contentType === "movie"
+      ? fetchMovieDetail(token, baseId, getTmdbLocale(locale)).catch(
+          (error) => {
+            console.error("Failed to fetch media detail:", error);
+            return null;
+          }
+        )
+      : fetchTvDetail(token, baseId, getTmdbLocale(locale)).catch((error) => {
+          console.error("Failed to fetch media detail:", error);
+          return null;
+        });
+  const [kids, meta] = await Promise.all([profilePromise, metaPromise]);
 
   if (kids && (!meta || !isKidsSafeMedia(meta))) {
     redirect("/home");

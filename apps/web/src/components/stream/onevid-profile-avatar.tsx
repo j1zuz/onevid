@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@workspace/ui/lib/utils";
-import { Sticker, type StickerName } from "stick-it-up";
+import { LazySticker } from "./lazy-sticker";
 import { stickerAvatarId } from "@/lib/onevid-avatars";
 
 const AVATAR_KEYS = ["black", "blue", "green", "orange", "purple", "red"];
@@ -35,7 +35,11 @@ export function OneVidProfileAvatar({
       )}
     >
       {sticker ? (
-        <Sticker name={sticker as StickerName} size="100%" />
+        <LazySticker
+          fallbackClassName="size-full rounded-full bg-muted"
+          name={sticker}
+          size="100%"
+        />
       ) : (
         // biome-ignore lint/performance/noImgElement: small local static asset
         <img

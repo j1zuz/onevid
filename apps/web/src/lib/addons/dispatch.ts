@@ -136,6 +136,12 @@ export async function fetchAddonSources(opts: {
   nextEpisode?: EpisodeRef | null;
   /** Cabeceras de `playback.headers` que el cliente sabe enviar. */
   playbackHeaders?: readonly string[];
+  /**
+   * Devuelve en cuanto el primer addon con fuentes responda, sin esperar a
+   * los demás. El botón Reproducir solo necesita la fuente que va a abrir;
+   * la lista completa se pide luego si hace falta (error/cambio de fuente).
+   */
+  firstOnly?: boolean;
   ref: ParsedStreamRef;
   /** Si se pasa, se rellena con los datos de esta petición. */
   telemetry?: DispatchTelemetry;
@@ -151,10 +157,10 @@ export async function fetchAddonSources(opts: {
     ref,
     telemetry,
     type,
+    firstOnly,
   } = opts;
 
-  const addonResults = await Promise.allSettled(
-    addons.map(async (addon): Promise<AddonOutcome> => {
+  const resolveAddon = async (addon: DispatchAddon): Promise<AddonOutcome> => {
       if (addon.supportsOnevid) {
         const result = await fetchOnevidStreams(
           fetchImpl,
@@ -242,14 +248,79 @@ export async function fetchAddonSources(opts: {
       const error =
         results.map((r) => r.error).find(Boolean) ?? "Unknown error";
       return { addon, success: false, streams: [], protocols: [], error };
-    })
+  };
+
+  const tasks = addons.map((addon) =>
+    resolveAddon(addon).then(
+      (outcome) => ({ outcome, rejected: false as const }),
+      () => ({ rejected: true as const })
+    )
   );
+
+  const toSourceList = (outcome: AddonOutcome): StreamWithAddon[] => {
+    const list: StreamWithAddon[] = [];
+    for (let i = 0; i < outcome.streams.length; i++) {
+      const source = withAddon(outcome.streams[i], outcome.addon, i);
+      telemetry?.protocolOf.set(source, outcome.protocols[i]);
+      list.push(source);
+    }
+    return list;
+  };
+
+  if (firstOnly) {
+    if (tasks.length === 0) {
+      return { sources: [], addonErrors: [] };
+    }
+    return new Promise<AddonSourcesResult>((resolve) => {
+      let pending = tasks.length;
+      let settled = false;
+      const addonErrors: AddonSourcesResult["addonErrors"] = [];
+      for (const task of tasks) {
+        void task.then((result) => {
+          pending -= 1;
+          if (settled) {
+            return;
+          }
+          if (result.rejected) {
+            addonErrors.push({
+              addonId: "unknown",
+              addonName: "unknown",
+              error: "Promise rejected",
+            });
+          } else {
+            const { addon, success, streams, error } = result.outcome;
+            if (success && streams.length > 0) {
+              settled = true;
+              resolve({
+                sources: toSourceList(result.outcome),
+                addonErrors: [],
+              });
+              return;
+            }
+            if (!success || error) {
+              addonErrors.push({
+                addonId: addon.id,
+                addonName: addon.manifestName,
+                error: error || "Unknown error",
+              });
+            }
+          }
+          if (pending === 0) {
+            settled = true;
+            resolve({ sources: [], addonErrors });
+          }
+        });
+      }
+    });
+  }
+
+  const addonResults = await Promise.allSettled(tasks);
 
   const sources: StreamWithAddon[] = [];
   const addonErrors: AddonSourcesResult["addonErrors"] = [];
 
   for (const result of addonResults) {
-    if (result.status === "rejected") {
+    if (result.status === "rejected" || result.value.rejected) {
       addonErrors.push({
         addonId: "unknown",
         addonName: "unknown",
@@ -258,7 +329,7 @@ export async function fetchAddonSources(opts: {
       continue;
     }
 
-    const { addon, success, streams, protocols, error } = result.value;
+    const { addon, success, error } = result.value.outcome;
 
     if (!success || error) {
       addonErrors.push({
@@ -269,11 +340,7 @@ export async function fetchAddonSources(opts: {
       continue;
     }
 
-    for (let i = 0; i < streams.length; i++) {
-      const source = withAddon(streams[i], addon, i);
-      telemetry?.protocolOf.set(source, protocols[i]);
-      sources.push(source);
-    }
+    sources.push(...toSourceList(result.value.outcome));
   }
 
   return { sources, addonErrors };
