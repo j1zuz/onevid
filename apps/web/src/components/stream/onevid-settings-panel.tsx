@@ -15,8 +15,8 @@ import {
   UserIcon,
   UsersIcon,
 } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   type OneVidAddonSummary,
   SetupStepper,
@@ -152,6 +152,19 @@ function ProfilesView() {
   );
 }
 
+function isSettingsView(value: string | null): value is SettingsView {
+  return (
+    value === "account" ||
+    value === "catalog" ||
+    value === "downloads" ||
+    value === "language" ||
+    value === "profile" ||
+    value === "profiles" ||
+    value === "quality" ||
+    value === "home"
+  );
+}
+
 /**
  * Panel de "Configuración": vive en la página /home/account (no en un Drawer
  * del header). "Cuenta"/"Cerrar sesión" siguen en el dropdown del avatar; acá
@@ -170,9 +183,41 @@ export function OneVidSettingsPanel({
   userName,
 }: OneVidSettingsPanelProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const urlView = searchParams.get("view");
   const { language, setLanguage, t: rawT } = useTranslation();
   const t = (key: string) => rawT(key as never);
   const [view, setView] = useState<SettingsView>(initialView);
+
+  // El dropdown del avatar enlaza a la misma página con otro `?view=`; al
+  // navegar así no se remonta el panel, hay que seguir el parámetro de la URL
+  // para no quedarse en la vista anterior (p. ej. "Administrar perfiles"
+  // desde Cuenta cambiaba la URL pero seguía mostrando Cuenta).
+  useEffect(() => {
+    setView(isSettingsView(urlView) ? urlView : "home");
+  }, [urlView]);
+
+  // Mantiene la URL en sincronía con las sub-vistas locales para que los links
+  // del dropdown (y atrás/adelante) siempre lleven a la vista correcta.
+  const changeView = (next: SettingsView) => {
+    setView(next);
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === "home") {
+      params.delete("view");
+    } else {
+      params.set("view", next);
+    }
+    if (next !== "profiles") {
+      params.delete("manage");
+    }
+    const query = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${pathname}${query ? `?${query}` : ""}${window.location.hash}`
+    );
+  };
 
   if (view === "home") {
     return (
@@ -180,12 +225,12 @@ export function OneVidSettingsPanel({
         <SettingsRow
           icon={<UserIcon className="size-4" />}
           label={t("Cuenta")}
-          onClick={() => setView("account")}
+          onClick={() => changeView("account")}
         />
         <SettingsRow
           icon={<UsersIcon className="size-4" />}
           label={t("Perfiles")}
-          onClick={() => setView("profiles")}
+          onClick={() => changeView("profiles")}
         />
       </div>
     );
@@ -196,7 +241,7 @@ export function OneVidSettingsPanel({
       <Button
         className="self-start"
         data-dpad-focusable
-        onClick={() => setView("home")}
+        onClick={() => changeView("home")}
         size="sm"
         variant="outline"
       >

@@ -122,7 +122,7 @@ function ChannelLoadingLogo({ channel }: { channel: LiveTvChannel }) {
       // biome-ignore lint/performance/noImgElement: provider logos are remote and bypass the Next.js image optimizer.
       <img
         alt=""
-        className="max-h-20 w-auto max-w-[45%] object-contain drop-shadow-lg"
+        className="max-h-20 w-auto max-w-[45%] rounded-md border border-border/70 object-contain drop-shadow-lg"
         onError={() => setFailed(true)}
         referrerPolicy="no-referrer"
         src={logo}

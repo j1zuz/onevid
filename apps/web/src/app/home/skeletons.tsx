@@ -1,4 +1,6 @@
 import { Skeleton } from "@workspace/ui/components/skeleton";
+import { LiveTvGuideSkeleton } from "@/components/stream/live-tv-guide-skeleton";
+import { LibraryGridSkeleton } from "@/components/stream/library-skeleton";
 import { HEADER_BOTTOM_CORNERS_CLASS } from "@/lib/header-frame-classes";
 import {
   POSTER_ROW_CLASS,
@@ -74,33 +76,19 @@ export function HomeFeedSkeleton() {
 export async function LiveTvSkeleton() {
   const { t } = await getServerT();
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
+    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6">
       <HeaderSkeleton />
       <div className="relative min-h-0 flex-1">
-        <div className="no-scrollbar flex h-full flex-col gap-8 overflow-y-auto pt-4">
+        <div className="no-scrollbar flex h-full flex-col gap-8 overflow-y-auto">
           <section
             aria-label={t("Live TV")}
             className="min-w-0 space-y-4 pb-4 text-foreground"
-            role="status"
           >
-            <span className="sr-only">
-              {t("Cargando canales de Live TV...")}
-            </span>
-            <div
-              aria-hidden="true"
-              className="overflow-hidden rounded-xl border bg-card"
-            >
-              <div className="space-y-1 p-3">
-                <Skeleton className="mb-4 h-8 w-1/3" />
-                {Array.from({ length: 6 }, (_, index) => (
-                  <div className="flex gap-1" key={index}>
-                    <Skeleton className="h-16 w-28 shrink-0" />
-                    <Skeleton className="h-16 flex-1" />
-                    <Skeleton className="h-16 flex-1" />
-                  </div>
-                ))}
-              </div>
-            </div>
+            <LiveTvGuideSkeleton
+              channelLabel={t("Canal")}
+              statusLabel={t("Cargando canales de Live TV...")}
+              titleLabel={t("Guía de Live TV")}
+            />
           </section>
         </div>
       </div>
@@ -115,34 +103,28 @@ export async function LiveTvSkeleton() {
 export async function LibrarySkeleton() {
   const { t } = await getServerT();
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
+    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6">
       <HeaderSkeleton />
       <div className="relative min-h-0 flex-1">
-        <div className="no-scrollbar flex h-full flex-col gap-8 overflow-y-auto pt-4">
+        <div className="no-scrollbar flex h-full flex-col gap-8 overflow-y-auto">
           <section
-            className="flex flex-col gap-6 px-2"
+            className="flex min-w-0 flex-col gap-6 px-2"
             role="status"
           >
             <span className="sr-only">{t("Cargando biblioteca...")}</span>
-            <div aria-hidden="true" className="space-y-1 px-1">
-              <Skeleton className="h-8 w-40 rounded-md" />
-              <Skeleton className="h-4 w-56 rounded-md" />
-            </div>
-            <div aria-hidden="true" className="flex flex-col gap-3">
-              <Skeleton className="h-6 w-32 rounded-md" />
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                {Array.from({ length: 8 }, (_, index) => (
-                  <CardSkeleton key={index} />
-                ))}
+            <div aria-hidden="true" className="flex min-w-0 flex-col gap-3">
+              <div className="flex items-baseline justify-between gap-2 px-1">
+                <Skeleton className="h-6 w-32 rounded-md md:h-7" />
+                <Skeleton className="h-7 w-20 rounded-md" />
               </div>
+              <LibraryGridSkeleton />
             </div>
-            <div aria-hidden="true" className="flex flex-col gap-3">
-              <Skeleton className="h-6 w-36 rounded-md" />
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                {Array.from({ length: 8 }, (_, index) => (
-                  <CardSkeleton key={index} />
-                ))}
+            <div aria-hidden="true" className="flex min-w-0 flex-col gap-3">
+              <div className="flex items-baseline justify-between gap-2 px-1">
+                <Skeleton className="h-6 w-36 rounded-md md:h-7" />
+                <Skeleton className="h-7 w-20 rounded-md" />
               </div>
+              <LibraryGridSkeleton />
             </div>
           </section>
         </div>

@@ -1,7 +1,6 @@
 "use client";
 
 import { Button, buttonVariants } from "@workspace/ui/components/button";
-import { Skeleton } from "@workspace/ui/components/skeleton";
 import { cn } from "@workspace/ui/lib/utils";
 import { TransitionLink } from "glimm/next";
 import { BookmarkIcon, ChevronRightIcon, RefreshCwIcon } from "lucide-react";
@@ -17,12 +16,18 @@ import { ExploreMovieGrid } from "@/components/explore-movie-grid";
 import { GuestLoginPrompt } from "./guest-login-prompt";
 import { OneVidHeader } from "./onevid-header";
 import { useOneVidProfiles } from "./onevid-profile-context";
-import { PosterCard, VIEW_ALL_GRID_CLASS } from "./poster-card";
+import { PosterCard } from "./poster-card";
 import { ScrollTopFade } from "./scroll-top-fade";
 import { FEED_ROW_ITEM_LIMIT } from "@/lib/onevid-feed";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 import { parseLiveSavedId } from "@/lib/live-tv-saved";
 import type { MediaMeta } from "@/lib/tmdb";
+import {
+  LIBRARY_GRID_CLASS,
+  LIBRARY_PREVIEW_SKELETON_COUNT,
+  LibraryGridSkeleton,
+  LibraryViewAllSkeleton,
+} from "./library-skeleton";
 
 type HeaderProps = Omit<ComponentProps<typeof OneVidHeader>, "surface">;
 
@@ -33,9 +38,6 @@ type SavedKind = "favorites" | "watchlist";
  * escritorio). "Ver todo" solo aparece cuando hay más que eso.
  */
 const LIBRARY_PREVIEW_LIMIT = FEED_ROW_ITEM_LIMIT * 2;
-
-const LIBRARY_GRID_CLASS =
-  "grid grid-cols-2 gap-4 sm:grid-cols-4";
 
 const LIBRARY_VIEW_ALL_HREF = (kind: SavedKind) =>
   `/home?surface=library&view=${kind}`;
@@ -152,23 +154,11 @@ async function fetchKind(
 }
 
 function RowSkeleton() {
-  return (
-    <div className={LIBRARY_GRID_CLASS}>
-      {Array.from({ length: LIBRARY_PREVIEW_LIMIT }, (_, index) => (
-        <Skeleton className="aspect-video w-full rounded-(--radius)" key={index} />
-      ))}
-    </div>
-  );
+  return <LibraryGridSkeleton count={LIBRARY_PREVIEW_SKELETON_COUNT} />;
 }
 
 function GridSkeleton() {
-  return (
-    <section className={VIEW_ALL_GRID_CLASS}>
-      {Array.from({ length: 8 }, (_, index) => (
-        <Skeleton className="aspect-video w-full rounded-(--radius)" key={index} />
-      ))}
-    </section>
-  );
+  return <LibraryViewAllSkeleton />;
 }
 
 /**

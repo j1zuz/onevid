@@ -13,10 +13,11 @@
   margin-inline-start: auto;
 }
 
-/* Match the container's rounded frame so the skin never leaves a black wedge
-   between the video surface and the border. */
+/* Match the container's rounded frame (same radius as the home hero card) so
+   the skin never leaves a black wedge between the video surface and the
+   border. */
 .onevid-live-player .stream-video-player-root.play-mode {
-  border-radius: var(--radius-xl);
+  border-radius: calc(var(--radius) - 1px);
 }
 
 /* The outer container already draws the frame; remove the skin's own 1px
@@ -28,8 +29,8 @@
 .onevid-live-player
   .stream-video-player-root.play-mode
   .video-skin {
-  --media-border-radius: var(--radius-xl);
-  --media-video-border-radius: var(--radius-xl);
+  --media-border-radius: calc(var(--radius) - 1px);
+  --media-video-border-radius: calc(var(--radius) - 1px);
 }
 
 .onevid-live-player :is(.stream-video-player-root, .video-skin) {
