@@ -189,6 +189,31 @@
     @apply dpad-parent-pointer:!border-primary dpad-parent-pointer:shadow-md dpad-parent-pointer:shadow-zinc-950/30 dpad-parent-active:!border-primary dpad-parent-active:shadow-md dpad-parent-active:shadow-zinc-950/30;
   }
 
+  /* La celda de canal de la guía conserva el borde del logo en su grosor
+     normal; al enfocar/pasar por encima solo cambia a azul, sin ring extra. */
+  [data-dpad-focusable][data-dpad-logo-frame] [data-dpad-logo-image] {
+    transition: border-color 150ms;
+  }
+
+  html[data-dpad-input="pointer"]
+    [data-dpad-focusable][data-dpad-logo-frame]:hover,
+  [data-dpad-focusable][data-dpad-logo-frame][data-dpad-active="true"],
+  [data-dpad-focusable][data-dpad-logo-frame]:focus-visible {
+    border-color: transparent !important;
+    box-shadow: none !important;
+    filter: none !important;
+  }
+
+  html[data-dpad-input="pointer"]
+    [data-dpad-focusable][data-dpad-logo-frame]:hover
+    [data-dpad-logo-image],
+  [data-dpad-focusable][data-dpad-logo-frame][data-dpad-active="true"]
+    [data-dpad-logo-image],
+  [data-dpad-focusable][data-dpad-logo-frame]:focus-visible
+    [data-dpad-logo-image] {
+    border-color: var(--primary) !important;
+  }
+
   [data-dpad-card-art] {
     @apply dpad-parent-pointer:brightness-125 dpad-parent-active:brightness-125;
   }
