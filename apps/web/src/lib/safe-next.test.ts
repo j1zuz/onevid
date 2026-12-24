@@ -10,7 +10,9 @@ describe("safeNextPath", () => {
     expect(safeNextPath("/home?surface=library")).toBe(
       "/home?surface=library"
     );
-    expect(safeNextPath("/watch/abc?foo=1")).toBe("/watch/abc?foo=1");
+    expect(safeNextPath("/watch/abc?foo=1#player")).toBe(
+      "/watch/abc?foo=1#player"
+    );
   });
 
   test("rechaza destinos externos o ambiguos", () => {
@@ -20,6 +22,21 @@ describe("safeNextPath", () => {
     expect(safeNextPath("//evil.example")).toBe("/home");
     expect(safeNextPath("/\\evil.example")).toBe("/home");
     expect(safeNextPath("javascript:alert(1)")).toBe("/home");
+  });
+
+  test("rechaza caracteres de control que el navegador normaliza", () => {
+    expect(safeNextPath("/\t/evil.example")).toBe("/home");
+    expect(safeNextPath("/\n/evil.example")).toBe("/home");
+    expect(safeNextPath("/\r/evil.example")).toBe("/home");
+    expect(safeNextPath("/\u0000/evil.example")).toBe("/home");
+    expect(safeNextPath("/\u007f/evil.example")).toBe("/home");
+    expect(safeNextPath("/\t//evil.example")).toBe("/home");
+    expect(safeNextPath("/home\t/evil.example")).toBe("/home");
+  });
+
+  test("rechaza variantes que se normalizan a // o /login", () => {
+    expect(safeNextPath("/home/..//evil.example")).toBe("/home");
+    expect(safeNextPath("/home/../login")).toBe("/home");
   });
 
   test("rechaza /login para no crear un bucle", () => {

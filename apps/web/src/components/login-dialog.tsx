@@ -32,6 +32,7 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { safeNextPath } from "@/lib/safe-next";
 import {
   type DeviceCodeData,
   pollDeviceToken,
@@ -129,6 +130,7 @@ export function LoginFlow({
   callbackURL?: string;
 }) {
   const [step, setStep] = useState<Step>("main");
+  const safeCallbackURL = safeNextPath(callbackURL);
 
   // ── Paso "main" ──────────────────────────────────────────────────────────────
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -140,8 +142,8 @@ export function LoginFlow({
     try {
       await authClient.signIn.social({
         provider: "google",
-        callbackURL,
-        newUserCallbackURL: callbackURL,
+        callbackURL: safeCallbackURL,
+        newUserCallbackURL: safeCallbackURL,
       });
       // En éxito el navegador redirige a Google; el loader queda visible.
     } catch {
@@ -197,7 +199,7 @@ export function LoginFlow({
         case "approved":
           setCodeStatus("approved");
           // pollDeviceToken ya intercambió el Bearer por cookie de sesión.
-          window.location.replace(callbackURL);
+          window.location.replace(safeCallbackURL);
           return;
         case "pending":
           intervalMs += outcome.intervalDelta * 1000;
@@ -218,7 +220,7 @@ export function LoginFlow({
       window.setTimeout(tick, intervalMs);
     };
     window.setTimeout(tick, intervalMs);
-  }, [callbackURL]);
+  }, [safeCallbackURL]);
 
   // Cuenta regresiva y rotación automática del código
   useEffect(() => {
