@@ -26,6 +26,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { useLoginPrompt } from "@/components/login-dialog";
+import {
+  FluidHoverItem,
+  FluidHoverList,
+} from "@/components/stream/fluid-hover-list";
 import { useOptionalOneVidProfiles } from "@/components/stream/onevid-profile-context";
 import { PosterCard } from "@/components/stream/poster-card";
 import { WatchProvidersNotice } from "@/components/watch-providers-notice";
@@ -828,7 +832,7 @@ function MovieDialogContent({
                     className="absolute inset-0 h-full w-full object-cover object-center md:object-top"
                     fetchPriority="high"
                     loading="eager"
-                    src={tmdbImage(movie.background, "w1280")}
+                    src={tmdbImage(movie.background, "original")}
                   />
                 ) : (
                   <div className="absolute inset-0 bg-muted" />
@@ -855,61 +859,82 @@ function MovieDialogContent({
                     {movie.description}
                   </p>
                 )}
-                <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 md:justify-start">
-                  <Button
-                    className="btn-primary"
-                    data-dpad-focusable
-                    disabled={startingPlayback || (isSeries && seriesLoading)}
-                    onClick={handlePlayFirstAvailable}
-                    size="sm"
-                  >
-                    {startingPlayback ? (
-                      <Loader className="size-3.5 animate-spin" />
-                    ) : (
-                      <Play className="size-3.5 fill-current" />
-                    )}
-                    {t("Reproducir")}
-                  </Button>
-                  <Button
-                    data-dpad-focusable
-                    disabled={savingFavorite}
-                    onClick={toggleFavorite}
-                    size="sm"
-                    variant="outline"
-                  >
-                    <Heart
-                      className={cn(
-                        "size-3.5",
-                        favorite && "fill-red-500 text-red-500"
-                      )}
-                    />
-                    {t("Favorito")}
-                  </Button>
-                  <Button
-                    className={cn(watchlist && "btn-primary")}
-                    data-dpad-focusable
-                    disabled={savingWatchlist}
-                    onClick={toggleWatchlist}
-                    size="sm"
-                    variant={watchlist ? "default" : "outline"}
-                  >
-                    <Bookmark
-                      className={cn("size-3.5", watchlist && "fill-current")}
-                    />
-                    {t("Ver después")}
-                  </Button>
-                  {trailerLoaded && trailerKey && (
+                <FluidHoverList
+                  axis="x"
+                  className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 md:justify-start"
+                  highlightClassName="rounded-full"
+                >
+                  <FluidHoverItem className="inline-flex" index={0}>
                     <Button
+                      className="btn-primary"
                       data-dpad-focusable
-                      onClick={() => setShowTrailer((v) => !v)}
+                      disabled={startingPlayback || (isSeries && seriesLoading)}
+                      onClick={handlePlayFirstAvailable}
                       size="sm"
-                      variant={showTrailer ? "default" : "outline"}
                     >
-                      <Film className="size-3.5" />
-                      {t("Tráiler")}
+                      {startingPlayback ? (
+                        <Loader className="size-3.5 animate-spin" />
+                      ) : (
+                        <Play className="size-3.5 fill-current" />
+                      )}
+                      {t("Reproducir")}
                     </Button>
+                  </FluidHoverItem>
+                  <FluidHoverItem className="inline-flex" index={1}>
+                    <Button
+                      className="bg-transparent hover:bg-transparent dark:hover:bg-transparent"
+                      data-dpad-focusable
+                      disabled={savingFavorite}
+                      onClick={toggleFavorite}
+                      size="sm"
+                      variant="outline"
+                    >
+                      <Heart
+                        className={cn(
+                          "size-3.5",
+                          favorite && "fill-red-500 text-red-500"
+                        )}
+                      />
+                      {t("Favorito")}
+                    </Button>
+                  </FluidHoverItem>
+                  <FluidHoverItem className="inline-flex" index={2}>
+                    <Button
+                      className={cn(
+                        watchlist
+                          ? "btn-primary"
+                          : "bg-transparent hover:bg-transparent dark:hover:bg-transparent"
+                      )}
+                      data-dpad-focusable
+                      disabled={savingWatchlist}
+                      onClick={toggleWatchlist}
+                      size="sm"
+                      variant={watchlist ? "default" : "outline"}
+                    >
+                      <Bookmark
+                        className={cn("size-3.5", watchlist && "fill-current")}
+                      />
+                      {t("Ver después")}
+                    </Button>
+                  </FluidHoverItem>
+                  {trailerLoaded && trailerKey && (
+                    <FluidHoverItem className="inline-flex" index={3}>
+                      <Button
+                        className={cn(
+                          !showTrailer &&
+                            "bg-transparent hover:bg-transparent dark:hover:bg-transparent"
+                        )}
+                        data-dpad-focusable
+                        onClick={() => setShowTrailer((v) => !v)}
+                        size="sm"
+                        variant={showTrailer ? "default" : "outline"}
+                      >
+                        <Film className="size-3.5" />
+                        {t("Tráiler")}
+                      </Button>
+                    </FluidHoverItem>
                   )}
-                </div>
+                </FluidHoverList>
               </div>
             </div>
           </section>
@@ -1036,48 +1061,67 @@ function MovieDialogContent({
             </span>
           */}
           {!pageMode && (
-            <div className="mt-2 flex items-center justify-center gap-2">
-              <Button
-                data-dpad-focusable
-                disabled={savingFavorite}
-                onClick={toggleFavorite}
-                size="sm"
-                variant="outline"
-              >
-                <Heart
+            <FluidHoverList
+              axis="x"
+              className="mt-2 flex items-center justify-center gap-2"
+              highlightClassName="rounded-full"
+            >
+              <FluidHoverItem className="inline-flex" index={0}>
+                <Button
+                  className="bg-transparent hover:bg-transparent dark:hover:bg-transparent"
+                  data-dpad-focusable
+                  disabled={savingFavorite}
+                  onClick={toggleFavorite}
+                  size="sm"
+                  variant="outline"
+                >
+                  <Heart
+                    className={cn(
+                      "size-3.5",
+                      favorite && "fill-red-500 text-red-500"
+                    )}
+                  />
+                  {t("Favorito")}
+                </Button>
+              </FluidHoverItem>
+              <FluidHoverItem className="inline-flex" index={1}>
+                <Button
                   className={cn(
-                    "size-3.5",
-                    favorite && "fill-red-500 text-red-500"
+                    watchlist
+                      ? "btn-primary"
+                      : "bg-transparent hover:bg-transparent dark:hover:bg-transparent"
                   )}
-                />
-                {t("Favorito")}
-              </Button>
-              <Button
-                className={cn(watchlist && "btn-primary")}
-                data-dpad-focusable
-                disabled={savingWatchlist}
-                onClick={toggleWatchlist}
-                size="sm"
-                variant={watchlist ? "default" : "outline"}
-              >
-                <Bookmark
-                  className={cn("size-3.5", watchlist && "fill-current")}
-                />
-                {t("Ver después")}
-              </Button>
+                  data-dpad-focusable
+                  disabled={savingWatchlist}
+                  onClick={toggleWatchlist}
+                  size="sm"
+                  variant={watchlist ? "default" : "outline"}
+                >
+                  <Bookmark
+                    className={cn("size-3.5", watchlist && "fill-current")}
+                  />
+                  {t("Ver después")}
+                </Button>
+              </FluidHoverItem>
               {!trailerLoaded && <Skeleton className="h-6 w-20 rounded-md" />}
               {trailerLoaded && trailerKey && (
-                <Button
-                  data-dpad-focusable
-                  onClick={() => setShowTrailer((v) => !v)}
-                  size="sm"
-                  variant={showTrailer ? "default" : "outline"}
-                >
-                  <Film className="size-3.5" />
-                  {t("Tráiler")}
-                </Button>
+                <FluidHoverItem className="inline-flex" index={3}>
+                  <Button
+                    className={cn(
+                      !showTrailer &&
+                        "bg-transparent hover:bg-transparent dark:hover:bg-transparent"
+                    )}
+                    data-dpad-focusable
+                    onClick={() => setShowTrailer((v) => !v)}
+                    size="sm"
+                    variant={showTrailer ? "default" : "outline"}
+                  >
+                    <Film className="size-3.5" />
+                    {t("Tráiler")}
+                  </Button>
+                </FluidHoverItem>
               )}
-            </div>
+            </FluidHoverList>
           )}
       </>
     );
@@ -1092,7 +1136,7 @@ function MovieDialogContent({
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-[-12%] -top-32 -bottom-32 z-0 bg-cover bg-center opacity-35 blur-3xl"
               style={{
-                backgroundImage: `url("${tmdbImage(movie.background, "w780")}")`,
+                backgroundImage: `url("${tmdbImage(movie.background, "original")}")`,
               }}
             />
             <div
@@ -1325,20 +1369,27 @@ function MovieDialogContent({
                           </div>
 
                           {/* Episodes use the same horizontal card layout as related titles on the detail page. */}
-                          <div
+                          <FluidHoverList
+                            axis={pageMode ? "xy" : "y"}
                             className={cn(
                               pageMode
                                 ? "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4"
                                 : "space-y-2"
                             )}
+                            highlightClassName="rounded-(--radius) bg-foreground/10"
                           >
-                            {filteredEpisodes.map((ep) => {
+                            {filteredEpisodes.map((ep, index) => {
                               const epState = watchState.episode(
                                 movie.id,
                                 ep.season,
                                 ep.number
                               );
                               return (
+                              <FluidHoverItem
+                                className={pageMode ? "flex" : undefined}
+                                index={index}
+                                key={ep.id}
+                              >
                               <button
                                 className={cn(
                                   "group/episode relative rounded-(--radius) border border-border/70 bg-muted/40 p-1 text-left transition-[border-color,box-shadow,filter] duration-200 hover:border-primary hover:brightness-125 hover:shadow-md hover:shadow-zinc-950/30",
@@ -1348,7 +1399,6 @@ function MovieDialogContent({
                                 )}
                                 data-dpad-focusable
                                 disabled={Boolean(startingEpisodeId)}
-                                key={ep.id}
                                 onClick={() => handleEpisodeClick(ep)}
                                 type="button"
                               >
@@ -1441,9 +1491,10 @@ function MovieDialogContent({
                                   </div>
                                 )}
                               </button>
+                              </FluidHoverItem>
                               );
                             })}
-                          </div>
+                          </FluidHoverList>
                         </>
                       )}
                   </>
@@ -1505,15 +1556,23 @@ function MovieDialogContent({
               movie.related.length > 0 && (
               <section className="space-y-3 pt-4">
                 <h2 className="font-semibold text-lg">{t("Relacionadas")}</h2>
-                <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
-                  {movie.related.map((related) => (
-                    <PosterCard
-                      item={related}
+                <FluidHoverList
+                  axis="xy"
+                  className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4"
+                  highlightClassName="rounded-(--radius)"
+                >
+                  {movie.related.map((related, index) => (
+                    <FluidHoverItem
+                      index={index}
                       key={`${related.type}-${related.id}`}
-                      orientation="horizontal"
-                    />
+                    >
+                      <PosterCard
+                        item={related}
+                        orientation="horizontal"
+                      />
+                    </FluidHoverItem>
                   ))}
-                </div>
+                </FluidHoverList>
               </section>
             )}
       </div>
