@@ -16,7 +16,24 @@ export function tmdbImage(
   if (!url) {
     return url;
   }
-  return url.replace(TMDB_IMAGE_SIZE_RE, `image.tmdb.org/t/p/${targetSize}/`);
+  // Todas las imágenes de TMDB pasan por el proxy propio, que las cachea en
+  // el edge de Cloudflare (y el navegador/SW las guarda un año).
+  const match = url.match(TMDB_IMAGE_SIZE_RE);
+  if (!match) {
+    return url;
+  }
+  const marker = "/t/p/";
+  const markerIndex = url.indexOf(marker);
+  if (markerIndex === -1) {
+    return url;
+  }
+  const afterSize = url.slice(markerIndex + marker.length);
+  const slashIndex = afterSize.indexOf("/");
+  if (slashIndex === -1) {
+    return url;
+  }
+  const path = afterSize.slice(slashIndex + 1).split("?")[0];
+  return `/api/tmdb-image/${targetSize}/${path}`;
 }
 
 const LOCALE_MAP: Record<string, string> = {

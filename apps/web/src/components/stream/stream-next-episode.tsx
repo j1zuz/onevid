@@ -41,7 +41,7 @@ export function StreamNextEpisode({ next, onPlay }: StreamNextEpisodeProps) {
       const res = await fetch("/api/stream/sources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: next.playId, type: "series" }),
+        body: JSON.stringify({ firstOnly: true, id: next.playId, type: "series" }),
       });
       if (!res.ok) {
         throw new Error(String(res.status));

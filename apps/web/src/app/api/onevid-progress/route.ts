@@ -126,7 +126,18 @@ export async function GET(request: NextRequest) {
 
   const resultsWithLinks = results.map((item) => {
     if (!item.id.startsWith("addon~")) {
-      return item;
+      // Tocar una tarjeta de "Continuar viendo" abre directamente el player:
+      // allí `useWatchProgress` recupera la posición exacta guardada para este
+      // perfil/título/episodio y reanuda desde ahí. En series el id del player
+      // incluye temporada y episodio (`id:season:episode`).
+      const playId =
+        item.type === "series" && item.season > 0 && item.episode > 0
+          ? `${item.id}:${item.season}:${item.episode}`
+          : item.id;
+      return {
+        ...item,
+        playHref: `/home/player/${item.type}/${encodeURIComponent(playId)}`,
+      };
     }
     const params = new URLSearchParams({ title: item.name ?? "" });
     if (item.poster) {

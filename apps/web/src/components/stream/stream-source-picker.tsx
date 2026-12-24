@@ -14,9 +14,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select";
+import { Skeleton } from "@workspace/ui/components/skeleton";
 import { cn } from "@workspace/ui/lib/utils";
 import { SwitchesIcon } from "@videojs/react/icons";
-import { CheckIcon, LayersIcon, Loader } from "lucide-react";
+import { CheckIcon, LayersIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   playerControlIconStyle,
@@ -37,6 +38,11 @@ interface StreamSourcePickerProps {
    */
   contentId: string;
   contentType: StreamType;
+  /**
+   * Lista completa ya obtenida (p. ej. tras un error de reproducción). Si
+   * está presente se usa al abrir el panel en vez de volver a pedirla.
+   */
+  initialSources?: StreamWithAddon[] | null;
   onSelect: (source: StreamWithAddon) => void;
   /** "menu" = fila dentro del menú de ajustes del player. */
   variant?: "icon" | "menu";
@@ -155,6 +161,7 @@ export function StreamSourcePicker({
   activeSource,
   contentId,
   contentType,
+  initialSources = null,
   onSelect,
 }: StreamSourcePickerProps) {
   const { t } = useTranslation();
@@ -162,6 +169,7 @@ export function StreamSourcePicker({
   const [sources, setSources] = useState<StreamWithAddon[]>([]);
   const [selectedServer, setSelectedServer] = useState("all");
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -224,21 +232,42 @@ export function StreamSourcePicker({
       )
       .then((data: { sources?: StreamWithAddon[] }) => {
         setSources(data.sources ?? []);
+        setLoaded(true);
         setLoading(false);
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === "AbortError") {
           return;
         }
+        setLoaded(true);
         setFailed(true);
         setLoading(false);
       });
   }, [contentId, contentType]);
 
+  // No pedir la lista completa hasta que el usuario abre el panel: el
+  // reproductor solo necesita la primera fuente para arrancar. Si ya tenemos
+  // una lista en memoria (p. ej. tras un error de reproducción), se reutiliza.
   useEffect(() => {
+    if (!open || loaded) {
+      return;
+    }
+    if (initialSources) {
+      setSources(initialSources);
+      setLoaded(true);
+      setLoading(false);
+      setFailed(false);
+      return;
+    }
     load();
-    return () => abortRef.current?.abort();
-  }, [load]);
+  }, [initialSources, load, loaded, open]);
+
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+    },
+    []
+  );
 
   const handleSelect = (source: StreamWithAddon) => {
     setOpen(false);
@@ -321,9 +350,27 @@ export function StreamSourcePicker({
           </DrawerHeader>
           <div className="no-scrollbar min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 pt-3 pb-4">
             {loading && (
-              <div className="flex items-center justify-center gap-2 py-6 text-muted-foreground">
-                <Loader className="size-4 animate-spin" />
-                <p className="text-xs">Cargando medios…</p>
+              <div
+                aria-busy="true"
+                className="space-y-1.5"
+                role="status"
+              >
+                <span className="sr-only">Cargando medios…</span>
+                {["a", "b", "c", "d"].map((key) => (
+                  <div
+                    className="rounded-lg border border-border/50 bg-background p-2.5"
+                    key={key}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-1">
+                        <Skeleton className="h-4 w-12 rounded-md" />
+                        <Skeleton className="h-4 w-16 rounded-md" />
+                      </div>
+                      <Skeleton className="h-3 w-4/5 rounded-md" />
+                      <Skeleton className="h-3 w-3/5 rounded-md" />
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
 

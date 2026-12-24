@@ -2,7 +2,7 @@
 
 import { buttonVariants } from "@workspace/ui/components/button";
 import { cn } from "@workspace/ui/lib/utils";
-import { TransitionLink } from "glimm/next";
+import { AppLink } from "@/components/app-link";
 import { ChevronRightIcon } from "lucide-react";
 import {
   POSTER_ROW_CLASS,
@@ -46,14 +46,14 @@ export function FeedRow({ section }: { section: FeedSection }) {
           // UI le exige semántica de botón nativo); se estilan las clases del
           // botón directamente sobre el Link, como ya hace el trigger del
           // engranaje en onevid-header.tsx.
-          <TransitionLink
+          <AppLink
             className={cn(buttonVariants({ size: "xs" }), "btn-primary shrink-0")}
             data-dpad-focusable
             href={section.href}
           >
             <ChevronRightIcon data-icon="inline-start" />
             {t("Ver todo")}
-          </TransitionLink>
+          </AppLink>
         )}
       </div>
       <div className={POSTER_ROW_CLASS}>

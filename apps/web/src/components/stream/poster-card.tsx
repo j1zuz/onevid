@@ -1,11 +1,11 @@
 "use client";
 
 import { cn } from "@workspace/ui/lib/utils";
-import { TransitionLink } from "glimm/next";
+import { AppLink } from "@/components/app-link";
 import { CircleCheckIcon, Play } from "lucide-react";
 import { useWatchState } from "@/hooks/use-watch-state";
 import { useTranslation } from "@/lib/onevid-i18n-context";
-import type { MediaMeta } from "@/lib/tmdb";
+import { tmdbImage, type MediaMeta } from "@/lib/tmdb";
 import { useOptionalOneVidProfiles } from "./onevid-profile-context";
 
 interface PosterCardProps {
@@ -57,10 +57,13 @@ export function PosterCard({
   const href = item.playHref ?? detailHref;
   // En horizontal preferimos el backdrop (16:9); si no hay, caemos al póster
   // para no dejar la tarjeta vacía.
-  const art = horizontal ? (item.background ?? item.poster) : item.poster;
+  const art = tmdbImage(
+    horizontal ? (item.background ?? item.poster) : item.poster,
+    horizontal ? "w780" : "w500"
+  );
 
   return (
-    <TransitionLink data-dpad-focusable href={href}>
+    <AppLink data-dpad-focusable href={href}>
       <article className="group block h-full">
         <div
           className={cn(
@@ -81,6 +84,8 @@ export function PosterCard({
                   "h-full w-full transition-[filter] duration-200 group-hover:brightness-125",
                   item.savedLive ? "object-contain p-4" : "object-cover"
                 )}
+                decoding="async"
+                fetchPriority="low"
                 height={0}
                 loading="lazy"
                 src={art}
@@ -150,6 +155,6 @@ export function PosterCard({
           </p>
         </div>
       </article>
-    </TransitionLink>
+    </AppLink>
   );
 }

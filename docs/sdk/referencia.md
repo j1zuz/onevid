@@ -538,8 +538,9 @@ Dónde termina el error:
   `onError`.
 
 Escribe el `message` para una persona que usa OneVid: el host muestra ese
-texto (limpiado y limitado a 180 caracteres) junto al `code`. Si falta o es un
-mensaje técnico del SDK, muestra un texto propio de respaldo y el `code`.
+texto tal cual (limpiado y limitado a 180 caracteres), sin añadir el `code`. Si
+falta o es un mensaje técnico del SDK, muestra un texto propio de respaldo
+seguido del `code`.
 
 ## Validación
 

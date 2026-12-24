@@ -51,6 +51,8 @@ export const maxDuration = 60;
 const NUMERIC_ID_RE = /^\d+$/;
 
 interface RequestBody {
+  /** Devuelve solo la primera fuente ordenada, sin esperar a todos los addons. */
+  firstOnly?: unknown;
   id?: unknown;
   /**
    * Cabeceras que el reproductor del cliente sabe enviar al pedir el vídeo.
@@ -185,6 +187,7 @@ export async function POST(request: Request) {
 
     const id = typeof body.id === "string" ? body.id.trim() : "";
     const type = body.type === "series" ? "series" : "movie";
+    const firstOnly = body.firstOnly === true;
     const playbackHeaders = parsePlaybackHeaderNames(body.playbackHeaders);
 
     if (!id || id.length > 512) {
@@ -238,8 +241,9 @@ export async function POST(request: Request) {
         season: addonRef.season,
         type,
       });
+      const sorted = sortSourcesByQuality(sources, ctx.qualityPref);
       return Response.json({
-        sources: sortSourcesByQuality(sources, ctx.qualityPref),
+        sources: firstOnly ? sorted.slice(0, 1) : sorted,
         totalAddonsTried: 1,
         addonErrors,
       } as AggregatedStreamResponse);
@@ -291,6 +295,7 @@ export async function POST(request: Request) {
       fetchImpl: safeFetch,
       imdbId,
       nextEpisode,
+      firstOnly,
       playbackHeaders,
       ref,
       telemetry,
@@ -327,7 +332,7 @@ export async function POST(request: Request) {
       // este mismo endpoint, y `sources[0]` es la fuente que abre el
       // reproductor sin preguntar. Ordenar aquí deja las dos superficies
       // coherentes con lo que el usuario eligió en Configuración.
-      sources: sorted,
+      sources: firstOnly ? sorted.slice(0, 1) : sorted,
       totalAddonsTried: addons.length,
       addonErrors,
     } as AggregatedStreamResponse);

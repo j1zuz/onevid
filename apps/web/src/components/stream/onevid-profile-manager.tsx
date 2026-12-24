@@ -48,7 +48,7 @@ import {
   stickerAvatarId,
   stickerAvatarValue,
 } from "@/lib/onevid-avatars";
-import { Sticker, type StickerName } from "stick-it-up";
+import { LazySticker } from "./lazy-sticker";
 import {
   type MutationResult,
   type OneVidProfile,
@@ -130,7 +130,7 @@ function AvatarPicker({
             onClick={() => setStickersOpen(true)}
             type="button"
           >
-            <Sticker name={selectedSticker as StickerName} size={26} />
+            <LazySticker fallbackClassName="size-[26px] rounded-full bg-muted" name={selectedSticker} size={26} />
           </button>
         ) : (
           <button
@@ -212,7 +212,7 @@ function AvatarPicker({
                   }}
                   type="button"
                 >
-                  <Sticker name={id as StickerName} size={44} />
+                  <LazySticker fallbackClassName="size-11 rounded-full bg-muted" name={id} size={44} />
                 </button>
               );
             })}

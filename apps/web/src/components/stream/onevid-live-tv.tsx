@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   LIVE_TV_MAX_CHANNELS,
   type LiveTvChannel,
@@ -32,6 +32,7 @@ import {
 } from "@/lib/live-tv";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 import { LiveTvGuide } from "./live-tv-guide";
+import { LiveTvGuideSkeleton } from "./live-tv-guide-skeleton";
 import { useLiveTvSearch } from "./live-tv-search";
 
 function PlayerSkeleton() {
@@ -57,15 +58,54 @@ type RequestState<T> =
   | { status: "error"; data?: never }
   | { status: "ready"; data: T };
 
+// Caché en memoria de la sesión para las respuestas de Live TV (fuentes y
+// canales, que puede pesar ~1 MB). Al volver a la pestaña se reutiliza la
+// respuesta y se revalida en segundo plano; el skeleton solo aparece si de
+// verdad no hay nada cargado todavía.
+const LIVE_TV_CLIENT_CACHE_TTL_MS = 60_000;
+const LIVE_TV_CLIENT_CACHE_MAX_ENTRIES = 6;
+const liveTvRequestCache = new Map<
+  string,
+  { data: unknown; fetchedAt: number }
+>();
+
+function rememberLiveTvResponse(path: string, data: unknown) {
+  liveTvRequestCache.set(path, { data, fetchedAt: Date.now() });
+  if (liveTvRequestCache.size > LIVE_TV_CLIENT_CACHE_MAX_ENTRIES) {
+    const oldest = [...liveTvRequestCache.entries()].sort(
+      (a, b) => a[1].fetchedAt - b[1].fetchedAt
+    )[0]?.[0];
+    if (oldest) liveTvRequestCache.delete(oldest);
+  }
+}
+
 function useLiveTvRequest<T>(path: string) {
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<RequestState<T>>({ status: "loading" });
+  const [state, setState] = useState<RequestState<T>>(() => {
+    const cached = liveTvRequestCache.get(path);
+    return cached
+      ? { status: "ready", data: cached.data as T }
+      : { status: "loading" };
+  });
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is a retry trigger, not read inside the effect.
   useEffect(() => {
+    const cached = liveTvRequestCache.get(path);
+    if (
+      cached &&
+      Date.now() - cached.fetchedAt < LIVE_TV_CLIENT_CACHE_TTL_MS &&
+      attempt === 0
+    ) {
+      setState({ status: "ready", data: cached.data as T });
+      return;
+    }
     const controller = new AbortController();
     let active = true;
     const timeout = window.setTimeout(() => controller.abort(), 45_000);
-    setState({ status: "loading" });
+    if (cached) {
+      setState({ status: "ready", data: cached.data as T });
+    } else {
+      setState({ status: "loading" });
+    }
     async function load() {
       try {
         const response = await fetch(path, {
@@ -75,9 +115,12 @@ function useLiveTvRequest<T>(path: string) {
         });
         if (!response.ok) throw new Error("Live TV unavailable");
         const data: T = await response.json();
-        if (active) setState({ status: "ready", data });
+        if (active) {
+          rememberLiveTvResponse(path, data);
+          setState({ status: "ready", data });
+        }
       } catch {
-        if (active) setState({ status: "error" });
+        if (active && !cached) setState({ status: "error" });
       } finally {
         window.clearTimeout(timeout);
       }
@@ -117,22 +160,13 @@ function RequestError({ onRetry }: { onRetry: () => void }) {
 
 function GuideSkeleton() {
   const { t: rawT } = useTranslation();
+  const t = (key: string) => rawT(key as never) as unknown as string;
   return (
-    <div className="overflow-hidden rounded-xl border bg-card" role="status">
-      <span className="sr-only">
-        {rawT("Cargando canales de Live TV..." as never) as unknown as string}
-      </span>
-      <div aria-hidden="true" className="space-y-1 p-3">
-        <Skeleton className="mb-4 h-8 w-1/3" />
-        {Array.from({ length: 6 }, (_, index) => (
-          <div className="flex gap-1" key={index}>
-            <Skeleton className="h-16 w-28 shrink-0" />
-            <Skeleton className="h-16 flex-1" />
-            <Skeleton className="h-16 flex-1" />
-          </div>
-        ))}
-      </div>
-    </div>
+    <LiveTvGuideSkeleton
+      channelLabel={t("Canal")}
+      statusLabel={t("Cargando canales de Live TV...")}
+      titleLabel={t("Guía de Live TV")}
+    />
   );
 }
 
@@ -142,12 +176,18 @@ function ChannelBrowser({
   onSourceChange,
   initialChannelId,
   initialGroup,
+  onChannelSelect,
+  onInitialChannelResolved,
+  selectedChannelId,
 }: {
   source: LiveTvSourceSummary;
   sources: LiveTvSourceSummary[];
   onSourceChange: (sourceId: string) => void;
   initialChannelId?: string | null;
   initialGroup?: string | null;
+  onChannelSelect: (channel: LiveTvChannel) => void;
+  onInitialChannelResolved: () => void;
+  selectedChannelId?: string | null;
 }) {
   const { t: rawT } = useTranslation();
   const t = (key: string) => rawT(key as never) as unknown as string;
@@ -157,7 +197,6 @@ function ChannelBrowser({
   const liveSearch = useLiveTvSearch();
   const search = liveSearch?.query ?? "";
   const [group, setGroup] = useState(initialGroup ?? "");
-  const [selected, setSelected] = useState<LiveTvChannel | null>(null);
   const deferredSearch = useDeferredValue(search);
   const channels = useMemo(
     () =>
@@ -182,14 +221,19 @@ function ChannelBrowser({
     );
   }, [channels, deferredSearch, group]);
 
-  // Si venimos de una fila de Live TV del feed, abrimos ese canal directamente.
+  // Si venimos de una fila de Live TV del feed, abrimos ese canal directamente
+  // (solo la primera vez: al cambiar de fuente no se reaplica).
   useEffect(() => {
     if (!initialChannelId || !channels.length) return;
-    setSelected(
-      (current) =>
-        current ?? channels.find((channel) => channel.id === initialChannelId) ?? null,
-    );
-  }, [channels, initialChannelId]);
+    const match = channels.find((channel) => channel.id === initialChannelId);
+    if (match) onChannelSelect(match);
+    onInitialChannelResolved();
+  }, [
+    channels,
+    initialChannelId,
+    onChannelSelect,
+    onInitialChannelResolved,
+  ]);
 
   // Y dejamos seleccionada la categoría desde la que venía la fila.
   useEffect(() => {
@@ -199,17 +243,6 @@ function ChannelBrowser({
 
   return (
     <div className="min-w-0 space-y-4">
-      {selected ? (
-        <section
-          aria-label={t("Canal en reproducción")}
-          className="relative min-w-0 overflow-hidden rounded-xl border border-border bg-black"
-        >
-          <div className="min-w-0">
-            <LiveTvPlayer channel={selected} key={selected.id} />
-          </div>
-        </section>
-      ) : null}
-
       {request.status === "loading" ? (
         <GuideSkeleton />
       ) : request.status === "error" ? (
@@ -248,10 +281,10 @@ function ChannelBrowser({
             group,
             deferredSearch.trim().toLocaleLowerCase(),
           ])}
-          onChannelSelect={setSelected}
+          onChannelSelect={onChannelSelect}
           onGroupChange={setGroup}
           onSourceChange={onSourceChange}
-          selectedChannelId={selected?.id}
+          selectedChannelId={selectedChannelId ?? undefined}
           source={source}
           sources={sources}
         />
@@ -267,10 +300,17 @@ export function OneVidLiveTv() {
     "/api/onevid-live-tv",
   );
   const [sourceId, setSourceId] = useState("");
+  const [selectedChannel, setSelectedChannel] = useState<LiveTvChannel | null>(
+    null,
+  );
   const [requestedChannelId, setRequestedChannelId] = useState<string | null>(
     null,
   );
   const [requestedGroup, setRequestedGroup] = useState<string | null>(null);
+  const clearRequestedChannel = useCallback(
+    () => setRequestedChannelId(null),
+    [],
+  );
   const sources =
     request.status === "ready" && Array.isArray(request.data.sources)
       ? request.data.sources
@@ -291,6 +331,23 @@ export function OneVidLiveTv() {
       aria-label={t("Live TV")}
       className="min-w-0 space-y-4 pb-4 text-foreground"
     >
+      {/* El reproductor vive fuera de ChannelBrowser (que se remonta al
+          cambiar de fuente) para que seguir viendo un canal no se corte al
+          explorar la guía de otra fuente. */}
+      {selectedChannel ? (
+        <section
+          aria-label={t("Canal en reproducción")}
+          className="relative min-w-0 overflow-hidden rounded-(--radius) border border-border/70 bg-muted/40"
+        >
+          <div className="min-w-0">
+            <LiveTvPlayer
+              channel={selectedChannel}
+              key={selectedChannel.id}
+            />
+          </div>
+        </section>
+      ) : null}
+
       {request.status === "loading" ? (
         <GuideSkeleton />
       ) : request.status === "error" ? (
@@ -324,7 +381,10 @@ export function OneVidLiveTv() {
           initialChannelId={requestedChannelId}
           initialGroup={requestedGroup}
           key={source.id}
+          onChannelSelect={setSelectedChannel}
+          onInitialChannelResolved={clearRequestedChannel}
           onSourceChange={setSourceId}
+          selectedChannelId={selectedChannel?.id}
           source={source}
           sources={sources}
         />

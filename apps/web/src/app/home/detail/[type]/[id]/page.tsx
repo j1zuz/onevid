@@ -15,6 +15,7 @@ import { parseAddonMediaId } from "@/lib/addon-media";
 import { auth } from "@/lib/auth";
 import { oneVidProfile } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
+import { listLiveTvSources } from "@/lib/live-tv-server";
 import { profileSessionVerified } from "@/lib/onevid-profile";
 import { PROFILE_TOKEN_COOKIE } from "@/lib/profile-token";
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
@@ -67,15 +68,19 @@ async function StreamDetailContent({
   params: Params;
   searchParams: Promise<{ season?: string }>;
 }) {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const requestHeaders = await headers();
+  const [session, { type: typeParam, id: rawId }, { season: seasonParam }, { locale: appLocale }] =
+    await Promise.all([
+      auth.api.getSession({ headers: requestHeaders }),
+      params,
+      searchParams,
+      getServerT(),
+    ]);
   const userId = session?.user?.id ?? null;
   const isGuest = !userId;
 
-  const { type: typeParam, id: rawId } = await params;
-  const { season: seasonParam } = await searchParams;
   const initialSeason = Number(seasonParam) > 0 ? Number(seasonParam) : undefined;
   const id = decodeURIComponent(rawId);
-  const { locale: appLocale } = await getServerT();
   const tmdbLocale = getTmdbLocale(appLocale);
 
   const contentType: CatalogType = typeParam === "series" ? "series" : "movie";
@@ -86,20 +91,43 @@ async function StreamDetailContent({
     redirect(`/home/player/${contentType}/${encodeURIComponent(id)}`);
   }
 
-  const profileRows = userId
-    ? await db
-        .select({
-          id: oneVidProfile.id,
-          name: oneVidProfile.name,
-          avatar: oneVidProfile.avatar,
-          isKids: oneVidProfile.isKids,
-          pinHash: oneVidProfile.pinHash,
-          language: oneVidProfile.language,
+  const tmdbToken = getTmdbReadToken();
+  if (!tmdbToken) {
+    redirect("/home");
+  }
+  const baseId = contentType === "series" ? id.split(":")[0] : id;
+
+  // La ficha de TMDB no depende de la sesión ni de los perfiles: sale en
+  // paralelo con esas consultas en vez de esperarlas en cascada.
+  const detailPromise: Promise<MediaMeta | null> =
+    contentType === "movie"
+      ? fetchMovieDetail(tmdbToken, baseId, tmdbLocale).catch((error) => {
+          console.error("Failed to fetch movie detail:", error);
+          return null;
         })
-        .from(oneVidProfile)
-        .where(eq(oneVidProfile.userId, userId))
-        .orderBy(oneVidProfile.createdAt)
-    : [];
+      : fetchTvDetail(tmdbToken, baseId, tmdbLocale).catch((error) => {
+          console.error("Failed to fetch movie detail:", error);
+          return null;
+        });
+
+  const [profileRows, meta, liveSourceList] = await Promise.all([
+    userId
+      ? db
+          .select({
+            id: oneVidProfile.id,
+            name: oneVidProfile.name,
+            avatar: oneVidProfile.avatar,
+            isKids: oneVidProfile.isKids,
+            pinHash: oneVidProfile.pinHash,
+            language: oneVidProfile.language,
+          })
+          .from(oneVidProfile)
+          .where(eq(oneVidProfile.userId, userId))
+          .orderBy(oneVidProfile.createdAt)
+      : Promise.resolve([]),
+    detailPromise,
+    userId ? listLiveTvSources(userId) : Promise.resolve([]),
+  ]);
 
   const detailCookies = await cookies();
   const activeProfileId =
@@ -109,23 +137,6 @@ async function StreamDetailContent({
     profileRows[0] ??
     null;
   const kids = activeProfileRow?.isKids === true;
-
-  const tmdbToken = getTmdbReadToken();
-
-  if (!tmdbToken) {
-    redirect("/home");
-  }
-  const baseId = contentType === "series" ? id.split(":")[0] : id;
-
-  let meta: MediaMeta | null = null;
-  try {
-    meta =
-      contentType === "movie"
-        ? await fetchMovieDetail(tmdbToken, baseId, tmdbLocale)
-        : await fetchTvDetail(tmdbToken, baseId, tmdbLocale);
-  } catch (error) {
-    console.error("Failed to fetch movie detail:", error);
-  }
 
   if (!meta) {
     redirect("/home");
@@ -175,6 +186,7 @@ async function StreamDetailContent({
             feedConfigured={false}
             feedRows={[]}
             isGuest={isGuest}
+            liveTvConfigured={liveSourceList.length > 0}
             setupCompleted={true}
           />
           <DetailScrollContainer>

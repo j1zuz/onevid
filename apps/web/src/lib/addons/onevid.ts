@@ -126,10 +126,10 @@ function cleanAddonErrorMessage(message: string | undefined): string {
 }
 
 function describeError(error: OnevidError): string {
-  const message = cleanAddonErrorMessage(error.message);
-  return message
-    ? `${message} (${error.code})`
-    : `${ERROR_MESSAGES[error.code]} (${error.code})`;
+  return (
+    cleanAddonErrorMessage(error.message) ||
+    `${ERROR_MESSAGES[error.code]} (${error.code})`
+  );
 }
 
 export function buildOnevidMediaRef(

@@ -13,6 +13,7 @@ import nlNL from "../../locales/nl-NL/translation.json";
 import ptBR from "../../locales/pt-BR/translation.json";
 import ruRU from "../../locales/ru-RU/translation.json";
 import trTR from "../../locales/tr-TR/translation.json";
+import { DEFAULT_LANGUAGE } from "@/lib/languages";
 
 export const ALL_TRANSLATIONS: Record<
   SupportedLanguage,
@@ -33,3 +34,17 @@ export const ALL_TRANSLATIONS: Record<
   "ru-RU": ruRU as Record<string, string>,
   "tr-TR": trTR as Record<string, string>,
 };
+
+/**
+ * Diccionario completo para un idioma (con el idioma por defecto como fallback).
+ * Solo se usa en el servidor: el payload RSC manda al cliente únicamente el
+ * idioma activo en vez de empaquetar los 14 idiomas en el bundle inicial.
+ */
+export function getLocaleMessages(
+  locale: SupportedLanguage
+): Record<string, string> {
+  return {
+    ...(ALL_TRANSLATIONS[DEFAULT_LANGUAGE] ?? {}),
+    ...(ALL_TRANSLATIONS[locale] ?? {}),
+  };
+}

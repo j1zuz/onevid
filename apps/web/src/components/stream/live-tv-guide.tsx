@@ -25,7 +25,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select";
-import { Skeleton } from "@workspace/ui/components/skeleton";
 import {
   Tooltip,
   TooltipContent,
@@ -61,12 +60,32 @@ import {
   GUIDE_TICK_MS,
   GUIDE_WINDOW_MS,
 } from "./live-tv-guide-layout";
+import { GuideProgrammeSkeletons } from "./live-tv-guide-skeleton";
 
 type GuideState =
   | { key: string; status: "error"; timeout: boolean }
   | { key: string; status: "ready"; rows: Map<string, LiveTvGuideRow> };
 
 const GUIDE_TIMEOUT_MS = 90_000;
+// Caché en memoria de la sesión por payload (fuente + canales visibles +
+// ventana horaria): volver a Live TV dentro del mismo rango reutiliza la guía
+// al instante en vez de mostrar otra vez los skeletons de programación.
+const GUIDE_CLIENT_CACHE_TTL_MS = 60_000;
+const GUIDE_CLIENT_CACHE_MAX_ENTRIES = 6;
+const guideRowsCache = new Map<
+  string,
+  { rows: Map<string, LiveTvGuideRow>; fetchedAt: number }
+>();
+
+function rememberGuideRows(payload: string, rows: Map<string, LiveTvGuideRow>) {
+  guideRowsCache.set(payload, { rows, fetchedAt: Date.now() });
+  if (guideRowsCache.size > GUIDE_CLIENT_CACHE_MAX_ENTRIES) {
+    const oldest = [...guideRowsCache.entries()].sort(
+      (a, b) => a[1].fetchedAt - b[1].fetchedAt
+    )[0]?.[0];
+    if (oldest) guideRowsCache.delete(oldest);
+  }
+}
 
 async function fetchGuideRows(
   payload: string,
@@ -122,18 +141,19 @@ function ChannelIdentity({ channel }: { channel: LiveTvChannel }) {
   if (logo && !failed) {
     return (
       <span
-        className="flex min-w-0 items-center justify-center overflow-hidden"
-        style={{ width: "100%", height: "100%", padding: "6px" }}
+        className="flex min-w-0 items-center justify-center"
+        style={{ width: "100%", height: "100%" }}
       >
         {/* Provider logos are remote and must not pass through the image optimizer. */}
         {/* biome-ignore lint/performance/noImgElement: provider logos are remote and bypass the Next.js image optimizer. */}
         <img
           alt=""
-          className="rounded-md"
+          className="size-full rounded-md border border-border/70"
+          data-dpad-logo-image=""
           onError={() => setFailed(true)}
           referrerPolicy="no-referrer"
           src={logo}
-          style={{ width: "100%", height: "100%", objectFit: "contain" }}
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
         />
       </span>
     );
@@ -372,22 +392,38 @@ export function LiveTvGuide({
   useEffect(() => {
     if (!canLoad || payload === null) return;
     const body = payload;
+    const cached = guideRowsCache.get(body);
+    if (
+      cached &&
+      Date.now() - cached.fetchedAt < GUIDE_CLIENT_CACHE_TTL_MS &&
+      attempt === 0
+    ) {
+      setState({ key: requestKey, status: "ready", rows: cached.rows });
+      return;
+    }
     const controller = new AbortController();
     let active = true;
     const timeout = window.setTimeout(() => {
       controller.abort();
-      if (active) setState({ key: requestKey, status: "error", timeout: true });
+      if (active)
+        setState({ key: requestKey, status: "error", timeout: true });
     }, GUIDE_TIMEOUT_MS);
+    if (cached) {
+      // Revalidación en segundo plano: se pinta la guía cacheada y se
+      // reemplaza cuando llega la respuesta nueva.
+      setState({ key: requestKey, status: "ready", rows: cached.rows });
+    }
 
     async function load() {
       try {
         const rows = await fetchGuideRows(body, controller.signal);
         if (active && !controller.signal.aborted) {
+          rememberGuideRows(body, rows);
           setState({ key: requestKey, status: "ready", rows });
         }
       } catch {
         // Never expose provider errors, URLs or source credentials in the UI.
-        if (active && !controller.signal.aborted)
+        if (active && !controller.signal.aborted && !cached)
           setState({ key: requestKey, status: "error", timeout: false });
       } finally {
         window.clearTimeout(timeout);
@@ -461,7 +497,10 @@ export function LiveTvGuide({
           window.clearTimeout(timer);
         }
       },
-      change: (rows) => setState({ key, status: "ready", rows }),
+      change: (rows) => {
+        if (body) rememberGuideRows(body, rows);
+        setState({ key, status: "ready", rows });
+      },
       onBurst: () => setRefreshing(false),
       onFail: (error) => {
         setRefreshing(false);
@@ -478,7 +517,7 @@ export function LiveTvGuide({
   return (
     <section
       aria-labelledby={titleId}
-      className="min-w-0 max-w-full overflow-hidden rounded-xl border border-border bg-card text-card-foreground"
+      className="min-w-0 max-w-full overflow-hidden rounded-(--radius) border border-border/70 bg-card text-card-foreground"
     >
       <div className="flex flex-col gap-2 border-b border-border p-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:p-3">
         <h2
@@ -755,7 +794,7 @@ export function LiveTvGuide({
                     <div className="relative min-w-0 flex-1">
                       {ticks.map((tick, index) => (
                         <div
-                          className="absolute inset-y-0 border-l border-border px-2 py-1 text-xs tabular-nums"
+                          className={`absolute inset-y-0 px-2 py-1 text-xs tabular-nums${index === 0 ? "" : " border-l border-border"}`}
                           key={tick}
                           style={{
                             left: `${(index / 6) * 100}%`,
@@ -772,7 +811,7 @@ export function LiveTvGuide({
                       ))}
                     </div>
                   </div>
-                  {visible.channels.map((channel) => {
+                  {visible.channels.map((channel, rowIndex) => {
                     const row =
                       currentState?.status === "ready"
                         ? currentState.rows.get(channel.id)
@@ -812,6 +851,7 @@ export function LiveTvGuide({
                             })}
                             aria-pressed={selected}
                             data-dpad-focusable
+                            data-dpad-logo-frame=""
                             className={`h-full min-w-0 flex-1 justify-start gap-2 rounded-none px-0 text-left whitespace-normal ${selected ? "border-l-2 border-l-primary bg-primary/10 text-primary" : "text-card-foreground"}`}
                             onClick={() => onChannelSelect(channel)}
                             variant="ghost"
@@ -865,19 +905,13 @@ export function LiveTvGuide({
                           >
                             {Array.from({ length: 6 }, (_, index) => (
                               <div
-                                className="h-full flex-1 border-l border-border/60"
+                                className={`h-full flex-1${index === 0 ? "" : " border-l border-border/60"}`}
                                 key={index}
                               />
                             ))}
                           </div>
                           {loading ? (
-                            <div
-                              aria-hidden="true"
-                              className="flex h-full w-[calc(100%/6)] flex-col justify-center gap-2 p-2"
-                            >
-                              <Skeleton className="h-3 w-full" />
-                              <Skeleton className="h-3 w-3/4" />
-                            </div>
+                            <GuideProgrammeSkeletons rowIndex={rowIndex} />
                           ) : rowError ? (
                             <div
                               className="relative flex h-full w-[calc(100%/6)] flex-col items-center justify-center gap-1 px-2 py-2 text-center text-xs text-muted-foreground"

@@ -2,7 +2,8 @@
 
 import { buttonVariants } from "@workspace/ui/components/button";
 import { cn } from "@workspace/ui/lib/utils";
-import { TransitionLink, useTransitionRouter } from "glimm/next";
+import { useTransitionRouter } from "glimm/next";
+import { AppLink } from "@/components/app-link";
 import { ChevronRightIcon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -37,14 +38,14 @@ function BackToHomeHeader({ title }: { title: string }) {
       {/* Un `<a>` no debe renderizarse a través del `render` de Button (Base UI
           le exige semántica de botón nativo); se estilan las clases del botón
           directamente sobre el Link. */}
-      <TransitionLink
+      <AppLink
         className={cn(buttonVariants({ size: "xs" }), "btn-primary shrink-0")}
         data-dpad-focusable
         href="/home"
       >
         <ChevronRightIcon data-icon="inline-start" />
         {t("Volver al inicio")}
-      </TransitionLink>
+      </AppLink>
     </div>
   );
 }
@@ -72,6 +73,8 @@ interface OneVidPageClientProps {
   heroItems: MediaMeta[];
   /** Sin sesión: no hay perfiles ni progreso personal que mostrar. */
   isGuest?: boolean;
+  /** Solo mostrar la pestaña Live TV si hay fuentes configuradas. */
+  liveTvConfigured?: boolean;
   /** Modo "Ver todo": grilla completa de una sola fila. */
   posters?: MediaMeta[];
   /** La grilla corresponde a la fila general de tendencias. */
@@ -92,6 +95,7 @@ export function OneVidPageClient({
   feedRowsContent,
   heroItems,
   isGuest = false,
+  liveTvConfigured = false,
   posters,
   postersAreTopTen = false,
   postersTopTenRanks = {},
@@ -138,6 +142,7 @@ export function OneVidPageClient({
         feedConfigured={feedConfigured}
         feedRows={feedRows}
         isGuest={isGuest}
+        liveTvConfigured={liveTvConfigured}
         onMovieSelect={handleMovieSelect}
         surface={surface}
         setupCompleted={setupCompleted}

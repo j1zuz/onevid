@@ -83,6 +83,15 @@ export const auth = betterAuth({
     window: 60,
     max: 100,
   },
+  session: {
+    // Evita consultar la tabla de sesiones en cada Server Component/navegación:
+    // Better Auth guarda una copia firmada en cookie durante 5 min. Un cierre
+    // de sesión remoto puede tardar hasta ese margen en reflejarse.
+    cookieCache: {
+      enabled: true,
+      maxAge: 300,
+    },
+  },
   advanced: {
     ipAddress: {
       ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],

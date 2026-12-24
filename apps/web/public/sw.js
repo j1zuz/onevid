@@ -25,7 +25,9 @@
 // v3: el shell de /offline se refresca solo (mensaje REFRESH_OFFLINE_SHELL)
 // cuando cambia el HTML desplegado, así un deploy de esa página ya no necesita
 // subir VERSION a mano.
-const VERSION = "onevid-v3";
+// v4: las imágenes de TMDB pasan por /api/tmdb-image y se cachean también en
+// IMAGE_CACHE para servir al instante y sin conexión.
+const VERSION = "onevid-v4";
 const SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
@@ -221,24 +223,26 @@ async function trimCache(cache, maxEntries) {
   }
 }
 
-async function cacheFirst(cacheName, request) {
+async function cacheFirst(cacheName, request, revalidate = true) {
   const cache = await caches.open(cacheName);
   // `caches.match` busca en TODAS las caches: los assets que el install guardó
   // junto al HTML de /offline viven en SHELL_CACHE y deben servirse igual.
   const cached = (await cache.match(request)) || (await caches.match(request));
   if (cached) {
-    // Revalidación en segundo plano: la respuesta cacheada se sirve al
-    // instante y la siguiente visita usa la versión nueva.
-    fetch(request)
-      .then((response) => {
-        if (isCacheable(response)) {
-          return cache.put(request, response.clone());
-        }
-        return undefined;
-      })
-      .catch(() => {
-        /* offline: se queda la copia actual */
-      });
+    if (revalidate) {
+      // Revalidación en segundo plano: la respuesta cacheada se sirve al
+      // instante y la siguiente visita usa la versión nueva.
+      fetch(request)
+        .then((response) => {
+          if (isCacheable(response)) {
+            return cache.put(request, response.clone());
+          }
+          return undefined;
+        })
+        .catch(() => {
+          /* offline: se queda la copia actual */
+        });
+    }
     return cached;
   }
 
@@ -299,6 +303,16 @@ self.addEventListener("fetch", (event) => {
   }
   if (
     url.origin === self.location.origin &&
+    url.pathname.startsWith("/api/tmdb-image/") &&
+    request.destination === "image"
+  ) {
+    // Las URLs de /api/tmdb-image son inmutables (tamaño + fichero): no hace
+    // falta volver a descargarlas en segundo plano en cada visita.
+    event.respondWith(cacheFirst(IMAGE_CACHE, request, false));
+    return;
+  }
+  if (
+    url.origin === self.location.origin &&
     (url.pathname.startsWith("/api/") ||
       url.pathname.startsWith("/ingest/") ||
       url.pathname.startsWith("/_next/image"))
@@ -326,6 +340,12 @@ self.addEventListener("fetch", (event) => {
     request.destination === "image" ||
     request.destination === "worker"
   ) {
-    event.respondWith(cacheFirst(STATIC_CACHE, request));
+    event.respondWith(
+      cacheFirst(
+        STATIC_CACHE,
+        request,
+        !url.pathname.startsWith("/_next/static/")
+      )
+    );
   }
 });

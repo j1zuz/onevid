@@ -5,7 +5,7 @@ import { Input } from "@workspace/ui/components/input";
 import { Kbd } from "@workspace/ui/components/kbd";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { cn } from "@workspace/ui/lib/utils";
-import { TransitionLink } from "glimm/next";
+import { AppLink } from "@/components/app-link";
 import { CommandIcon, MagnetIcon, ScanSearchIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -27,7 +27,7 @@ import {
 import { HEADER_BOTTOM_CORNERS_CLASS } from "@/lib/header-frame-classes";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 import type { FeedSurface, OneVidFeedRow } from "@/lib/onevid-feed";
-import type { MediaMeta } from "@/lib/tmdb";
+import { tmdbImage, type MediaMeta } from "@/lib/tmdb";
 
 type CatalogType = "movie" | "series";
 
@@ -82,6 +82,8 @@ interface OneVidHeaderProps {
   feedRows: OneVidFeedRow[];
   /** Sin sesión: el avatar/perfiles se sustituyen por "Iniciar sesión". */
   isGuest?: boolean;
+  /** Solo mostrar la pestaña Live TV si hay fuentes configuradas. */
+  liveTvConfigured?: boolean;
   onMovieSelect?: (movie: MediaMeta) => void;
   setupCompleted: boolean;
   /** Pestaña activa; la elige `?surface=` en /home. */
@@ -90,8 +92,12 @@ interface OneVidHeaderProps {
 
 export function OneVidHeader({
   isGuest = false,
+  liveTvConfigured = false,
   surface = "home",
 }: OneVidHeaderProps) {
+  const surfaceTabs = liveTvConfigured
+    ? SURFACE_TABS
+    : SURFACE_TABS.filter((tab) => tab.surface !== "live");
   const router = useRouter();
   const { t: rawT } = useTranslation();
   const t = (key: string) => rawT(key as never);
@@ -264,7 +270,7 @@ export function OneVidHeader({
       return (
         <ul className="p-1">
           <li>
-            <TransitionLink
+            <AppLink
               className="flex w-full items-center gap-3 rounded-md border border-transparent px-3 py-2 text-left transition-colors"
               data-dpad-focusable
               href={buildMagnetPlayerHref(magnetQuery)}
@@ -281,7 +287,7 @@ export function OneVidHeader({
                   {magnetDisplayName(magnetQuery)}
                 </p>
               </div>
-            </TransitionLink>
+            </AppLink>
           </li>
         </ul>
       );
@@ -324,7 +330,7 @@ export function OneVidHeader({
           // son por colección, así que una película y una serie pueden
           // compartir el mismo número y colisionar como key.
           <li key={`${item.type ?? "movie"}:${item.id}`}>
-            <TransitionLink
+            <AppLink
               className="flex w-full items-center gap-3 rounded-md border border-transparent px-3 py-2 text-left transition-colors"
               data-dpad-focusable
               href={`/home/detail/${item.type === "series" ? "series" : "movie"}/${encodeURIComponent(item.id)}`}
@@ -337,7 +343,7 @@ export function OneVidHeader({
                   className="h-12 w-20 shrink-0 rounded-md object-cover"
                   decoding="async"
                   loading="lazy"
-                  src={item.background || item.poster}
+                  src={tmdbImage(item.background || item.poster, "w300")}
                 />
               ) : (
                 <div className="h-12 w-20 shrink-0 rounded-md bg-muted" />
@@ -358,7 +364,7 @@ export function OneVidHeader({
                   )}
                 </p>
               </div>
-            </TransitionLink>
+            </AppLink>
           </li>
         ))}
       </ul>
@@ -374,7 +380,7 @@ export function OneVidHeader({
       data-dpad-focus-subtle
     >
       {/* Logo: lleva de vuelta a /home. */}
-      <TransitionLink
+      <AppLink
         className="flex shrink-0 items-center rounded-md border border-border/70 transition-colors hover:border-border"
         data-dpad-focusable
         data-dpad-primary
@@ -388,7 +394,7 @@ export function OneVidHeader({
           src="/logo.svg"
           width={32}
         />
-      </TransitionLink>
+      </AppLink>
 
       <nav
         aria-label="Navegación principal"
@@ -402,8 +408,8 @@ export function OneVidHeader({
           "sm:w-auto sm:justify-start sm:gap-1 sm:pt-0",
         )}
       >
-        {SURFACE_TABS.map((tab) => (
-          <TransitionLink
+        {surfaceTabs.map((tab) => (
+          <AppLink
             aria-current={surface === tab.surface ? "page" : undefined}
             className={cn(
               "shrink-0 whitespace-nowrap rounded-full border border-transparent px-2 py-1 font-medium text-xs transition-colors sm:px-3 sm:text-sm",
@@ -417,7 +423,7 @@ export function OneVidHeader({
             key={tab.surface}
           >
             {t(tab.label)}
-          </TransitionLink>
+          </AppLink>
         ))}
       </nav>
 

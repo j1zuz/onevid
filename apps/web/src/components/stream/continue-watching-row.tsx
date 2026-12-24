@@ -2,7 +2,7 @@
 
 import { buttonVariants } from "@workspace/ui/components/button";
 import { cn } from "@workspace/ui/lib/utils";
-import { TransitionLink } from "glimm/next";
+import { AppLink } from "@/components/app-link";
 import { ChevronRightIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -166,7 +166,7 @@ export function ContinueWatchingRow({
             {t("Continuar viendo")}
           </h2>
           {hasOverflow && (
-            <TransitionLink
+            <AppLink
               className={cn(
                 buttonVariants({ size: "xs" }),
                 "btn-primary shrink-0"
@@ -176,7 +176,7 @@ export function ContinueWatchingRow({
             >
               <ChevronRightIcon data-icon="inline-start" />
               {t("Ver todo")}
-            </TransitionLink>
+            </AppLink>
           )}
         </div>
       )}

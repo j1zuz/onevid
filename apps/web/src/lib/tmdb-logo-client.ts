@@ -1,3 +1,5 @@
+import { tmdbImage } from "@/lib/tmdb";
+
 const logoCache = new Map<string, Promise<string | null>>();
 
 export function getTmdbLogo(
@@ -16,7 +18,9 @@ export function getTmdbLogo(
     .then((res) =>
       res.ok ? (res.json() as Promise<{ logo?: string | null }>) : null
     )
-    .then((data) => data?.logo ?? null)
+    .then((data) =>
+      data?.logo ? (tmdbImage(data.logo, "w500") ?? data.logo) : null
+    )
     .catch(() => null);
 
   logoCache.set(key, request);
