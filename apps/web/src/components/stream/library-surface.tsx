@@ -13,6 +13,10 @@ import {
   useState,
 } from "react";
 import { ExploreMovieGrid } from "@/components/explore-movie-grid";
+import {
+  FluidHoverItem,
+  FluidHoverList,
+} from "@/components/stream/fluid-hover-list";
 import { GuestLoginPrompt } from "./guest-login-prompt";
 import { OneVidHeader } from "./onevid-header";
 import { useOneVidProfiles } from "./onevid-profile-context";
@@ -206,15 +210,20 @@ function LibraryRow({
       ) : items.length === 0 ? (
         <p className="px-1 text-muted-foreground text-sm">{emptyText}</p>
       ) : (
-        <div className={LIBRARY_GRID_CLASS}>
-          {visible.map((item) => (
-            <PosterCard
-              item={item}
+        <FluidHoverList
+          axis="xy"
+          className={LIBRARY_GRID_CLASS}
+          highlightClassName="rounded-(--radius)"
+        >
+          {visible.map((item, index) => (
+            <FluidHoverItem
+              index={index}
               key={`${item.type}:${item.id}`}
-              orientation="horizontal"
-            />
+            >
+              <PosterCard item={item} orientation="horizontal" />
+            </FluidHoverItem>
           ))}
-        </div>
+        </FluidHoverList>
       )}
     </section>
   );

@@ -1126,24 +1126,15 @@ export function StreamOnevid({
     [usesMediaBunnyAudio, mediaBunny.selectAudioTrack, browserTracks.selectAudio]
   );
   // El fondo se pinta a pantalla completa (1920+), así que pedimos la versión
-  // grande a TMDB. El `contentBackground` original se mantiene para el progreso
-  // guardado (tarjetas de Continuar viendo), que no necesita tanta resolución.
-  // Fondo de las pantallas de carga: usamos w1280 (mismo tamaño que el hero
-  // del detalle, así suele estar ya en caché) en vez de `original`, que era
-  // mucho más pesado y dejaba el logo sobre negro mientras descargaba. Debajo
-  // ponemos w780 como respaldo inmediato (lo suelen tener las tarjetas).
+  // original (2560x1440). El proxy de imágenes y el Service Worker la cachean,
+  // así que no hace falta una capa de menor resolución debajo. El
+  // `contentBackground` original se mantiene para el progreso guardado
+  // (tarjetas de Continuar viendo), que no necesita tanta resolución.
   const loadingBackgroundBase = contentBackground ?? _contentPoster;
   const loadingArt =
-    tmdbImage(loadingBackgroundBase, "w1280") ?? loadingBackgroundBase;
-  const loadingArtFallback =
-    tmdbImage(loadingBackgroundBase, "w780") ?? loadingBackgroundBase;
+    tmdbImage(loadingBackgroundBase, "original") ?? loadingBackgroundBase;
   const loadingBackgroundStyle: React.CSSProperties = loadingArt
-    ? {
-        backgroundImage:
-          loadingArtFallback && loadingArtFallback !== loadingArt
-            ? `url("${loadingArt}"), url("${loadingArtFallback}")`
-            : `url("${loadingArt}")`,
-      }
+    ? { backgroundImage: `url("${loadingArt}")` }
     : { backgroundColor: "#000" };
   // Loader con pulso: el logo del título si existe; si no, su inicial.
 

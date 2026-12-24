@@ -10,6 +10,10 @@ import {
   PosterCard,
 } from "@/components/stream/poster-card";
 import { LiveTvFeedRow } from "@/components/stream/live-tv-feed-row";
+import {
+  FluidHoverItem,
+  FluidHoverList,
+} from "@/components/stream/fluid-hover-list";
 import type { FeedSection } from "@/lib/onevid-feed-sections";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 
@@ -56,10 +60,16 @@ export function FeedRow({ section }: { section: FeedSection }) {
           </AppLink>
         )}
       </div>
-      <div className={POSTER_ROW_CLASS}>
-        {section.items.map((item) => (
-          <div
+      <FluidHoverList
+        axis="x"
+        className={POSTER_ROW_CLASS}
+        followScroll
+        highlightClassName="rounded-(--radius)"
+      >
+        {section.items.map((item, index) => (
+          <FluidHoverItem
             className={POSTER_ROW_ITEM_CLASS}
+            index={index}
             key={`${item.type}-${item.id}`}
           >
             <PosterCard
@@ -71,9 +81,9 @@ export function FeedRow({ section }: { section: FeedSection }) {
                   : undefined
               }
             />
-          </div>
+          </FluidHoverItem>
         ))}
-      </div>
+      </FluidHoverList>
     </section>
   );
 }

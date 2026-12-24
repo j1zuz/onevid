@@ -13,6 +13,10 @@ import {
   POSTER_ROW_CLASS,
   POSTER_ROW_ITEM_CLASS,
 } from "@/lib/poster-row-classes";
+import {
+  FluidHoverItem,
+  FluidHoverList,
+} from "./fluid-hover-list";
 
 const LIVE_ROW_CHANNEL_LIMIT = 4;
 
@@ -168,16 +172,25 @@ export function LiveTvFeedRow({ section }: { section: FeedSection }) {
           {t("Esta fuente no tiene canales.")}
         </p>
       ) : (
-        <div className={POSTER_ROW_CLASS}>
-          {channels.map((channel) => (
-            <div className={POSTER_ROW_ITEM_CLASS} key={channel.id}>
+        <FluidHoverList
+          axis="x"
+          className={POSTER_ROW_CLASS}
+          followScroll
+          highlightClassName="rounded-(--radius)"
+        >
+          {channels.map((channel, index) => (
+            <FluidHoverItem
+              className={POSTER_ROW_ITEM_CLASS}
+              index={index}
+              key={channel.id}
+            >
               <ChannelCard
                 channel={channel}
                 sourceId={section.liveSourceId}
               />
-            </div>
+            </FluidHoverItem>
           ))}
-        </div>
+        </FluidHoverList>
       )}
     </section>
   );

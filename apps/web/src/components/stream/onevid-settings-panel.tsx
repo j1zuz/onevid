@@ -21,6 +21,10 @@ import {
   type OneVidAddonSummary,
   SetupStepper,
 } from "@/components/stepper-onevid";
+import {
+  FluidHoverItem,
+  FluidHoverList,
+} from "@/components/stream/fluid-hover-list";
 import { SUPPORTED_LANGUAGES, type SupportedLanguage } from "@/lib/languages";
 import type { DebridStatus } from "@/lib/debrid";
 import type { OneVidFeedRow } from "@/lib/onevid-feed";
@@ -75,7 +79,7 @@ function SettingsRow({
 }) {
   return (
     <button
-      className="flex w-full items-center gap-3 rounded-md border border-transparent px-3 py-2.5 text-left transition-colors hover:bg-muted"
+      className="flex w-full items-center gap-3 rounded-md border border-transparent px-3 py-2.5 text-left transition-colors hover:bg-transparent"
       data-dpad-focusable
       onClick={onClick}
       type="button"
@@ -221,18 +225,26 @@ export function OneVidSettingsPanel({
 
   if (view === "home") {
     return (
-      <div className="flex flex-col gap-1">
-        <SettingsRow
-          icon={<UserIcon className="size-4" />}
-          label={t("Cuenta")}
-          onClick={() => changeView("account")}
-        />
-        <SettingsRow
-          icon={<UsersIcon className="size-4" />}
-          label={t("Perfiles")}
-          onClick={() => changeView("profiles")}
-        />
-      </div>
+      <FluidHoverList
+        axis="y"
+        className="flex flex-col gap-1"
+        highlightClassName="rounded-md"
+      >
+        <FluidHoverItem index={0}>
+          <SettingsRow
+            icon={<UserIcon className="size-4" />}
+            label={t("Cuenta")}
+            onClick={() => changeView("account")}
+          />
+        </FluidHoverItem>
+        <FluidHoverItem index={1}>
+          <SettingsRow
+            icon={<UsersIcon className="size-4" />}
+            label={t("Perfiles")}
+            onClick={() => changeView("profiles")}
+          />
+        </FluidHoverItem>
+      </FluidHoverList>
     );
   }
 
@@ -290,30 +302,35 @@ export function OneVidSettingsPanel({
       {view === "quality" && <OneVidQualityOrder />}
 
       {view === "language" && (
-        <div className="flex flex-col gap-1">
-          {SUPPORTED_LANGUAGES.map((lang) => (
-            <button
-              className="flex w-full items-center gap-3 rounded-md border border-transparent px-3 py-2 text-left text-sm transition-colors hover:bg-muted"
-              data-dpad-focusable
-              key={lang.code}
-              onClick={() => {
-                setLanguage(lang.code);
-                persistLocaleCookie(lang.code);
-                // El catálogo de TMDB se resuelve en Server Components leyendo
-                // la cookie NEXT_LOCALE una sola vez por navegación; sin
-                // refresh() el texto de la UI cambia pero los posters siguen
-                // en el idioma viejo.
-                router.refresh();
-              }}
-              type="button"
-            >
-              <span className="flex-1">{lang.label}</span>
-              {language === lang.code && (
-                <CheckIcon className="size-4 text-primary" />
-              )}
-            </button>
+        <FluidHoverList
+          axis="y"
+          className="flex flex-col gap-1"
+          highlightClassName="rounded-md"
+        >
+          {SUPPORTED_LANGUAGES.map((lang, index) => (
+            <FluidHoverItem index={index} key={lang.code}>
+              <button
+                className="flex w-full items-center gap-3 rounded-md border border-transparent px-3 py-2 text-left text-sm transition-colors hover:bg-transparent"
+                data-dpad-focusable
+                onClick={() => {
+                  setLanguage(lang.code);
+                  persistLocaleCookie(lang.code);
+                  // El catálogo de TMDB se resuelve en Server Components leyendo
+                  // la cookie NEXT_LOCALE una sola vez por navegación; sin
+                  // refresh() el texto de la UI cambia pero los posters siguen
+                  // en el idioma viejo.
+                  router.refresh();
+                }}
+                type="button"
+              >
+                <span className="flex-1">{lang.label}</span>
+                {language === lang.code && (
+                  <CheckIcon className="size-4 text-primary" />
+                )}
+              </button>
+            </FluidHoverItem>
           ))}
-        </div>
+        </FluidHoverList>
       )}
     </div>
   );

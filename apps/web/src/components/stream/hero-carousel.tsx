@@ -9,8 +9,9 @@ import { getTmdbLogo } from "@/lib/tmdb-logo-client";
 import { tmdbImage, type MediaMeta } from "@/lib/tmdb";
 
 const AUTOPLAY_MS = 5000;
-// w1280 (no "original"): banners grandes pero sin bajar backdrops de varios MB.
-const HERO_IMAGE_SIZE = "w1280" as const;
+// Backdrop a resolución original (2560x1440): se cachea en el proxy/edge y el
+// Service Worker, así que se ve nítido a pantalla completa sin capa extra.
+const HERO_IMAGE_SIZE = "original" as const;
 
 /**
  * Hero destacado arriba de /home, igual en espíritu al carrusel de la app

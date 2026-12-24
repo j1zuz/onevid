@@ -11,6 +11,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChristmasControls } from "@/components/christmas-mode";
 import type { OneVidAddonSummary } from "@/components/stepper-onevid";
+import {
+  FluidHoverItem,
+  FluidHoverList,
+} from "@/components/stream/fluid-hover-list";
 import { useLiveTvSearch } from "@/components/stream/live-tv-search";
 import { OneVidProfileSwitcher } from "@/components/stream/onevid-profile-switcher";
 import { useDebouncedSearch } from "@/hooks/use-debounced-search";
@@ -396,8 +400,10 @@ export function OneVidHeader({
         />
       </AppLink>
 
-      <nav
+      <FluidHoverList
         aria-label="Navegación principal"
+        as="nav"
+        axis="x"
         className={cn(
           "relative flex min-w-0 items-center gap-0.5 overflow-x-auto",
           // Móvil: las pestañas pasan a una segunda línea a todo el ancho, así
@@ -407,25 +413,31 @@ export function OneVidHeader({
           "max-sm:order-3 max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:justify-between max-sm:px-4 max-sm:pt-2",
           "sm:w-auto sm:justify-start sm:gap-1 sm:pt-0",
         )}
+        highlightClassName="rounded-full"
       >
-        {surfaceTabs.map((tab) => (
-          <AppLink
-            aria-current={surface === tab.surface ? "page" : undefined}
-            className={cn(
-              "shrink-0 whitespace-nowrap rounded-full border border-transparent px-2 py-1 font-medium text-xs transition-colors sm:px-3 sm:text-sm",
-              surface === tab.surface
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-            data-dpad-focusable
-            data-dpad-primary
-            href={tab.href}
+        {surfaceTabs.map((tab, index) => (
+          <FluidHoverItem
+            className="inline-flex shrink-0"
+            index={index}
             key={tab.surface}
           >
-            {t(tab.label)}
-          </AppLink>
+            <AppLink
+              aria-current={surface === tab.surface ? "page" : undefined}
+              className={cn(
+                "shrink-0 whitespace-nowrap rounded-full border border-transparent px-2 py-1 font-medium text-xs transition-colors sm:px-3 sm:text-sm",
+                surface === tab.surface
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+              data-dpad-focusable
+              data-dpad-primary
+              href={tab.href}
+            >
+              {t(tab.label)}
+            </AppLink>
+          </FluidHoverItem>
         ))}
-      </nav>
+      </FluidHoverList>
 
       {/* Búsqueda + perfil + configuración. Los selectores de tipo / catálogo /
           cadena que vivían aquí ahora son el paso 2 del stepper ("Configurar

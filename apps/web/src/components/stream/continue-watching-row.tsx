@@ -6,6 +6,10 @@ import { AppLink } from "@/components/app-link";
 import { ChevronRightIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
+  FluidHoverItem,
+  FluidHoverList,
+} from "@/components/stream/fluid-hover-list";
+import {
   POSTER_ROW_CLASS,
   POSTER_ROW_ITEM_CLASS,
   PosterCard,
@@ -183,8 +187,13 @@ export function ContinueWatchingRow({
       {/* Sin `data-dpad-poster-grid` propio: el ámbito lo pone el contenedor del
           feed (onevid-page-client.tsx) para que el mando pueda bajar de esta
           fila a las siguientes. */}
-      <div className={gridClass}>
-        {visibleItems.map((item) => {
+      <FluidHoverList
+        axis={fullView ? "xy" : "x"}
+        className={gridClass}
+        followScroll={!fullView}
+        highlightClassName="rounded-(--radius)"
+      >
+        {visibleItems.map((item, index) => {
           const pct =
             item.durationSec > 0
               ? Math.min(
@@ -192,23 +201,21 @@ export function ContinueWatchingRow({
                   Math.round((item.positionSec / item.durationSec) * 100)
                 )
               : 0;
-          const card = (
-            <PosterCard
-              item={item}
+          return (
+            <FluidHoverItem
+              className={fullView ? undefined : POSTER_ROW_ITEM_CLASS}
+              index={index}
               key={`${item.type}-${item.id}`}
-              orientation="horizontal"
-              progressPct={pct}
-            />
-          );
-          return fullView ? (
-            card
-          ) : (
-            <div className={POSTER_ROW_ITEM_CLASS} key={`${item.type}-${item.id}`}>
-              {card}
-            </div>
+            >
+              <PosterCard
+                item={item}
+                orientation="horizontal"
+                progressPct={pct}
+              />
+            </FluidHoverItem>
           );
         })}
-      </div>
+      </FluidHoverList>
     </section>
   );
 }

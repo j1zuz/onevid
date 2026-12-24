@@ -1,6 +1,10 @@
 "use client";
 
 import {
+  FluidHoverItem,
+  FluidHoverList,
+} from "@/components/stream/fluid-hover-list";
+import {
   PosterCard,
   VIEW_ALL_GRID_CLASS,
 } from "@/components/stream/poster-card";
@@ -21,18 +25,28 @@ export function ExploreMovieGrid({
 }: ExploreMovieGridProps) {
   return (
     <div className="flex flex-col gap-8 px-2">
-      <section className={VIEW_ALL_GRID_CLASS} data-dpad-poster-grid>
-        {posters.map((item) => (
-          <PosterCard
-            item={item}
+      <FluidHoverList
+        as="section"
+        axis="xy"
+        className={VIEW_ALL_GRID_CLASS}
+        data-dpad-poster-grid
+        highlightClassName="rounded-(--radius)"
+      >
+        {posters.map((item, index) => (
+          <FluidHoverItem
+            index={index}
             key={`${item.type}-${item.id}`}
-            orientation="horizontal"
-            rank={
-              topTen ? topTenRanks[`${item.type}-${item.id}`] : undefined
-            }
-          />
+          >
+            <PosterCard
+              item={item}
+              orientation="horizontal"
+              rank={
+                topTen ? topTenRanks[`${item.type}-${item.id}`] : undefined
+              }
+            />
+          </FluidHoverItem>
         ))}
-      </section>
+      </FluidHoverList>
     </div>
   );
 }
