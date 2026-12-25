@@ -1,7 +1,14 @@
 import handler from "vinext/server/fetch-handler";
 
+import { connect as cloudflareConnect } from "cloudflare:sockets";
 import { setEmailBinding } from "../src/lib/cloudflare-email";
 import { runWithDatabase } from "../src/lib/db";
+
+// `fetch()` de Workers ignora puertos no estándar (p. ej. :2087). Exponemos
+// `connect()` para que Live TV pueda hablar HTTPS sobre el puerto real.
+(
+  globalThis as typeof globalThis & { __onevidCloudflareConnect?: unknown }
+).__onevidCloudflareConnect = cloudflareConnect;
 
 interface WorkerEnv {
   EMAIL?: unknown;
