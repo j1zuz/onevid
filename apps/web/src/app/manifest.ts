@@ -44,9 +44,9 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     screenshots: [
       {
-        src: "/opengraph.jpg",
-        sizes: "1200x675",
-        type: "image/jpeg",
+        src: "/opengraph.webp",
+        sizes: "1920x1080",
+        type: "image/webp",
         label: "onevid — Reproductor de video",
       },
     ],
