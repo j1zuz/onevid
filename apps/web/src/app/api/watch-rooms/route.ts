@@ -59,7 +59,7 @@ const LOCAL_IMAGE_PREFIXES = [
   "/avatar/",
   "/google.svg",
   "/onevid-pwa-",
-  "/opengraph.jpg",
+  "/opengraph.webp",
   "/pattern-tile.svg",
 ] as const;
 

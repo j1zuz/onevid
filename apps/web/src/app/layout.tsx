@@ -51,11 +51,11 @@ export const metadata: Metadata = {
     siteName: "Onevid",
     images: [
       {
-        url: "/opengraph.jpg",
-        width: 1200,
-        height: 675,
+        url: "/opengraph.webp",
+        width: 1920,
+        height: 1080,
         alt: "Onevid — Reproductor de video",
-        type: "image/jpeg",
+        type: "image/webp",
       },
     ],
   },
@@ -63,7 +63,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Onevid",
     description: "Reproductor de video",
-    images: ["/opengraph.jpg"],
+    images: ["/opengraph.webp"],
   },
 };
 
