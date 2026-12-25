@@ -17,7 +17,7 @@ import { readProfileToken } from "@/lib/profile-token";
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
 import { getServerT } from "@/lib/server-t";
 import {
-  fetchLocalizedTitle,
+  fetchLocalizedCardInfo,
   fetchMovieLogo,
   fetchTvLogo,
   getTmdbLocale,
@@ -99,14 +99,26 @@ export async function GET(request: NextRequest) {
           if (item.id.startsWith("addon~")) {
             return;
           }
-          const localized = await fetchLocalizedTitle(
+          const localized = await fetchLocalizedCardInfo(
             token,
             item.type,
             item.id,
             tmdbLocale
           ).catch(() => undefined);
-          if (localized) {
-            item.name = localized;
+          if (localized?.name) {
+            item.name = localized.name;
+          }
+          // Auto-curación de filas antiguas: si un POST parcial anterior borró
+          // poster/background (o la fila se creó sin ellos), recuperamos las
+          // imágenes desde TMDB en vez de dejar la tarjeta gris para siempre.
+          if (!item.poster && localized?.poster) {
+            item.poster = localized.poster;
+          }
+          if (!item.background && localized?.background) {
+            item.background = localized.background;
+          }
+          if (!item.year && localized?.year) {
+            item.year = localized.year;
           }
           if (!item.logo) {
             const fetchLogo = item.type === "series" ? fetchTvLogo : fetchMovieLogo;
@@ -195,6 +207,8 @@ export async function POST(request: Request) {
     }
 
     const durationRaw = Number(body.durationSec);
+    const optionalText = (value: unknown): string | undefined =>
+      typeof value === "string" && value.trim() ? value : undefined;
     input = {
       mediaId,
       mediaType: mediaType as SavedMediaType,
@@ -203,12 +217,11 @@ export async function POST(request: Request) {
       positionSec,
       durationSec:
         Number.isFinite(durationRaw) && durationRaw > 0 ? durationRaw : 0,
-      name: typeof body.name === "string" ? body.name : undefined,
-      poster: typeof body.poster === "string" ? body.poster : undefined,
-      background:
-        typeof body.background === "string" ? body.background : undefined,
-      logo: typeof body.logo === "string" ? body.logo : undefined,
-      year: typeof body.year === "string" ? body.year : undefined,
+      name: optionalText(body.name),
+      poster: optionalText(body.poster),
+      background: optionalText(body.background),
+      logo: optionalText(body.logo),
+      year: optionalText(body.year),
     };
   } catch {
     return Response.json({ error: "Body JSON inválido" }, { status: 400 });

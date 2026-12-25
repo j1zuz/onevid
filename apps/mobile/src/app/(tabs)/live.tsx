@@ -17,7 +17,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -37,7 +36,10 @@ import Animated, { LinearTransition } from 'react-native-reanimated';
 import Svg, { Defs, Mask, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '@/components/empty-state';
-import { LiveTvCategoryPicker } from '@/components/live-tv-category-picker';
+import {
+  LiveTvCategoryPicker,
+  LiveTvSourcePicker,
+} from '@/components/live-tv-category-picker';
 import {
   LiveTvGuide,
   LiveTvGuideSkeleton,
@@ -350,6 +352,43 @@ export default function LiveTvTab() {
       />
     ) : null;
 
+  // Selector de fuentes ("tv", "mx", "co", "ar"…): un desplegable igual al de
+  // categorías, en el encabezado de la guía junto a "Guía de Live TV".
+  const sourcePicker =
+    sources.length > 1 ? (
+      <LiveTvSourcePicker
+        sourceId={source?.id ?? ''}
+        sources={sources}
+        onChange={(id) => {
+          setSourceId(id);
+          setGroup('');
+        }}
+        variant={Platform.isTV ? 'pill' : 'compact'}
+      />
+    ) : null;
+
+  const guideHeaderExtra = sourcePicker ? (
+    Platform.isTV ? (
+      <View
+        style={{
+          flex: 1,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          gap: 8,
+          minWidth: 0,
+        }}
+      >
+        {sourcePicker}
+        {categoryPicker}
+      </View>
+    ) : (
+      sourcePicker
+    )
+  ) : Platform.isTV ? (
+    categoryPicker
+  ) : null;
+
   const openChannel = useCallback((channel: LiveTvChannel) => {
     setPlaying(channel);
     // La guía está desplazada cuando el usuario baja a buscar canales: el
@@ -457,52 +496,12 @@ export default function LiveTvTab() {
             ) : (
               searchField
             )}
-
-            {sources.length > 1 ? (
-              <ChipRow>
-                {sources.map((item) => (
-                  <FilterChip
-                    key={item.id}
-                    active={item.id === source?.id}
-                    label={item.name}
-                    onPress={() => {
-                      setSourceId(item.id);
-                      setGroup('');
-                    }}
-                  />
-                ))}
-              </ChipRow>
-            ) : null}
           </>
         ) : null}
       </View>
       )}
 
-      {loading ? (
-        <View style={{ flex: 1, paddingTop: 16 }}>
-          <LiveTvGuideSkeleton />
-        </View>
-      ) : error ? (
-        <LoadError onRetry={refresh} />
-      ) : sourcesQuery.isSuccess && sources.length === 0 ? (
-        <EmptyState
-          icon={<Radio size={32} color="#9ca3af" />}
-          title="Live TV"
-          description={t('Configura Live TV en Configuración para ver tus canales.')}
-        />
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={<Tv size={32} color="#9ca3af" />}
-          title={t('No hay canales disponibles')}
-          description={
-            channels.length === 0
-              ? t(
-                  'Esta fuente no devolvió canales compatibles. Comprueba su configuración o actualiza la lista.',
-                )
-              : t('Prueba con otra categoría o cambia la búsqueda.')
-          }
-        />
-      ) : source ? (
+      {source ? (
         <ScrollView
           contentContainerStyle={
             fullscreenFrame ? undefined : { paddingTop: 16, paddingBottom: 32 }
@@ -616,23 +615,60 @@ export default function LiveTvTab() {
               )}
             </Animated.View>
           ) : null}
-          {fullscreenFrame ? null : (
+          {/* La guía (o su carga/error/vacío) va DEBAJO del reproductor: así
+              cambiar de fuente o categoría no desmonta el Player y el canal
+              sigue sonando mientras carga la nueva lista. */}
+          {fullscreenFrame ? null : loading ? (
+            <View style={{ paddingTop: 16 }}>
+              <LiveTvGuideSkeleton />
+            </View>
+          ) : error ? (
+            <View style={{ minHeight: 320, paddingVertical: 24 }}>
+              <LoadError onRetry={refresh} />
+            </View>
+          ) : filtered.length === 0 ? (
+            <View style={{ minHeight: 320, paddingVertical: 24 }}>
+              <EmptyState
+                icon={<Tv size={32} color="#9ca3af" />}
+                title={t('No hay canales disponibles')}
+                description={
+                  channels.length === 0
+                    ? t(
+                        'Esta fuente no devolvió canales compatibles. Comprueba su configuración o actualiza la lista.',
+                      )
+                    : t('Prueba con otra categoría o cambia la búsqueda.')
+                }
+              />
+            </View>
+          ) : (
             <LiveTvGuide
               activeChannelId={playing?.id ?? null}
               channels={filtered}
-              headerExtra={Platform.isTV ? categoryPicker : null}
+              headerExtra={guideHeaderExtra}
               onPlayChannel={openChannel}
               source={source}
             />
           )}
         </ScrollView>
+      ) : loading ? (
+        <View style={{ flex: 1, paddingTop: 16 }}>
+          <LiveTvGuideSkeleton />
+        </View>
+      ) : error ? (
+        <LoadError onRetry={refresh} />
+      ) : sourcesQuery.isSuccess && sources.length === 0 ? (
+        <EmptyState
+          icon={<Radio size={32} color="#9ca3af" />}
+          title="Live TV"
+          description={t('Configura Live TV en Configuración para ver tus canales.')}
+        />
       ) : null}
 
-      {/* En móvil el selector de categoría va fijo abajo, sobre las pestañas
-          (como antes), para no comerle sitio a la guía. En TV va en el
-          encabezado. Se mantiene visible con un canal abierto (sirve para
-          cambiar de categoría sin cerrar el player); solo desaparece en
-          pantalla completa, donde quedaría encima del vídeo. */}
+      {/* En móvil el selector de categoría va fijo abajo, sobre las pestañas,
+          para no comerle sitio a la guía. En TV va en el encabezado. Se mantiene
+          visible con un canal abierto (sirve para cambiar de categoría sin
+          cerrar el player); solo desaparece en pantalla completa, donde
+          quedaría encima del vídeo. */}
       {!Platform.isTV &&
       categoryPicker &&
       !loading &&
@@ -653,56 +689,6 @@ export default function LiveTvTab() {
         </View>
       ) : null}
     </View>
-  );
-}
-
-function ChipRow({ children }: { children: ReactNode }) {
-  return (
-    <ScrollView
-      horizontal
-      contentContainerStyle={{ gap: 8, paddingRight: 8 }}
-      showsHorizontalScrollIndicator={false}
-    >
-      {children}
-    </ScrollView>
-  );
-}
-
-function FilterChip({
-  active,
-  label,
-  onPress,
-}: {
-  active: boolean;
-  label: string;
-  onPress: () => void;
-}) {
-  const { focused, focusProps } = useTvFocus();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      {...focusProps}
-      style={[
-        {
-          borderRadius: 999,
-          paddingHorizontal: 14,
-          paddingVertical: 8,
-          backgroundColor: active ? '#ffffff' : COLORS.surface,
-        },
-        tvFocusRing(focused),
-      ]}
-    >
-      <Typography
-        type="body-sm"
-        weight={active ? 'semibold' : 'medium'}
-        numberOfLines={1}
-        style={{ color: active ? '#0a0a0a' : '#d4d4d4' }}
-      >
-        {label}
-      </Typography>
-    </Pressable>
   );
 }
 

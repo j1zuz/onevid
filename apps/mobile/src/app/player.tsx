@@ -88,7 +88,9 @@ import { useNextEpisode } from '@/hooks/use-next-episode';
 import { useWatchProgress } from '@/hooks/use-watch-progress';
 import { track } from '@/lib/analytics';
 import { createBufferWatch, reportTvIncident } from '@/lib/tv-diagnostics';
-import { apiFetch, tmdbImage } from '@/lib/api';
+import i18next from 'i18next';
+import { apiFetch, tmdbImage, type MediaMeta } from '@/lib/api';
+import { seedDetailCache } from '@/lib/detail-nav';
 import { backdropSize, isLowMemoryTV } from '@/lib/device-capabilities';
 import {
   findActiveSkipInterval,
@@ -480,6 +482,7 @@ export default function PlayerScreen() {
   const mediaId = params.id || undefined;
   const canChangeSource = Boolean(mediaId);
   const canChangeEpisode = mediaType === 'series' && Boolean(mediaId);
+  const queryClient = useQueryClient();
 
   // El reproductor también se abre directamente desde "Continuar viendo", donde
   // la pantalla anterior es Inicio. Al salir queremos volver siempre al título
@@ -488,6 +491,23 @@ export default function PlayerScreen() {
   // vídeo debajo). Solo los vídeos locales/sin id conservan el back normal.
   const handleBack = useCallback(() => {
     if (mediaId) {
+      // Desde "Continuar viendo" el detalle nunca se abrió (no hay cache): sin
+      // sembrar aquí, el detalle recién montado enseña su skeleton completo
+      // aunque título/carátula ya los tuviéramos en el reproductor. Sembramos
+      // la metadata parcial para pintarlo al instante y que el fetch real
+      // complete el resto en segundo plano.
+      seedDetailCache(
+        queryClient,
+        {
+          id: mediaId,
+          type: mediaType,
+          name: title ?? '',
+          background,
+          poster,
+          logo,
+        },
+        i18next.language,
+      );
       router.dismissTo({
         pathname: '/detail/[type]/[id]',
         params: { type: mediaType, id: mediaId },
@@ -495,7 +515,7 @@ export default function PlayerScreen() {
       return;
     }
     router.back();
-  }, [mediaId, mediaType]);
+  }, [background, logo, mediaId, mediaType, poster, queryClient, title]);
 
   // Temporada/episodio son estado: al elegir otro episodio se actualizan (y con
   // ellos el subtítulo y las fuentes que pide el SourcePicker).
@@ -715,7 +735,6 @@ export default function PlayerScreen() {
     enabled: !isLive && mediaType === 'series',
   });
 
-  const queryClient = useQueryClient();
   useEffect(
     () => () => {
       if (finishedRef.current) {
@@ -1044,7 +1063,7 @@ export default function PlayerScreen() {
       <Stack.Screen
         options={{ orientation: partyChatOpen ? 'portrait' : 'landscape' }}
       />
-      {state.kind === 'ready' ? (
+      {state.kind === 'ready' && resumeReady ? (
         <Player
           // Keyado por la FUENTE, no por la URL resuelta: si esa fuente vuelve a
           // resolverse a otra URL firmada del CDN, el player NO se destruye ni
@@ -1424,6 +1443,7 @@ export function Player({
   onChatOpenChange?: (open: boolean) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const playerRef = useRef<LibVlcPlayerViewRef>(null);
   const bufferTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -1507,8 +1527,22 @@ export function Player({
   const sawBufferingRef = useRef(false);
   const sawStoppedRef = useRef(false);
   const dialogTypeRef = useRef<string | undefined>(undefined);
+  // Posición de reanudación conocida YA al montar el player ("Continuar viendo"
+  // o detalle con el progreso resuelto): abrimos VLC directamente ahí con
+  // `:start-time` en vez de empezar en 0 y hacer seek tras el primer fotograma.
+  // En debrid/CDN ese seek obligaba a vaciar el decodificador y rebufferear la
+  // posición nueva (~30 s en el móvil de pruebas); con `:start-time` VLC pide el
+  // rango correcto desde el arranque. Se congela en el montaje: si el progreso
+  // llega después (resumeReady cambia), no queremos cambiar las opciones del
+  // player nativo y reiniciar el stream.
+  const [initialStartSec] = useState<number | null>(() =>
+    resumeReady && resumeMs && resumeMs > 30_000
+      ? Math.floor(resumeMs / 1000)
+      : null,
+  );
   // Salto de reanudación ("Continuar viendo"): se aplica una sola vez por fuente.
-  const resumedRef = useRef(false);
+  // Si ya abrimos en la posición con `:start-time`, el salto ya está aplicado.
+  const resumedRef = useRef(initialStartSec !== null);
   useEffect(() => {
     startedAtRef.current = Date.now();
   }, []);
@@ -1817,14 +1851,23 @@ export function Player({
     },
     [eventSource],
   );
-  const vlcOptions = useMemo(
-    () =>
-      vlcOptionsForSource(
-        sourceKind ?? (live ? 'live' : 'direct'),
-        mediaHeaders,
-      ),
-    [sourceKind, live, mediaHeaders],
-  );
+  const vlcOptions = useMemo(() => {
+    const base = vlcOptionsForSource(
+      sourceKind ?? (live ? 'live' : 'direct'),
+      mediaHeaders,
+    );
+    if (!initialStartSec || initialStartSec <= 30) return base;
+    const options = [...base, `:start-time=${initialStartSec}`];
+    // El demuxer Matroska propio de VLC, al reanudar por HTTP, no salta al cue:
+    // decodifica desde el segundo 0 descartando fotogramas hasta la posición
+    // (medido: ~33 s para 2:28 en un MKV de 1,8 GB; ~10 s para 0:31). Con
+    // `avformat` (libavformat) el seek usa el índice y el vídeo aparece en pocos
+    // segundos, igual que en MP4. Solo para VOD remoto reanudado; archivos
+    // locales y directo siguen con el demuxer por defecto.
+    const isLocal = url.startsWith('file://') || url.startsWith('content://');
+    if (!isLocal) options.push(':demux=avformat');
+    return options;
+  }, [sourceKind, live, mediaHeaders, initialStartSec, url]);
   // La ventana ya está en pantalla completa. Este estado controla si la imagen
   // conserva todo el fotograma ("contain", con posibles bandas negras) o llena
   // físicamente la pantalla ("cover", recortando sólo el excedente).
@@ -1935,8 +1978,8 @@ export function Player({
   // está resuelto. Si el primer fotograma llega antes que la consulta, el efecto
   // se re-ejecuta cuando `resumeReady` cambia y hace el seek entonces, antes de
   // activar el guardado (así no se sobrescribe la posición con el segundo 0).
-  // No usamos `:start-time` en VLC: con debrid/CDN demoraba mucho el arranque;
-  // el seek tras el primer fotograma fue más rápido y uniforme.
+  // Si la posición ya se conocía al montar, `initialStartSec` la aplicó con
+  // `:start-time` y `resumedRef` arranca en true: aquí no se hace seek extra.
   useEffect(() => {
     if (resumedRef.current || !firstFrame || !resumeReady) {
       return;
@@ -2611,9 +2654,20 @@ export function Player({
 
   return (
     <View style={styles.partyRoot}>
-      {/* Con el chat abierto el vídeo se queda arriba (52%) y el chat abajo,
-          igual que en la web; sin chat, el reproductor ocupa todo. */}
-      <View style={[styles.videoArea, chatOpen && styles.videoAreaSplit]}>
+      {/* Con el chat abierto el vídeo se queda arriba en un marco 16:9 y el
+          chat ocupa el resto; sin chat, el reproductor ocupa todo. */}
+      <View
+        style={[
+          styles.videoArea,
+          chatOpen && {
+            flex: 0,
+            height: Math.min(
+              Math.round((windowWidth * 9) / 16),
+              Math.round(windowHeight * 0.55),
+            ),
+          },
+        ]}
+      >
       <LibVlcPlayerView
         key={`${url}:${liveAttempt}`}
         ref={playerRef}
@@ -2630,7 +2684,7 @@ export function Player({
           // VLC oficial aplica vía setAudioOutput/ajuste "Salida de audio". Requiere
           // build nativo (prop añadido en patches/expo-libvlc-player@7.1.6.patch).
           audioOutput={Platform.isTV ? 'audiotrack' : undefined}
-          contentFit={videoFit}
+          contentFit={videoFit === 'cover' ? 'cover' : 'fill'}
           autoplay
           pictureInPicture={pipSupported}
           tracks={playerTracks}
@@ -3135,6 +3189,16 @@ export function Player({
         visible={qrOpen}
       />
 
+      {party.reactions.length > 0 ? (
+        <View pointerEvents="none" style={styles.partyReactions}>
+          {party.reactions.map((reaction) => (
+            <View key={reaction.id} style={styles.partyReactionChip}>
+              <Text style={{ fontSize: 22 }}>{reaction.emoji}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
       </View>
 
       {/* Chat en la mitad inferior, en vertical (no pantalla completa). */}
@@ -3145,8 +3209,10 @@ export function Player({
             members={party.members.length}
             messages={party.messages}
             onClose={() => setChatOpen(false)}
+            onReaction={party.sendReaction}
             onSend={party.sendMessage}
             onSendImages={party.sendImages}
+            onSendVoice={party.sendVoice}
             onToggleReaction={party.toggleReaction}
             onShare={
               watchJoin?.isHost
@@ -3392,8 +3458,26 @@ function LoadingArt({
 const styles = StyleSheet.create({
   partyRoot: { backgroundColor: '#000', flex: 1 },
   videoArea: { flex: 1 },
-  videoAreaSplit: { flex: 0, height: '52%' },
   chatArea: { backgroundColor: '#0A0A0A', flex: 1 },
+  partyReactions: {
+    alignItems: 'center',
+    bottom: 72,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    justifyContent: 'center',
+    left: 12,
+    position: 'absolute',
+    right: 12,
+  },
+  partyReactionChip: {
+    backgroundColor: 'rgba(23,23,23,0.85)',
+    borderColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
   root: { flex: 1, backgroundColor: '#000' },
   liveRetryBtn: {
     marginTop: 12,

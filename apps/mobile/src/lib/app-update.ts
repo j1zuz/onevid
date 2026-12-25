@@ -57,7 +57,10 @@ export const canUpdateInApp =
  * aplica (iOS, build de producción), no hay red o ya estamos al día.
  */
 export async function checkAppUpdate(): Promise<AppUpdateInfo | null> {
-  if (!canUpdateInApp) {
+  // En el dev client (Metro) la versión nativa es la del build local y no la
+  // del manifiesto de testers (`dev-version.json`): sin esto, cada arranque en
+  // desarrollo abre la pantalla de "Nueva versión disponible" y tapa la app.
+  if (!canUpdateInApp || __DEV__) {
     return null;
   }
   try {

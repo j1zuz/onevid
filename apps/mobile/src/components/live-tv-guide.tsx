@@ -75,18 +75,22 @@ interface SelectedProgramme {
 export function LiveTvGuideSkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <View style={{ gap: 12 }}>
+      {/* Misma cabecera que la guía real: título corto + selector de fuente
+          compacto + controles de horario. */}
       <View
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          gap: 8,
+          gap: 4,
           paddingHorizontal: 16,
         }}
       >
-        <Skeleton style={{ width: 150, height: 22, borderRadius: 6 }} />
+        <Skeleton style={{ width: 18, height: 18, borderRadius: 4 }} />
+        <Skeleton style={{ width: 42, height: 22, borderRadius: 6 }} />
         <View style={{ flex: 1 }} />
+        <Skeleton style={{ width: 76, height: 32, borderRadius: 999 }} />
         <Skeleton style={{ width: 32, height: 32, borderRadius: 999 }} />
-        <Skeleton style={{ width: 64, height: 32, borderRadius: 999 }} />
+        <Skeleton style={{ width: 58, height: 32, borderRadius: 999 }} />
         <Skeleton style={{ width: 32, height: 32, borderRadius: 999 }} />
       </View>
       <View
@@ -146,22 +150,39 @@ export function LiveTvGuideSkeleton({ rows = 6 }: { rows?: number }) {
               borderColor: BORDER,
             }}
           >
+            {/* Logo a tamaño completo del recuadro del canal + columna de iconos,
+                como en la fila real. */}
             <View
               style={{
                 width: 160,
                 flexDirection: 'row',
                 alignItems: 'center',
-                gap: 8,
-                paddingHorizontal: 8,
                 borderRightWidth: StyleSheet.hairlineWidth,
                 borderColor: BORDER,
               }}
             >
-              <Skeleton style={{ width: 64, height: 36, borderRadius: 6 }} />
-              <Skeleton style={{ flex: 1, height: 12, borderRadius: 4 }} />
+              <Skeleton
+                style={{ flex: 1, height: '100%', borderRadius: 6 }}
+              />
+              <View
+                style={{
+                  width: 32,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 2,
+                  paddingRight: 4,
+                }}
+              >
+                <Skeleton
+                  style={{ width: 16, height: 16, borderRadius: 8 }}
+                />
+                <Skeleton
+                  style={{ width: 16, height: 16, borderRadius: 8 }}
+                />
+              </View>
             </View>
-            <View style={{ flex: 1, padding: 6 }}>
-              <Skeleton style={{ flex: 1, borderRadius: 8 }} />
+            <View style={{ flex: 1, paddingVertical: 14, paddingHorizontal: 6 }}>
+              <Skeleton style={{ flex: 1, borderRadius: 6 }} />
             </View>
           </View>
         ))}
@@ -187,7 +208,7 @@ export function LiveTvGuide({
    * reproducir arriba de la guía y poder cambiar de canal sin salir (como la web).
    */
   onPlayChannel?: (channel: LiveTvChannel) => void;
-  /** Selector de categoría que se pinta a la derecha del encabezado (TV). */
+  /** Contenido extra del encabezado, al lado del título (fuentes/categorías). */
   headerExtra?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -319,62 +340,97 @@ export function LiveTvGuide({
     setWindowStart(getGuideWindowStart(instant));
   };
 
+  const timeControls = (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+      }}
+    >
+      <FocusButton
+        accessibilityLabel={t('Tres horas anteriores')}
+        className="h-8 w-8 px-0"
+        onPress={() => setWindowStart((value) => value - GUIDE_WINDOW_MS)}
+        size="sm"
+        variant="ghost"
+      >
+        <ChevronLeft size={16} color="#fff" />
+      </FocusButton>
+      <FocusButton
+        className="h-8 px-2"
+        onPress={goNow}
+        size="sm"
+        variant="secondary"
+      >
+        {t('Ahora')}
+      </FocusButton>
+      <FocusButton
+        accessibilityLabel={t('Tres horas siguientes')}
+        className="h-8 w-8 px-0"
+        onPress={() => setWindowStart((value) => value + GUIDE_WINDOW_MS)}
+        size="sm"
+        variant="ghost"
+      >
+        <ChevronRight size={16} color="#fff" />
+      </FocusButton>
+    </View>
+  );
+
   return (
     <View style={{ gap: 12 }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: 8,
-          paddingHorizontal: 16,
-        }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <CalendarDays size={16} color="#a3a3a3" />
-          <Typography type="h5" weight="bold">
-            {t('Guía de Live TV')}
-          </Typography>
+      <View style={{ paddingHorizontal: 16 }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              flexShrink: 1,
+              minWidth: 0,
+            }}
+          >
+            <CalendarDays size={16} color="#a3a3a3" />
+            <Typography
+              type="h5"
+              weight="bold"
+              numberOfLines={1}
+              style={{ flexShrink: 1 }}
+            >
+              {t('Guía')}
+            </Typography>
+          </View>
+          {/* Fuentes ("tv", "mx", "co", "ar", "cl", "pe"…): en móvil van
+              justo a la izquierda de los controles de horario ("Ahora"); en TV
+              el wrapper incluye fuentes + categorías alineadas a la derecha. */}
+          {Platform.isTV && headerExtra ? (
+            <View
+              style={{
+                flex: 1,
+                minWidth: 0,
+                flexDirection: 'row',
+                alignItems: 'center',
+              }}
+            >
+              {headerExtra}
+            </View>
+          ) : (
+            <>
+              <View style={{ flex: 1 }} />
+              {headerExtra}
+            </>
+          )}
+          {timeControls}
         </View>
-        <View style={{ flex: 1 }} />
-        {headerExtra}
-        <FocusButton
-          accessibilityLabel={t('Tres horas anteriores')}
-          className="h-8 w-8 px-0"
-          onPress={() => setWindowStart((value) => value - GUIDE_WINDOW_MS)}
-          size="sm"
-          variant="ghost"
-        >
-          <ChevronLeft size={16} color="#fff" />
-        </FocusButton>
-        <FocusButton
-          className="h-8 px-3"
-          onPress={goNow}
-          size="sm"
-          variant="secondary"
-        >
-          {t('Ahora')}
-        </FocusButton>
-        <FocusButton
-          accessibilityLabel={t('Tres horas siguientes')}
-          className="h-8 w-8 px-0"
-          onPress={() => setWindowStart((value) => value + GUIDE_WINDOW_MS)}
-          size="sm"
-          variant="ghost"
-        >
-          <ChevronRight size={16} color="#fff" />
-        </FocusButton>
       </View>
 
-      {!source.hasEpg ? (
-        <Typography
-          type="body-sm"
-          color="muted"
-          style={{ paddingHorizontal: 16 }}
-        >
-          {t('Esta fuente no tiene una guía de programación configurada.')}
-        </Typography>
-      ) : guideQuery.isError ? (
+      {guideQuery.isError ? (
         <View style={{ paddingHorizontal: 16, gap: 8 }}>
           <Typography type="body-sm" color="muted">
             {t('No se pudo cargar la guía de Live TV.')}
@@ -417,7 +473,8 @@ export function LiveTvGuide({
               borderColor: BORDER,
               backgroundColor: '#141414',
             }}
-          >            <View
+          >
+            <View
               style={{
                 width: channelWidth,
                 flexDirection: 'row',
@@ -598,6 +655,13 @@ function GuideRow({
   hasEpg: boolean;
 }) {
   const { t } = useTranslation();
+  // Como en la web: las tarjetas de programas se centran verticalmente en la
+  // fila cuando hay menos carriles que su altura máxima.
+  const lanes = Math.max(0, ...layout.map((item) => item.lane)) + 1;
+  const topOffset = Math.max(
+    4,
+    (height - (lanes * programmeHeight - 8)) / 2,
+  );
   return (
     <View
       style={{
@@ -675,6 +739,7 @@ function GuideRow({
               now={now}
               onPress={() => onSelectProgramme(item.programme)}
               programmeHeight={programmeHeight}
+              topOffset={topOffset}
             />
           ))
         )}
@@ -749,11 +814,8 @@ function ChannelCell({
           {
             flex: 1,
             height: '100%',
-            flexDirection: 'row',
             alignItems: 'center',
-            justifyContent: logo && !logoFailed ? 'center' : 'flex-start',
-            gap: 8,
-            paddingHorizontal: 8,
+            justifyContent: 'center',
           },
           tvFocusRing(playFocus.focused),
         ]}
@@ -761,9 +823,17 @@ function ChannelCell({
         {logo && !logoFailed ? (
           <Image
             source={{ uri: logo }}
-            contentFit="contain"
+            // Como en la web: el logo llena todo el recuadro del canal
+            // (object-fit: cover), centrado y con borde redondeado.
+            contentFit="cover"
             onError={() => setLogoFailed(true)}
-            style={{ width: 64, height: 36, borderRadius: 6 }}
+            style={{
+              width: '100%',
+              height: '100%',
+              borderRadius: 6,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: BORDER,
+            }}
             transition={150}
           />
         ) : (
@@ -771,7 +841,8 @@ function ChannelCell({
             type="body-sm"
             weight="medium"
             numberOfLines={2}
-            style={{ flex: 1 }}
+            align="center"
+            style={{ paddingHorizontal: 8 }}
           >
             {channel.name}
           </Typography>
@@ -841,11 +912,13 @@ function ChannelCell({
 function ProgrammeBlock({
   item,
   programmeHeight,
+  topOffset,
   now,
   onPress,
 }: {
   item: ProgrammeLayout;
   programmeHeight: number;
+  topOffset: number;
   now: number;
   onPress: () => void;
 }) {
@@ -863,7 +936,7 @@ function ProgrammeBlock({
           position: 'absolute',
           left: `${x}%`,
           width: `${Math.max(width, 2)}%`,
-          top: 4 + lane * programmeHeight,
+          top: topOffset + lane * programmeHeight,
           height: programmeHeight - 8,
           borderRadius: 6,
           borderWidth: 1,

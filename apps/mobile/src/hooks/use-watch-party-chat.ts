@@ -2,6 +2,8 @@ import type { Channel } from 'stream-chat';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   connectWatchClient,
+  reactionType,
+  reactionsFor,
   toChatMessage,
   toMembers,
   upsertMessage,
@@ -36,7 +38,13 @@ type StreamEventLike = {
   hostId?: string;
   sentAt?: number;
   userId?: string;
+  emoji?: string;
 };
+
+export interface WatchFloatingReaction {
+  id: number;
+  emoji: string;
+}
 
 export interface RemoteSync {
   action: WatchSyncAction;
@@ -77,8 +85,41 @@ export function useWatchPartyChat({
   const [ready, setReady] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reactions, setReactions] = useState<WatchFloatingReaction[]>([]);
   const channelRef = useRef<Channel | null>(null);
   const channelId = join?.channelId;
+  const fallbackNameRef = useRef(fallbackName);
+  const reactionIdRef = useRef(0);
+
+  useEffect(() => {
+    fallbackNameRef.current = fallbackName;
+  }, [fallbackName]);
+
+  // Reacciones flotantes (las mismas que la web): se muestran 2,2 s y desaparecen.
+  const addReaction = useCallback((emoji: string) => {
+    reactionIdRef.current += 1;
+    const id = reactionIdRef.current;
+    setReactions((current) => [...current, { id, emoji }].slice(-12));
+    setTimeout(() => {
+      setReactions((current) => current.filter((item) => item.id !== id));
+    }, 2200);
+  }, []);
+
+  const applyMessage = useCallback((raw: unknown) => {
+    const next = toChatMessage(raw as never, fallbackNameRef.current);
+    if (next) setMessages((current) => upsertMessage(current, next));
+  }, []);
+
+  const applyReactionPatch = useCallback((raw: unknown) => {
+    const id = (raw as { id?: string } | null)?.id;
+    if (!id) return;
+    const nextReactions = reactionsFor(raw);
+    setMessages((current) =>
+      current.map((item) =>
+        item.id === id ? { ...item, reactions: nextReactions } : item,
+      ),
+    );
+  }, []);
 
   // Los callbacks cambian en cada render del reproductor; los guardamos en refs
   // para no reconectar el WebSocket por eso.
@@ -124,25 +165,13 @@ export function useWatchPartyChat({
         };
 
         const onMessage = (event: StreamEventLike) => {
-          if (!event.message) return;
-          const message = toChatMessage(event.message, fallbackName);
-          if (!message) return;
-          setMessages((current) => {
-            const exists = current.some((item) => item.id === message.id);
-            if (!exists && !current.length) return current;
-            return exists ? upsertMessage(current, message) : [...current, message];
-          });
+          if (event.message) applyMessage(event.message);
         };
 
-        // Reacciones: el evento no trae el mensaje completo, así que releemos la
-        // copia del canal (Stream ya la actualizó).
+        // Reacciones: el evento trae el mensaje (posiblemente parcial), así que
+        // solo aplicamos sus reacciones al mensaje que ya tenemos.
         const onReaction = (event: StreamEventLike) => {
-          const id = event.message?.id;
-          if (!id) return;
-          const fresh = channel.state.messages.find((item) => item.id === id);
-          if (!fresh) return;
-          const mapped = toChatMessage(fresh, fallbackName);
-          if (mapped) setMessages((current) => upsertMessage(current, mapped));
+          if (event.message) applyReactionPatch(event.message);
         };
         on('reaction.new', onReaction);
         on('reaction.updated', onReaction);
@@ -174,6 +203,13 @@ export function useWatchPartyChat({
           const payload = payloadOf(event);
           if (payload.userId === join!.userId) return;
           syncRequestRef.current?.();
+        });
+
+        on('watch_reaction', (event) => {
+          const payload = payloadOf(event);
+          if (payload.emoji && payload.userId !== join!.userId) {
+            addReaction(payload.emoji);
+          }
         });
 
         on('watch_end', () => {
@@ -208,7 +244,7 @@ export function useWatchPartyChat({
         else subscription.unsubscribe?.();
       }
     };
-  }, [channelId, enabled, fallbackName, join]);
+  }, [channelId, enabled, fallbackName, join, addReaction, applyMessage, applyReactionPatch]);
 
   const sendMessage = useCallback(
     async (text: string): Promise<boolean> => {
@@ -217,7 +253,8 @@ export function useWatchPartyChat({
       if (!channel || !body || sending) return false;
       setSending(true);
       try {
-        await channel.sendMessage({ text: body });
+        const response = await channel.sendMessage({ text: body });
+        if (response.message) applyMessage(response.message);
         return true;
       } catch {
         return false;
@@ -225,7 +262,23 @@ export function useWatchPartyChat({
         setSending(false);
       }
     },
-    [sending],
+    [sending, applyMessage],
+  );
+
+  /** Envía una reacción flotante a toda la sala (y la pinta en local). */
+  const sendReaction = useCallback(
+    (emoji: string) => {
+      addReaction(emoji);
+      if (!join) return;
+      void channelRef.current
+        ?.sendEvent({
+          type: 'watch_reaction',
+          emoji,
+          userId: join.userId,
+        } as never)
+        .catch(() => undefined);
+    },
+    [addReaction, join],
   );
 
   const sendSync = useCallback(
@@ -260,14 +313,18 @@ export function useWatchPartyChat({
     async (messageId: string, emoji: string, mine: boolean) => {
       const channel = channelRef.current;
       if (!channel) return;
+      // Stream solo acepta tipos alfanuméricos (haha, like, love…), no emojis.
+      const type = reactionType(emoji);
       try {
-        if (mine) await channel.deleteReaction(messageId, emoji);
-        else await channel.sendReaction(messageId, { type: emoji });
+        const response = mine
+          ? await channel.deleteReaction(messageId, type)
+          : await channel.sendReaction(messageId, { type });
+        if (response.message) applyReactionPatch(response.message);
       } catch {
         /* la reacción se recupera con el siguiente evento */
       }
     },
-    [],
+    [applyReactionPatch],
   );
 
   /** Sube imágenes y las envía como mensaje con adjuntos. */
@@ -291,12 +348,14 @@ export function useWatchPartyChat({
             attachments.push({
               asset_url: url,
               image_url: url,
+              thumb_url: url,
               type: 'image',
             });
           }
         }
         if (attachments.length === 0) return false;
-        await channel.sendMessage({ attachments, text: '' });
+        const response = await channel.sendMessage({ attachments, text: '' });
+        if (response.message) applyMessage(response.message);
         return true;
       } catch {
         return false;
@@ -304,7 +363,45 @@ export function useWatchPartyChat({
         setSending(false);
       }
     },
-    [sending],
+    [sending, applyMessage],
+  );
+
+  /** Sube y envía una nota de voz (audio). */
+  const sendVoice = useCallback(
+    async (
+      file: { uri: string; name: string; type: string },
+      durationSec: number,
+    ): Promise<boolean> => {
+      const channel = channelRef.current;
+      if (!channel || sending) return false;
+      setSending(true);
+      try {
+        const uploaded = await channel.sendFile(
+          file.uri,
+          file.name,
+          file.type,
+        );
+        const url = (uploaded as { file?: string }).file;
+        if (!url) return false;
+        const response = await channel.sendMessage({
+          attachments: [
+            {
+              type: 'voice',
+              asset_url: url,
+              duration: Math.max(1, Math.round(durationSec)),
+            },
+          ],
+          text: '',
+        } as never);
+        if (response.message) applyMessage(response.message);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        setSending(false);
+      }
+    },
+    [sending, applyMessage],
   );
 
   const leave = useCallback(async () => {
@@ -316,11 +413,14 @@ export function useWatchPartyChat({
     leave,
     members,
     messages,
+    reactions,
     ready,
     requestSync,
     sendImages,
     sendMessage,
+    sendReaction,
     sendSync,
+    sendVoice,
     sending,
     toggleReaction,
   };

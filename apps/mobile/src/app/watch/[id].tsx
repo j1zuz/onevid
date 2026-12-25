@@ -118,11 +118,14 @@ export default function WatchPartyScreen() {
     return (
       <WatchPartyChatPanel
         error={party.error}
+        floatingReactions={party.reactions}
         members={party.members.length}
         messages={party.messages}
         onClose={close}
+        onReaction={party.sendReaction}
         onSend={party.sendMessage}
         onSendImages={party.sendImages}
+        onSendVoice={party.sendVoice}
         onToggleReaction={party.toggleReaction}
         ready={party.ready}
         sending={party.sending}

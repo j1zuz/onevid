@@ -24,8 +24,14 @@ import { COLORS } from '@/lib/theme';
 // Clave centinela de "Todas": `group` vacío significa sin filtro.
 export const ALL_GROUPS_KEY = '__all_groups__';
 
+interface LiveTvPickerOption {
+  key: string;
+  label: string;
+}
+
 /**
- * Selector de categorías de Live TV: botón + hoja con la lista completa.
+ * Selector desplegable de Live TV (categorías o fuentes): botón + hoja con la
+ * lista completa.
  *
  * En móvil usa el `BottomSheet` de HeroUI con `BottomSheetFlatList` (el gesto
  * de arrastre del sheet intercepta el scroll normal; `enableDynamicSizing` +
@@ -33,83 +39,82 @@ export const ALL_GROUPS_KEY = '__all_groups__';
  *
  * En TV usa `TvSheet` (un `Modal` nativo): el sheet de HeroUI vive en un portal
  * de JS y con el D-pad se podía seleccionar la pantalla de atrás.
- *
- * Vive en una barra fija sobre las pestañas (`bar`, móvil) o en el encabezado
- * de la guía (`pill`, TV).
  */
-export function LiveTvCategoryPicker({
-  group,
-  groups,
+function LiveTvPicker({
+  value,
+  options,
   onChange,
   variant = 'pill',
+  placeholder,
+  sheetTitle,
+  accessibilityLabel,
 }: {
-  group: string;
-  groups: string[];
-  onChange: (group: string) => void;
-  variant?: 'bar' | 'pill';
+  value: string;
+  options: LiveTvPickerOption[];
+  onChange: (key: string) => void;
+  variant?: 'bar' | 'pill' | 'compact';
+  placeholder: string;
+  sheetTitle: string;
+  accessibilityLabel: string;
 }) {
-  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const focus = useTvFocus();
-  const items = useMemo(
-    () => [
-      { key: ALL_GROUPS_KEY, label: t('Todas las categorías') },
-      ...groups.map((name) => ({ key: name, label: name })),
-    ],
-    [groups, t],
-  );
   const select = (key: string) => {
-    onChange(key === ALL_GROUPS_KEY ? '' : key);
+    onChange(key);
     setOpen(false);
   };
-  // Índice de la categoría activa dentro de la lista (0 = "Todas"): es donde
-  // debe caer el foco al abrir la hoja en TV.
   const activeIndex = Math.max(
     0,
-    items.findIndex((item) => item.key === (group || ALL_GROUPS_KEY)),
+    options.findIndex((item) => item.key === value),
   );
-  // Refs para dar foco al abrir la hoja de TV: la categoría activa si está
+  // Refs para dar foco al abrir la hoja de TV: la opción activa si está
   // renderizada (la lista virtualiza desde el inicio) y si no, la primera.
   const activeRef = useRef<ComponentRef<typeof View>>(null);
   const firstRef = useRef<ComponentRef<typeof View>>(null);
   const firstFocusRef = activeIndex < 16 ? activeRef : firstRef;
+  const selectedLabel =
+    options.find((item) => item.key === value)?.label ?? placeholder;
 
   const triggerStyle: StyleProp<ViewStyle> = [
     {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
+      gap: variant === 'compact' ? 4 : 8,
       height: variant === 'bar' ? 44 : 32,
-      paddingHorizontal: variant === 'bar' ? 14 : 10,
+      paddingHorizontal: variant === 'bar' ? 14 : variant === 'compact' ? 8 : 10,
       borderRadius: variant === 'bar' ? 12 : 999,
       backgroundColor: COLORS.surface,
       // En TV (`pill`) el contenedor se mide por contenido y el Typography con
       // `flex: 1` aporta 0 de ancho intrínseco: el texto quedaba en 0 px y el
       // pill se veía solo con iconos. Con `minWidth` el texto recupera espacio.
+      // En móvil (`compact`) va en la misma fila que el título de la guía y los
+      // controles de horario, así que se limita a lo necesario para "tv", "mx"…
       ...(variant === 'bar'
         ? { width: '100%' }
-        : { minWidth: 190, maxWidth: 220 }),
+        : variant === 'compact'
+          ? { minWidth: 76, maxWidth: 92 }
+          : { minWidth: 190, maxWidth: 220 }),
     },
     tvFocusRing(focus.focused),
   ];
 
   const trigger = (
     <Pressable
-      accessibilityLabel={t('Categoría')}
+      accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
       onPress={() => setOpen(true)}
       {...focus.focusProps}
       style={triggerStyle}
     >
-      <ListFilter size={15} color="#a3a3a3" />
+      <ListFilter size={variant === 'compact' ? 14 : 15} color="#a3a3a3" />
       <Typography
         type={variant === 'bar' ? 'body-sm' : 'body-xs'}
         numberOfLines={1}
         style={{ flex: 1, color: '#e5e5e5' }}
       >
-        {group || t('Todas las categorías')}
+        {selectedLabel}
       </Typography>
-      <ChevronDown size={14} color="#a3a3a3" />
+      <ChevronDown size={variant === 'compact' ? 12 : 14} color="#a3a3a3" />
     </Pressable>
   );
 
@@ -124,13 +129,13 @@ export function LiveTvCategoryPicker({
         >
           <View style={styles.header}>
             <Typography type="h5" weight="bold">
-              {t('Categorías')}
+              {sheetTitle}
             </Typography>
             <TvCloseButton onPress={() => setOpen(false)} />
           </View>
           <FlatList
             contentContainerStyle={{ paddingBottom: 24 }}
-            data={items}
+            data={options}
             initialNumToRender={16}
             keyExtractor={(item) => item.key}
             renderItem={({ item, index }) => (
@@ -144,7 +149,7 @@ export function LiveTvCategoryPicker({
                 }
                 label={item.label}
                 onPress={() => select(item.key)}
-                selected={(group || ALL_GROUPS_KEY) === item.key}
+                selected={value === item.key}
               />
             )}
           />
@@ -167,19 +172,19 @@ export function LiveTvCategoryPicker({
             snapPoints={['75%']}
           >
             <View className="flex-row items-center justify-between px-4 pb-2">
-              <BottomSheet.Title>{t('Categorías')}</BottomSheet.Title>
+              <BottomSheet.Title>{sheetTitle}</BottomSheet.Title>
               <BottomSheet.Close />
             </View>
             <BottomSheetFlatList
               contentContainerStyle={{ paddingBottom: 32 }}
-              data={items}
+              data={options}
               initialNumToRender={16}
               keyExtractor={(item) => item.key}
               renderItem={({ item }) => (
                 <CategoryOption
                   label={item.label}
                   onPress={() => select(item.key)}
-                  selected={(group || ALL_GROUPS_KEY) === item.key}
+                  selected={value === item.key}
                 />
               )}
             />
@@ -187,6 +192,69 @@ export function LiveTvCategoryPicker({
         </BottomSheet.Portal>
       </BottomSheet>
     </>
+  );
+}
+
+/** Selector de categorías ("Todas las categorías", "TV MX", …). */
+export function LiveTvCategoryPicker({
+  group,
+  groups,
+  onChange,
+  variant = 'pill',
+}: {
+  group: string;
+  groups: string[];
+  onChange: (group: string) => void;
+  variant?: 'bar' | 'pill';
+}) {
+  const { t } = useTranslation();
+  const options = useMemo(
+    () => [
+      { key: ALL_GROUPS_KEY, label: t('Todas las categorías') },
+      ...groups.map((name) => ({ key: name, label: name })),
+    ],
+    [groups, t],
+  );
+  return (
+    <LiveTvPicker
+      accessibilityLabel={t('Categoría')}
+      onChange={(key) => onChange(key === ALL_GROUPS_KEY ? '' : key)}
+      options={options}
+      placeholder={t('Todas las categorías')}
+      sheetTitle={t('Categorías')}
+      value={group || ALL_GROUPS_KEY}
+      variant={variant}
+    />
+  );
+}
+
+/** Selector de fuentes ("tv", "mx", "co", "ar", …) con el mismo diseño. */
+export function LiveTvSourcePicker({
+  sourceId,
+  sources,
+  onChange,
+  variant = 'pill',
+}: {
+  sourceId: string;
+  sources: { id: string; name: string }[];
+  onChange: (sourceId: string) => void;
+  variant?: 'bar' | 'pill' | 'compact';
+}) {
+  const { t } = useTranslation();
+  const options = useMemo(
+    () => sources.map((source) => ({ key: source.id, label: source.name })),
+    [sources],
+  );
+  return (
+    <LiveTvPicker
+      accessibilityLabel={t('Fuente')}
+      onChange={onChange}
+      options={options}
+      placeholder={t('Fuente')}
+      sheetTitle={t('Fuentes')}
+      value={sourceId}
+      variant={variant}
+    />
   );
 }
 
@@ -218,7 +286,7 @@ function TvCloseButton({ onPress }: { onPress: () => void }) {
 }
 
 /**
- * Fila de categoría. En TV necesita estado de foco propio: el Pressable del
+ * Fila de opción. En TV necesita estado de foco propio: el Pressable del
  * `FlatList` no lo trae y sin él el usuario no ve qué fila va a seleccionar.
  */
 function CategoryOption({
