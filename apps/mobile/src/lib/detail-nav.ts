@@ -2,17 +2,24 @@ import type { QueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import type { MediaMeta } from '@/lib/api';
 
-export function navigateToDetail(queryClient: QueryClient, item: MediaMeta, lang: string) {
+/**
+ * Siembra la cache del detalle con la metadata parcial que ya conocemos
+ * (catálogo, reproductor…). Queda marcada como stale (`updatedAt: 0`) para que
+ * el detalle muestre el contenido al instante y pida la metadata completa en
+ * segundo plano. No pisa una cache ya existente (más completa).
+ */
+export function seedDetailCache(
+  queryClient: QueryClient,
+  item: MediaMeta,
+  lang: string,
+): void {
   const key = ['detail', item.type, item.id, lang];
-  // Solo sembramos si no había ya datos (evita pisar una cache más completa de
-  // una visita anterior con esta versión parcial de catálogo).
   if (queryClient.getQueryData(key) === undefined) {
-    // updatedAt: 0 marca el dato como "stale" desde ya: aunque detailQuery
-    // arranca con datos (poster/nombre/descripción), el observer dispara el
-    // fetch real igual al montar, para completar cast/episodios/relacionados
-    // que el catálogo no trae. Sin esto, el staleTime global de 5 min
-    // (query.ts) dejaría la metadata incompleta hasta que expire.
     queryClient.setQueryData(key, item, { updatedAt: 0 });
   }
+}
+
+export function navigateToDetail(queryClient: QueryClient, item: MediaMeta, lang: string) {
+  seedDetailCache(queryClient, item, lang);
   router.push({ pathname: '/detail/[type]/[id]', params: { type: item.type, id: item.id } });
 }

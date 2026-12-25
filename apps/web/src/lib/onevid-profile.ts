@@ -744,11 +744,18 @@ export async function setProfileProgress(
         // desmarcarlo. Solo se pasa a `true` cuando se completa; el progreso
         // de la nueva reproducción se sigue guardando igual.
         finished: sql`${oneVidProfileProgress.finished} OR ${finished}`,
-        name: input.name ?? null,
-        poster: input.poster ?? null,
-        background: input.background ?? null,
-        logo: input.logo ?? null,
-        year: input.year ?? null,
+        // La metadata es opcional en cada POST: si el cliente no la manda (p.
+        // ej. reanudar desde un deep link, "Ver juntos" o un player abierto sin
+        // carátula), conservamos la ya guardada en vez de borrarla. Antes un
+        // POST parcial ponía poster/background en NULL y la tarjeta de
+        // "Continuar viendo" quedaba gris para siempre.
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.poster !== undefined ? { poster: input.poster } : {}),
+        ...(input.background !== undefined
+          ? { background: input.background }
+          : {}),
+        ...(input.logo !== undefined ? { logo: input.logo } : {}),
+        ...(input.year !== undefined ? { year: input.year } : {}),
         updatedAt: new Date(),
       },
     });

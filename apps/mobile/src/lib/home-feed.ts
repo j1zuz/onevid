@@ -44,10 +44,39 @@ export const discoverSectionsQuery = (lang: string) => ({
 
 export const continueWatchingQuery = (lang: string) => ({
   queryKey: ['continue-watching', lang] as const,
-  queryFn: () =>
-    apiFetch<{ results: ContinueWatchingItem[] }>('/api/onevid-progress').then(
-      (r) => r.results ?? [],
-    ),
+  queryFn: async () => {
+    const r = await apiFetch<{ results: ContinueWatchingItem[] }>(
+      '/api/onevid-progress',
+    );
+    const results = r.results ?? [];
+    // Auto-curación en cliente: si una fila quedó sin carátula/fondo (p. ej.
+    // por un guardado parcial antiguo), completamos con la metadata del detalle
+    // para que la tarjeta no se quede gris mientras el backend viejo responda.
+    await Promise.all(
+      results.map(async (item) => {
+        if (
+          (item.background || item.poster) ||
+          item.id.startsWith('addon~')
+        ) {
+          return;
+        }
+        try {
+          const path =
+            item.type === 'series'
+              ? `/api/series-meta?id=${encodeURIComponent(item.id)}`
+              : `/api/movie-meta?id=${encodeURIComponent(item.id)}`;
+          const meta = await apiFetch<MediaMeta>(path);
+          if (meta.poster) item.poster = meta.poster;
+          if (meta.background) item.background = meta.background;
+          if (!item.logo && meta.logo) item.logo = meta.logo;
+          if (!item.name && meta.name) item.name = meta.name;
+        } catch {
+          /* best-effort: la tarjeta se queda como esté */
+        }
+      }),
+    );
+    return results;
+  },
 });
 
 export function prefetchMediaImages(items: MediaMeta[], limit = 16): void {

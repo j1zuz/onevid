@@ -50,10 +50,74 @@ export interface WatchChatAttachment {
   imageUrl?: string;
   assetUrl?: string;
   title?: string;
+  /** Duración en segundos de los mensajes de voz. */
+  duration?: number;
 }
 
-/** Emojis rápidos del chat (mismo orden que la web). */
-export const WATCH_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🔥'] as const;
+export interface MessageReactionOption {
+  emoji: string;
+  label: string;
+  type: string;
+}
+
+/**
+ * Reacciones por mensaje de la watch party (mismos alias que la web).
+ *
+ * Stream solo admite `type` con letras, números, `_`, `-` y `.`: no se puede
+ * guardar un emoji directamente (`reaction.type is not valid`). Se usa un alias
+ * estable por emoji y se traduce en ambos sentidos.
+ */
+export const MESSAGE_REACTIONS: MessageReactionOption[] = [
+  { emoji: '😂', label: 'Risa', type: 'haha' },
+  { emoji: '👍', label: 'Me gusta', type: 'like' },
+  { emoji: '❤️', label: 'Me encanta', type: 'love' },
+  { emoji: '😔', label: 'Triste', type: 'sad' },
+  { emoji: '😮', label: 'Sorpresa', type: 'wow' },
+  { emoji: '🔥', label: 'Fuego', type: 'fire' },
+];
+
+/** Reacciones flotantes rápidas (misma fila que la web). */
+export const QUICK_REACTIONS = [
+  '❤️',
+  '😂',
+  '😮',
+  '🔥',
+  '😍',
+  '😢',
+  '😡',
+  '👏',
+] as const;
+
+const EXTRA_REACTION_ALIASES: Record<string, string> = {
+  angry: '😡',
+  clap: '👏',
+  cry: '😢',
+  heart_eyes: '😍',
+};
+
+const TYPE_TO_EMOJI: Record<string, string> = {
+  ...Object.fromEntries(
+    MESSAGE_REACTIONS.map((option) => [option.type, option.emoji]),
+  ),
+  ...EXTRA_REACTION_ALIASES,
+};
+
+const EMOJI_TO_TYPE: Record<string, string> = Object.fromEntries(
+  MESSAGE_REACTIONS.map((option) => [option.emoji, option.type]),
+);
+
+/** Emoji con el que se pinta un `type` guardado en Stream. */
+export function reactionEmoji(type: string): string {
+  return TYPE_TO_EMOJI[type] ?? type;
+}
+
+/** `type` válido para Stream a partir del emoji elegido en la UI. */
+export function reactionType(emoji: string): string {
+  const known = EMOJI_TO_TYPE[emoji];
+  if (known) return known;
+  const clean = emoji.replace(/[^\w.-]/g, '').slice(0, 24);
+  return clean || 'like';
+}
 
 export interface WatchChatMessage {
   id: string;
@@ -123,8 +187,11 @@ type StreamMessage = {
     image_url?: string;
     asset_url?: string;
     title?: string;
+    duration?: number;
   }[];
   reaction_counts?: Record<string, number> | null;
+  reaction_groups?: Record<string, { count?: number } | number> | null;
+  reactions?: { type?: string; count?: number }[] | null;
   own_reactions?: { type?: string }[] | null;
   user?: {
     id?: string;
@@ -133,6 +200,52 @@ type StreamMessage = {
     onevid_avatar?: string;
   } | null;
 };
+
+function messageReactions(message: StreamMessage): WatchChatReaction[] {
+  const own = new Set(
+    (message.own_reactions ?? [])
+      .map((reaction) => reaction.type)
+      .filter((type): type is string => Boolean(type)),
+  );
+  const groups = message.reaction_groups ?? message.reaction_counts;
+  if (groups && typeof groups === 'object' && !Array.isArray(groups)) {
+    return Object.entries(groups)
+      .map(([type, value]) => ({
+        type,
+        count:
+          typeof value === 'number'
+            ? value
+            : Number(value?.count ?? 0) || 0,
+      }))
+      .filter(({ count }) => count > 0)
+      .map(({ type, count }) => ({
+        emoji: reactionEmoji(type),
+        count,
+        mine: own.has(type),
+      }))
+      .sort((a, b) => b.count - a.count);
+  }
+  if (Array.isArray(message.reactions)) {
+    const counts = new Map<string, number>();
+    for (const item of message.reactions) {
+      const type = item?.type;
+      if (!type) continue;
+      counts.set(type, (counts.get(type) ?? 0) + (Number(item.count) || 1));
+    }
+    return [...counts.entries()]
+      .map(([type, count]) => ({
+        emoji: reactionEmoji(type),
+        count,
+        mine: own.has(type),
+      }))
+      .sort((a, b) => b.count - a.count);
+  }
+  return [];
+}
+
+export function reactionsFor(message: unknown): WatchChatReaction[] {
+  return messageReactions(message as StreamMessage);
+}
 
 /** Convierte un mensaje de Stream al modelo de la app. */
 export function toChatMessage(
@@ -144,19 +257,6 @@ export function toChatMessage(
     message.created_at instanceof Date
       ? message.created_at.toISOString()
       : (message.created_at ?? new Date().toISOString());
-  const own = new Set(
-    (message.own_reactions ?? [])
-      .map((reaction) => reaction.type)
-      .filter((type): type is string => Boolean(type)),
-  );
-  const reactions = Object.entries(message.reaction_counts ?? {})
-    .map(([emoji, count]) => ({
-      count: Number(count) || 0,
-      emoji,
-      mine: own.has(emoji),
-    }))
-    .filter((reaction) => reaction.count > 0)
-    .sort((a, b) => b.count - a.count);
 
   return {
     id: message.id,
@@ -172,9 +272,13 @@ export function toChatMessage(
         imageUrl: attachment.image_url,
         assetUrl: attachment.asset_url,
         title: attachment.title,
+        duration:
+          typeof attachment.duration === 'number'
+            ? attachment.duration
+            : undefined,
       }))
       .filter((attachment) => attachment.imageUrl || attachment.assetUrl),
-    reactions,
+    reactions: messageReactions(message),
   };
 }
 

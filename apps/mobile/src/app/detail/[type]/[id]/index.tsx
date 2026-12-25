@@ -142,6 +142,17 @@ export default function DetailPage() {
         `/api/series-meta?id=${encodeURIComponent(id)}&season=${selectedSeason}`,
       ),
     enabled: Boolean(id && type === 'series' && selectedSeason != null),
+    // La primera temporada ya viene incluida en `/api/series-meta` (detailQuery),
+    // así que mientras se pide la query de temporada usamos esa respuesta como
+    // placeholder: evita el skeleton de episodios al abrir el detalle o volver
+    // del reproductor cuando la metadata ya cargó.
+    placeholderData:
+      type === 'series' &&
+      selectedSeason != null &&
+      selectedSeason === series?.seasons?.[0] &&
+      Array.isArray(series?.episodes)
+        ? (detailQuery.data as SeriesMetaResponse)
+        : undefined,
   });
 
   // Estado guardado (favorito/watchlist) desde la cuenta TMDB, cacheado. La

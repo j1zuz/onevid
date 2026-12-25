@@ -1163,6 +1163,46 @@ export async function fetchLocalizedTitle(
   return title?.trim() || undefined;
 }
 
+export interface LocalizedCardInfo {
+  background?: string;
+  name?: string;
+  poster?: string;
+  year?: string;
+}
+
+/**
+ * Título localizado + carátula/fondo ligero en una sola llamada a TMDB. Lo usa
+ * "Continuar viendo" para refrescar el nombre y, si una fila vieja quedó sin
+ * poster/background, rellenarlos sin tocar la metadata ya guardada.
+ */
+export async function fetchLocalizedCardInfo(
+  token: string,
+  type: "movie" | "series",
+  tmdbId: string,
+  locale?: string
+): Promise<LocalizedCardInfo> {
+  const path = type === "series" ? `/3/tv/${tmdbId}` : `/3/movie/${tmdbId}`;
+  const data = await tmdbFetch<{
+    title?: string;
+    name?: string;
+    poster_path?: string | null;
+    backdrop_path?: string | null;
+    release_date?: string;
+    first_air_date?: string;
+  }>(token, path, { language: locale || "es-MX" }, 600);
+  const title = type === "series" ? data.name : data.title;
+  return {
+    name: title?.trim() || undefined,
+    poster: data.poster_path
+      ? `${TMDB_IMAGE_BASE}/w500${data.poster_path}`
+      : undefined,
+    background: data.backdrop_path
+      ? `${TMDB_IMAGE_BASE}/w780${data.backdrop_path}`
+      : undefined,
+    year: (data.release_date || data.first_air_date)?.slice(0, 4) || undefined,
+  };
+}
+
 // ─── Images (logos) ──────────────────────────────────────────────────
 
 function localeToLang(locale?: string): string | undefined {

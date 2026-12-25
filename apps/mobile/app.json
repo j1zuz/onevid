@@ -21,7 +21,11 @@
       },
       "allowBackup": false,
       "predictiveBackGestureEnabled": false,
-      "package": "tech.hackw.onevid"
+      "package": "tech.hackw.onevid",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "androidStatusBar": {
       "translucent": true,
@@ -78,7 +82,7 @@
         {
           "photosPermission": "onevid accede a tus videos para reproducirlos en la app.",
           "cameraPermission": false,
-          "microphonePermission": false
+          "microphonePermission": "Permite a onevid grabar audio para los mensajes de voz."
         }
       ],
       "expo-font",
