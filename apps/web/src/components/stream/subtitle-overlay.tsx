@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { parseSubtitleText } from "@/lib/subtitle-text";
 
 /**
  * Texto de los subtítulos sobre el vídeo, con el estilo del player.
@@ -74,7 +75,8 @@ export function SubtitleOverlay({ video }: { video: HTMLVideoElement | null }) {
     };
   }, [video]);
 
-  if (!text) {
+  const runs = parseSubtitleText(text);
+  if (runs.length === 0) {
     return null;
   }
 
@@ -83,7 +85,18 @@ export function SubtitleOverlay({ video }: { video: HTMLVideoElement | null }) {
       {/* Mismas clases que el tooltip del player (`media-tooltip`), no una
           copia de sus valores: fondo, radio, sombra y padding salen del skin. */}
       <p className="media-popup media-popup-surface media-tooltip">
-        {text}
+        {runs.map((run, index) => (
+          <span
+            key={`${index}-${run.text}`}
+            style={{
+              fontStyle: run.italic ? "italic" : undefined,
+              fontWeight: run.bold ? 700 : undefined,
+              textDecorationLine: run.underline ? "underline" : undefined,
+            }}
+          >
+            {run.text}
+          </span>
+        ))}
       </p>
     </div>
   );
