@@ -1,6 +1,12 @@
 "use client";
 
 import { Button } from "@workspace/ui/components/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@workspace/ui/components/tooltip";
 import { cn } from "@workspace/ui/lib/utils";
 import { PauseIcon, PlayIcon } from "lucide-react";
 import {
@@ -177,29 +183,37 @@ export function ChristmasAudioToggle({ className }: { className?: string }) {
     : "Reproducir música navideña";
 
   return (
-    <Button
-      aria-label={label}
-      aria-pressed={audioPlaying}
-      className={cn(
-        "size-9 shrink-0 rounded-none p-0 text-emerald-300 hover:bg-emerald-400/15 hover:text-emerald-100",
-        className
-      )}
-      data-dpad-focusable
-      onClick={toggleAudio}
-      size="icon"
-      title={label}
-      type="button"
-      variant="ghost"
-    >
-      {audioPlaying ? (
-        <PauseIcon aria-hidden="true" className="size-4 fill-current" />
-      ) : (
-        <PlayIcon
-          aria-hidden="true"
-          className="size-4 translate-x-px fill-current"
-        />
-      )}
-    </Button>
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label={label}
+              aria-pressed={audioPlaying}
+              className={cn(
+                "size-9 shrink-0 rounded-full p-0 text-emerald-300 hover:bg-emerald-400/15 hover:text-emerald-100",
+                className
+              )}
+              data-dpad-focusable
+              onClick={toggleAudio}
+              size="icon"
+              type="button"
+              variant="ghost"
+            />
+          }
+        >
+          {audioPlaying ? (
+            <PauseIcon aria-hidden="true" className="size-4 fill-current" />
+          ) : (
+            <PlayIcon
+              aria-hidden="true"
+              className="size-4 translate-x-px fill-current"
+            />
+          )}
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
@@ -209,7 +223,7 @@ export function ChristmasControls({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center overflow-hidden rounded-full border bg-background transition-all",
+        "onevid-glass flex shrink-0 items-center overflow-hidden rounded-full border bg-background transition-all",
         enabled
           ? "border-emerald-400/50 bg-emerald-500/10 shadow-[0_0_16px_rgba(74,222,128,0.28)]"
           : "border-border/80",
@@ -222,7 +236,7 @@ export function ChristmasControls({ className }: { className?: string }) {
           <ChristmasAudioToggle />
           <span
             aria-hidden="true"
-            className="h-5 w-px shrink-0 bg-emerald-400/30"
+            className="mx-0.5 h-5 w-px shrink-0 self-center bg-emerald-400/30"
           />
         </>
       ) : null}
@@ -236,32 +250,40 @@ export function ChristmasModeToggle({ className }: { className?: string }) {
   const label = enabled ? "Desactivar modo navidad" : "Activar modo navidad";
 
   return (
-    <Button
-      aria-label={label}
-      aria-pressed={enabled}
-      className={cn(
-        "relative size-9 shrink-0 overflow-hidden rounded-none p-0 transition-all hover:bg-emerald-400/15",
-        className
-      )}
-      data-dpad-focusable
-      onClick={toggle}
-      size="icon"
-      title={label}
-      type="button"
-      variant="ghost"
-    >
-      {/* biome-ignore lint/performance/noImgElement: icono SVG estático local */}
-      <img
-        alt=""
-        aria-hidden="true"
-        className={cn(
-          "size-8 object-cover transition-transform duration-200",
-          enabled ? "scale-105" : "opacity-95"
-        )}
-        height={32}
-        src="/christmas-mode.svg"
-        width={32}
-      />
-    </Button>
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label={label}
+              aria-pressed={enabled}
+              className={cn(
+                "relative size-9 shrink-0 overflow-hidden rounded-full p-0 transition-all hover:bg-emerald-400/15",
+                className
+              )}
+              data-dpad-focusable
+              onClick={toggle}
+              size="icon"
+              type="button"
+              variant="ghost"
+            />
+          }
+        >
+          {/* biome-ignore lint/performance/noImgElement: icono SVG estático local */}
+          <img
+            alt=""
+            aria-hidden="true"
+            className={cn(
+              "size-full rounded-full object-cover transition-transform duration-200",
+              enabled ? "scale-105" : "opacity-95"
+            )}
+            height={32}
+            src="/christmas-mode.svg"
+            width={32}
+          />
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }

@@ -35,6 +35,7 @@ import { useOneVidProfiles } from "./onevid-profile-context";
 import { OneVidQualityOrder } from "./onevid-quality-order";
 import { OneVidStats } from "./onevid-stats";
 import { OneVidProfileManager } from "./onevid-profile-manager";
+import { OneVidThemePicker } from "./onevid-theme-picker";
 
 const NEXT_LOCALE_COOKIE = "NEXT_LOCALE";
 
@@ -225,26 +226,29 @@ export function OneVidSettingsPanel({
 
   if (view === "home") {
     return (
-      <FluidHoverList
-        axis="y"
-        className="flex flex-col gap-1"
-        highlightClassName="rounded-md"
-      >
-        <FluidHoverItem index={0}>
-          <SettingsRow
-            icon={<UserIcon className="size-4" />}
-            label={t("Cuenta")}
-            onClick={() => changeView("account")}
-          />
-        </FluidHoverItem>
-        <FluidHoverItem index={1}>
-          <SettingsRow
-            icon={<UsersIcon className="size-4" />}
-            label={t("Perfiles")}
-            onClick={() => changeView("profiles")}
-          />
-        </FluidHoverItem>
-      </FluidHoverList>
+      <div className="flex flex-col gap-6">
+        <FluidHoverList
+          axis="y"
+          className="flex flex-col gap-1"
+          highlightClassName="rounded-md"
+        >
+          <FluidHoverItem index={0}>
+            <SettingsRow
+              icon={<UserIcon className="size-4" />}
+              label={t("Cuenta")}
+              onClick={() => changeView("account")}
+            />
+          </FluidHoverItem>
+          <FluidHoverItem index={1}>
+            <SettingsRow
+              icon={<UsersIcon className="size-4" />}
+              label={t("Perfiles")}
+              onClick={() => changeView("profiles")}
+            />
+          </FluidHoverItem>
+        </FluidHoverList>
+        <OneVidThemePicker />
+      </div>
     );
   }
 

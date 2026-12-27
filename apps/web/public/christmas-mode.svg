@@ -208,8 +208,8 @@
 <circle cx="17.6" cy="45.3" r="2.2" fill="#ffd35c" stroke="#7a5614" stroke-width="0.6"/>
 <circle cx="42.4" cy="17.8" r="5.2" fill="#ffb86b" opacity="0.18"/>
 <circle cx="42.4" cy="17.8" r="2.2" fill="#ffb86b" stroke="#7a5614" stroke-width="0.6"/>
-<rect x="30" y="30" width="68" height="68" rx="16" fill="url(#xmas-tile)" stroke="#0a3219" stroke-width="2"/>
-<rect x="32.6" y="32.6" width="62.8" height="62.8" rx="13.6" stroke="#58bd76" stroke-opacity="0.35" stroke-width="1.2"/>
+<circle cx="64" cy="64" r="34" fill="url(#xmas-tile)" stroke="#0a3219" stroke-width="2"/>
+<circle cx="64" cy="64" r="31.4" stroke="#58bd76" stroke-opacity="0.35" stroke-width="1.2"/>
 <path d="M64 42 L74.5 56 H69 L78.5 71 H71.5 V84 H56.5 V71 H49.5 L59 56 H53.5 Z" fill="none" stroke="#ffffff" stroke-width="4.2" stroke-linejoin="round" stroke-linecap="round"/>
 <g filter="url(#xmas-shadow)">
 <path d="M63 105 C53 96 44 99 47 106 C50 113 59 110 64 105 Z" fill="url(#xmas-bow)" stroke="#8e5a09" stroke-width="1.3"/>

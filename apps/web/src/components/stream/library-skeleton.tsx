@@ -1,8 +1,9 @@
 import { Skeleton } from "@workspace/ui/components/skeleton";
 
-export const LIBRARY_GRID_CLASS = "grid grid-cols-2 gap-4 sm:grid-cols-4";
+export const LIBRARY_GRID_CLASS =
+  "onevid-grid-5 grid grid-cols-2 gap-4 sm:grid-cols-4";
 export const LIBRARY_VIEW_ALL_GRID_CLASS =
-  "grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4";
+  "onevid-grid-5 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4";
 export const LIBRARY_PREVIEW_SKELETON_COUNT = 8;
 
 /**

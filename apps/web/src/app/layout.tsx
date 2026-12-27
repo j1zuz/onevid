@@ -7,6 +7,10 @@ import { AuthCacheGuard } from "@/components/pwa/auth-cache-guard";
 import { ServiceWorkerRegistrar } from "@/components/pwa/service-worker-registrar";
 import { SearchRestoreScript } from "@/components/stream/search-restore-script";
 import { DpadNavigation } from "@/components/dpad-navigation";
+import {
+  OneVidThemeProvider,
+} from "@/components/onevid-theme";
+import { OneVidThemeScript } from "@/components/onevid-theme-script";
 import { ReactScan } from "@/components/react-scan";
 import {
   DEFAULT_LANGUAGE,
@@ -89,35 +93,38 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body className="antialiased">
-        <ChristmasModeProvider>
-          <ChristmasLights />
-          {process.env.NODE_ENV === "development" && <ReactScan />}
-          <GlimmProvider
-            brightness={0.9}
-            palette="azure"
-            sweepMs={1000}
-            waveAmount={0.8}
-          >
-            <InterceptLinks />
-            <DpadNavigation />
-            <OnevidI18nProvider
-              initialLocale={initialLocale}
-              initialMessages={initialMessages}
+        <OneVidThemeScript />
+        <OneVidThemeProvider>
+          <ChristmasModeProvider>
+            <ChristmasLights />
+            {process.env.NODE_ENV === "development" && <ReactScan />}
+            <GlimmProvider
+              brightness={0.9}
+              palette="azure"
+              sweepMs={1000}
+              waveAmount={0.8}
             >
-              <NuqsAdapter>
-                <LoginPromptProvider>
-                  {children}
-                  <CookieConsent />
-                  <OfflineIndicator />
-                </LoginPromptProvider>
-              </NuqsAdapter>
-              <ServiceWorkerRegistrar />
-              <AuthCacheGuard />
-            </OnevidI18nProvider>
-            <SearchRestoreScript />
-            <Toaster position="bottom-center" />
-          </GlimmProvider>
-        </ChristmasModeProvider>
+              <InterceptLinks />
+              <DpadNavigation />
+              <OnevidI18nProvider
+                initialLocale={initialLocale}
+                initialMessages={initialMessages}
+              >
+                <NuqsAdapter>
+                  <LoginPromptProvider>
+                    {children}
+                    <CookieConsent />
+                    <OfflineIndicator />
+                  </LoginPromptProvider>
+                </NuqsAdapter>
+                <ServiceWorkerRegistrar />
+                <AuthCacheGuard />
+              </OnevidI18nProvider>
+              <SearchRestoreScript />
+              <Toaster position="bottom-center" />
+            </GlimmProvider>
+          </ChristmasModeProvider>
+        </OneVidThemeProvider>
       </body>
     </html>
   );

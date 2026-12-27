@@ -10,7 +10,7 @@ import { desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { type ReactNode, Suspense } from "react";
-import { HomeFeedSkeleton, LiveTvSkeleton, LibrarySkeleton } from "@/app/home/skeletons";
+import { LiveTvSkeleton, LibrarySkeleton } from "@/app/home/skeletons";
 import { LoginDialog } from "@/components/login-dialog";
 import { SetupStepperLazy as SetupStepper } from "@/components/setup-stepper-lazy";
 import { FeedRow } from "@/components/stream/feed-row";
@@ -58,6 +58,7 @@ import {
   resolveHero,
 } from "@/lib/onevid-feed-sections";
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
+import { ONEVID_WIDE_PAGE_SHELL_CLASS } from "@/lib/onevid-shell";
 import {
   profileSessionVerified,
 } from "@/lib/onevid-profile";
@@ -179,9 +180,7 @@ export default async function OneVidPage({
             <LiveTvSkeleton />
           ) : params.surface === "library" ? (
             <LibrarySkeleton />
-          ) : (
-            <HomeFeedSkeleton />
-          )
+          ) : null
         }
       >
         <OneVidContent
@@ -389,7 +388,7 @@ async function OneVidContent({
   // Live TV is independent of the TMDB catalog and streaming addons.
   if (params.surface === "live") {
     return (
-      <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6">
+      <main className={`${ONEVID_WIDE_PAGE_SHELL_CLASS} mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6`}>
         <LiveTvSurface headerProps={headerProps} />
       </main>
     );
@@ -398,7 +397,7 @@ async function OneVidContent({
   // Biblioteca: favoritos y "Ver después" del perfil activo, sin catálogo.
   if (params.surface === "library") {
     return (
-      <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6">
+      <main className={`${ONEVID_WIDE_PAGE_SHELL_CLASS} mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6`}>
         <LibrarySurface headerProps={headerProps} />
       </main>
     );
@@ -411,7 +410,7 @@ async function OneVidContent({
     // catálogo no está disponible, se le dice sin ofrecerle el stepper.
     if (isGuest) {
       return (
-        <main className="mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
+        <main className={`${ONEVID_WIDE_PAGE_SHELL_CLASS} mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6`}>
           <OneVidHeader {...headerProps} />
           <section className="mt-8 rounded-xl bg-background p-8">
             <Empty className="min-h-0 border-0 p-0">
@@ -431,7 +430,7 @@ async function OneVidContent({
       );
     }
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
+      <main className={`${ONEVID_WIDE_PAGE_SHELL_CLASS} mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6`}>
         <OneVidHeader {...headerProps} />
         <section className="mt-8 rounded-xl bg-background p-8">
           <Empty className="min-h-0 border-0 p-0">
@@ -679,7 +678,7 @@ async function OneVidContent({
 
   if (loadError === "auth") {
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
+      <main className={`${ONEVID_WIDE_PAGE_SHELL_CLASS} mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6`}>
         <OneVidHeader {...headerProps} />
         <section className="mt-8 rounded-xl bg-background p-8">
           <Empty className="min-h-0 border-0 p-0">
@@ -709,7 +708,7 @@ async function OneVidContent({
 
   if (loadError === "network") {
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
+      <main className={`${ONEVID_WIDE_PAGE_SHELL_CLASS} mx-auto flex min-h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6`}>
         <OneVidHeader {...headerProps} />
         <section className="mt-8 rounded-xl bg-background p-8">
           <Empty className="min-h-0 border-0 p-0">
@@ -727,7 +726,7 @@ async function OneVidContent({
   }
 
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6">
+    <main className={`${ONEVID_WIDE_PAGE_SHELL_CLASS} mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6`}>
       <OneVidPageClient
         addons={addons}
         discoverRows={discoverRows}

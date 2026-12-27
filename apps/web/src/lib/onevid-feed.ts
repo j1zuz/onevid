@@ -79,7 +79,7 @@ const FEED_MAX_ID_LENGTH = 200;
  * horizontal (`POSTER_ROW_CLASS`, ver poster-card.tsx): entra alrededor de una
  * tarjeta y media en móvil y el resto se descubre deslizando o con "Ver todo".
  */
-export const FEED_ROW_ITEM_LIMIT = 4;
+export const FEED_ROW_ITEM_LIMIT = 5;
 
 export function getCatalogOptions(): CatalogOption[] {
   return [

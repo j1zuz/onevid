@@ -304,5 +304,12 @@
   "Estadísticas": "Statistics",
   "Cambiar PIN del perfil": "Change profile PIN",
   "PIN del perfil (opcional)": "Profile PIN (optional)",
-  "PIN de 4 dígitos que bloquea el perfil.": "4-digit PIN that locks the profile."
+  "PIN de 4 dígitos que bloquea el perfil.": "4-digit PIN that locks the profile.",
+  "Tema": "Theme",
+  "Oscuro": "Dark",
+  "Blur": "Blur",
+  "Fondo liso": "Solid background",
+  "Fondo desenfocado": "Blurred background",
+  "Elige cómo se ve Onevid en este dispositivo.": "Choose how Onevid looks on this device.",
+  "Apariencia": "Appearance"
 }

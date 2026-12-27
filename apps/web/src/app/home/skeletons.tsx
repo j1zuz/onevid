@@ -3,6 +3,10 @@ import { LiveTvGuideSkeleton } from "@/components/stream/live-tv-guide-skeleton"
 import { LibraryGridSkeleton } from "@/components/stream/library-skeleton";
 import { HEADER_BOTTOM_CORNERS_CLASS } from "@/lib/header-frame-classes";
 import {
+  ONEVID_HEADER_CLASS,
+  ONEVID_WIDE_PAGE_SHELL_CLASS,
+} from "@/lib/onevid-shell";
+import {
   POSTER_ROW_CLASS,
   POSTER_ROW_ITEM_CLASS,
 } from "@/lib/poster-row-classes";
@@ -10,7 +14,7 @@ import { getServerT } from "@/lib/server-t";
 
 function HeaderSkeleton() {
   return (
-    <header className={`-mx-4 mb-6 md:-mx-6 sticky top-0 z-20 flex flex-wrap items-center gap-3 bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 sm:flex-nowrap md:px-6 ${HEADER_BOTTOM_CORNERS_CLASS}`}>
+    <header className={`${ONEVID_HEADER_CLASS} -mx-4 mb-6 md:-mx-6 sticky top-0 z-20 flex flex-wrap items-center gap-3 bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 sm:flex-nowrap md:px-6 ${HEADER_BOTTOM_CORNERS_CLASS}`}>
       <div className="flex shrink-0 items-center gap-3">
         <Skeleton className="size-8 rounded-md" />
         {/* Pestañas: en escritorio van en la misma fila que el logo. */}
@@ -52,7 +56,7 @@ function HeaderSkeleton() {
  */
 export function HomeFeedSkeleton() {
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
+    <main className={`${ONEVID_WIDE_PAGE_SHELL_CLASS} mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6`}>
       <HeaderSkeleton />
 
       <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-8 overflow-hidden py-4">
@@ -76,7 +80,7 @@ export function HomeFeedSkeleton() {
 export async function LiveTvSkeleton() {
   const { t } = await getServerT();
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6">
+    <main className={`${ONEVID_WIDE_PAGE_SHELL_CLASS} mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6`}>
       <HeaderSkeleton />
       <div className="relative min-h-0 flex-1">
         <div className="no-scrollbar flex h-full flex-col gap-8 overflow-y-auto">
@@ -103,7 +107,7 @@ export async function LiveTvSkeleton() {
 export async function LibrarySkeleton() {
   const { t } = await getServerT();
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6">
+    <main className={`${ONEVID_WIDE_PAGE_SHELL_CLASS} mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col border-border border-x border-solid bg-background px-4 pt-0 pb-0 md:px-6`}>
       <HeaderSkeleton />
       <div className="relative min-h-0 flex-1">
         <div className="no-scrollbar flex h-full flex-col gap-8 overflow-y-auto">

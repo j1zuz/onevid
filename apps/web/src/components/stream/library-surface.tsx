@@ -38,7 +38,7 @@ type HeaderProps = Omit<ComponentProps<typeof OneVidHeader>, "surface">;
 type SavedKind = "favorites" | "watchlist";
 
 /**
- * La biblioteca muestra dos filas de pósters por sección (4 por fila en
+ * La biblioteca muestra dos filas de pósters por sección (5 por fila en
  * escritorio). "Ver todo" solo aparece cuando hay más que eso.
  */
 const LIBRARY_PREVIEW_LIMIT = FEED_ROW_ITEM_LIMIT * 2;

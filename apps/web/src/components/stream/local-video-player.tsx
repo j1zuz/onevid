@@ -2,8 +2,20 @@
 
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@workspace/ui/components/tooltip";
 import { cn } from "@workspace/ui/lib/utils";
-import { FilmIcon, GlobeIcon, RotateCcwIcon, SplinePointer } from "lucide-react";
+import {
+  CircleHelpIcon,
+  FilmIcon,
+  GlobeIcon,
+  RotateCcwIcon,
+  SplinePointer,
+} from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { type MediaBunnyState, useMediaBunny } from "@/hooks/use-mediabunny";
@@ -11,6 +23,17 @@ import type { MimeType } from "@/types/stream";
 import { getMimeType, needsMediaBunny } from "@/utils/stream-codec";
 
 const HTTP_URL = /^https?:\/\//i;
+
+// Video de demostración para la portada (`/`), servido desde Wikimedia
+// Commons. Es CC BY 4.0: la atribución visible en LocalPlayerStage es
+// obligatoria (autor, enlace a la fuente y a la licencia).
+const DEMO_VIDEO = {
+  src: "https://upload.wikimedia.org/wikipedia/commons/3/38/WING_IT%21_-_Blender_Open_Movie-full_movie.webm",
+  fileName: "WING IT!.webm",
+  sourceUrl:
+    "https://commons.wikimedia.org/wiki/File:WING_IT!_-_Blender_Open_Movie-full_movie.webm",
+  licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+} as const;
 
 // El reproductor (video.js + hls.js) solo se monta cuando ya hay una fuente
 // elegida, así que se carga bajo demanda: fuera del JS inicial de "/", el modo
@@ -76,12 +99,14 @@ function ProgressRing({ progress, size }: { progress: number; size: number }) {
  */
 function LocalPlayerStage({
   fileName,
+  isDemo = false,
   mediaBunny,
   mimeType,
   onReset,
   src,
 }: {
   fileName: string;
+  isDemo?: boolean;
   mediaBunny: MediaBunnyState;
   mimeType: MimeType;
   onReset: () => void;
@@ -121,7 +146,7 @@ function LocalPlayerStage({
               controls={false}
               mimeType={activeMime}
               playsInline={true}
-              preload="auto"
+              preload={isDemo ? "metadata" : "auto"}
               src={activeSrc}
               ttffProperties={{ content_type: "local" }}
             />
@@ -152,6 +177,51 @@ function LocalPlayerStage({
         <span className="flex min-w-0 items-center gap-2 text-muted-foreground text-xs">
           <FilmIcon className="size-3.5 shrink-0" />
           <span className="truncate">{fileName}</span>
+          {isDemo ? (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger
+                  aria-label="Créditos del video de demostración"
+                  className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                  type="button"
+                >
+                  <CircleHelpIcon aria-hidden="true" className="size-4" />
+                </TooltipTrigger>
+                <TooltipContent
+                  align="start"
+                  className="max-w-sm text-left"
+                  side="bottom"
+                >
+                  <span className="block space-y-1">
+                    <span className="block font-medium">WING IT!</span>{" "}
+                    <span className="block opacity-90">
+                      Por Blender Studio / Blender Foundation
+                    </span>{" "}
+                    <span className="block opacity-90">
+                      Licencia{" "}
+                      <a
+                        className="whitespace-nowrap underline underline-offset-2"
+                        href={DEMO_VIDEO.licenseUrl}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        CC BY 4.0
+                      </a>{" "}
+                      ·{" "}
+                      <a
+                        className="whitespace-nowrap underline underline-offset-2"
+                        href={DEMO_VIDEO.sourceUrl}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        Ver fuente en Wikimedia Commons
+                      </a>
+                    </span>
+                  </span>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          ) : null}
         </span>
         <Button onClick={onReset} size="lg" variant="outline">
           <RotateCcwIcon className="size-3" />
@@ -170,12 +240,15 @@ function LocalPlayerStage({
  */
 export function LocalVideoPlayer() {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [src, setSrc] = useState<string | null>(null);
+  const [src, setSrc] = useState<string | null>(DEMO_VIDEO.src);
+  const [isDemo, setIsDemo] = useState(true);
   // Archivo local original (si lo hay): se pasa a MediaBunny como `BlobSource`
   // (acceso aleatorio) en vez de re-descargar el blob URL como stream.
   const [file, setFile] = useState<File | null>(null);
-  const [mimeType, setMimeType] = useState<MimeType>("video/mp4");
-  const [fileName, setFileName] = useState("");
+  const [mimeType, setMimeType] = useState<MimeType>(
+    getMimeType(DEMO_VIDEO.src)
+  );
+  const [fileName, setFileName] = useState<string>(DEMO_VIDEO.fileName);
   const [dragging, setDragging] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const [error, setError] = useState("");
@@ -207,6 +280,7 @@ export function LocalVideoPlayer() {
     }
     setError("");
     setFile(file);
+    setIsDemo(false);
     setSrc(URL.createObjectURL(file));
     setMimeType(getMimeType(file.name));
     setFileName(file.name);
@@ -229,6 +303,7 @@ export function LocalVideoPlayer() {
       // si no se puede parsear, usamos la URL completa como nombre.
     }
     setFile(null);
+    setIsDemo(false);
     setSrc(url);
     setMimeType(getMimeType(name));
     setFileName(name);
@@ -237,6 +312,7 @@ export function LocalVideoPlayer() {
   function handleReset() {
     setSrc(null);
     setFile(null);
+    setIsDemo(false);
     setMimeType("video/mp4");
     setFileName("");
     setUrlInput("");
@@ -250,6 +326,7 @@ export function LocalVideoPlayer() {
     return (
       <LocalPlayerStage
         fileName={fileName}
+        isDemo={isDemo}
         mediaBunny={mediaBunny}
         mimeType={mimeType}
         onReset={handleReset}

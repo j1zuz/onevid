@@ -16,6 +16,7 @@ import type { OneVidAddonSummary } from "@/components/stepper-onevid";
 import { ContinueWatchingRow } from "@/components/stream/continue-watching-row";
 import { GuestLoginPrompt } from "@/components/stream/guest-login-prompt";
 import { HeroCarousel } from "@/components/stream/hero-carousel";
+import { useAmbientHeroRegion } from "@/components/onevid-theme";
 import { OneVidHeader } from "@/components/stream/onevid-header";
 import { ScrollTopFade } from "@/components/stream/scroll-top-fade";
 import type { DebridStatus } from "@/lib/debrid";
@@ -111,6 +112,9 @@ export function OneVidPageClient({
   const continueViewAll = searchParams.get("view") === "continuing";
   const router = useTransitionRouter();
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const heroRef = useRef<HTMLDivElement>(null);
+  const showHero = !continueViewAll && !viewAllTitle && heroItems.length > 0;
+  useAmbientHeroRegion(heroRef, showHero);
 
   const handleMovieSelect = useCallback((movie: MediaMeta) => {
     router.push(`/home/detail/${movie.type}/${encodeURIComponent(movie.id)}`);
@@ -153,7 +157,7 @@ export function OneVidPageClient({
           específico. no-scrollbar oculta la barra (sigue siendo
           scrolleable con mouse/trackpad/touch/teclado, solo sin indicador
           visual, igual que el dropdown de búsqueda del header). */}
-      <div className="relative min-h-0 flex-1">
+      <div className="relative isolate min-h-0 flex-1">
         <ScrollTopFade scrollAreaRef={scrollAreaRef} />
         {/* `data-dpad-poster-grid` va aquí, en el contenedor de TODAS las
             filas, no en cada fila: findNextFocusable (dpad-navigation.tsx)
@@ -192,7 +196,7 @@ export function OneVidPageClient({
                 // -mt-4 para acercarlo al header: cancela el padding
                 // superior del contenedor con scroll (py-4) sin tocar el
                 // espaciado del resto de las filas.
-                <div className="-mt-4">
+                <div className="-mt-4" ref={heroRef}>
                   <HeroCarousel items={heroItems} />
                 </div>
               )}

@@ -22,6 +22,9 @@ import {
 } from "@/lib/debrid";
 import { HEADER_BOTTOM_CORNERS_CLASS } from "@/lib/header-frame-classes";
 import {
+  ONEVID_PAGE_SHELL_CLASS,
+} from "@/lib/onevid-shell";
+import {
   DEFAULT_LANGUAGE,
   SUPPORTED_CODES,
   type SupportedLanguage,
@@ -163,7 +166,7 @@ export default async function AccountPage({
       initialActiveProfileId={activeProfileId}
       initialProfiles={profiles}
     >
-      <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-1 flex-col border-border border-x border-solid bg-background px-4 md:px-6">
+      <main className={`${ONEVID_PAGE_SHELL_CLASS} mx-auto flex min-h-dvh w-full max-w-2xl flex-1 flex-col border-border border-x border-solid bg-background px-4 md:px-6`}>
         {/* Mismo header que /home pero sin buscador: acá no hay catálogo que
             buscar, solo logo (vuelve a /home) + el dropdown del avatar.
             -mx-4 md:-mx-6 cancela el padding de `main` para que el borde

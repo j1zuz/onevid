@@ -34,6 +34,10 @@ import { useOptionalOneVidProfiles } from "@/components/stream/onevid-profile-co
 import { PosterCard } from "@/components/stream/poster-card";
 import { WatchProvidersNotice } from "@/components/watch-providers-notice";
 import { useWatchState } from "@/hooks/use-watch-state";
+import {
+  useAmbientHeroRegion,
+  useSetAmbientImage,
+} from "@/components/onevid-theme";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 import { getTmdbLogo } from "@/lib/tmdb-logo-client";
 import { tmdbImage, type MediaMeta } from "@/lib/tmdb";
@@ -271,6 +275,14 @@ function MovieDialogContent({
   // read the context tolerantly and fall back to no active profile there.
   const activeProfileId = useOptionalOneVidProfiles()?.activeProfileId ?? null;
   const watchState = useWatchState(activeProfileId);
+  // En la página de detalle, el tema Blur usa el backdrop de la ficha detrás.
+  useSetAmbientImage(
+    pageMode && movie.background
+      ? tmdbImage(movie.background, "original")
+      : null
+  );
+  const heroBackdropRef = useRef<HTMLElement | null>(null);
+  useAmbientHeroRegion(heroBackdropRef, pageMode);
   // Sin sesión no hay perfil: las acciones de cuenta abren el diálogo de login
   // encima de la ficha (sin perder el contexto ni recargar la página).
   const openLogin = useLoginPrompt();
@@ -811,10 +823,11 @@ function MovieDialogContent({
       {pageMode && (
         <div className="-mt-4">
           <section
+            ref={heroBackdropRef}
             // Igual que el hero de /home: en móvil el póster va en vertical
             // (4:5) y sin logo/descripción duplicados; el backdrop 21:9 se
             // mantiene en escritorio.
-            className="relative mb-2 w-full overflow-hidden rounded-(--radius) border border-border/70 bg-muted transition-[filter] duration-200 hover:brightness-125 md:aspect-21/9 md:min-h-96"
+            className="onevid-hero relative mb-2 w-full overflow-hidden rounded-(--radius) border border-border/70 bg-muted transition-[filter] duration-200 hover:brightness-125 md:aspect-21/9 md:min-h-96"
           >
             <div className="relative aspect-4/5 w-full md:absolute md:inset-0 md:aspect-auto md:h-full">
               <picture>
@@ -1257,7 +1270,7 @@ function MovieDialogContent({
                           <Skeleton className="h-5 w-44 rounded-md" />
                           <Skeleton className="h-8 w-44 rounded-md" />
                         </div>
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+                        <div className="onevid-grid-5 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
                           {["a", "b", "c", "d", "e", "f", "g", "h"].map(
                             (key) => (
                               <div
@@ -1373,7 +1386,7 @@ function MovieDialogContent({
                             axis={pageMode ? "xy" : "y"}
                             className={cn(
                               pageMode
-                                ? "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4"
+                                ? "onevid-grid-5 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4"
                                 : "space-y-2"
                             )}
                             highlightClassName="rounded-(--radius) bg-foreground/10"
@@ -1558,7 +1571,7 @@ function MovieDialogContent({
                 <h2 className="font-semibold text-lg">{t("Relacionadas")}</h2>
                 <FluidHoverList
                   axis="xy"
-                  className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4"
+                  className="onevid-grid-5 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4"
                   highlightClassName="rounded-(--radius)"
                 >
                   {movie.related.map((related, index) => (

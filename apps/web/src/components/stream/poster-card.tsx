@@ -23,7 +23,7 @@ interface PosterCardProps {
  * la fila del inicio, que deja una tarjeta grande por fila).
  */
 export const VIEW_ALL_GRID_CLASS =
-  "grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4";
+  "onevid-grid-5 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4";
 
 /**
  * Fila horizontal del inicio (estilo carrusel): las tarjetas van una al lado de

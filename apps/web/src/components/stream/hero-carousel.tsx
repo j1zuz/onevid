@@ -4,6 +4,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import { AppLink } from "@/components/app-link";
 import { PlayIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useSetAmbientImage } from "@/components/onevid-theme";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 import { getTmdbLogo } from "@/lib/tmdb-logo-client";
 import { tmdbImage, type MediaMeta } from "@/lib/tmdb";
@@ -39,6 +40,12 @@ export function HeroCarousel({ items }: { items: MediaMeta[] }) {
 
   const active = items[index];
   const activeKey = active ? `${active.type}:${active.id}` : null;
+  // El tema Blur desenfoca el arte del slide activo detrás de toda la app.
+  useSetAmbientImage(
+    active
+      ? tmdbImage(active.background ?? active.poster, HERO_IMAGE_SIZE)
+      : null
+  );
 
   const pauseAfterInteraction = () => {
     // Ref síncrono: aunque el timer del carrusel ya esté en la cola, no avanza
@@ -157,7 +164,7 @@ export function HeroCarousel({ items }: { items: MediaMeta[] }) {
       // nunca quede en 0 de alto si el aspect-ratio no llega a calcularse
       // dentro del contenedor flex-col que la envuelve. En móvil no hay
       // aspect-ratio en la sección: el alto lo marca el póster.
-      className="relative mb-2 w-full overflow-hidden rounded-(--radius) border border-border/70 bg-muted/40"
+      className="onevid-hero relative mb-2 w-full overflow-hidden rounded-(--radius) border border-border/70 bg-muted/40"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onPointerDown={pauseAfterInteraction}
