@@ -142,7 +142,7 @@ export function OneVidProfileSwitcher() {
           aria-label={t("Perfil")}
           className={cn(
             buttonVariants({ variant: "outline", size: "icon" }),
-            "overflow-hidden rounded-full p-0"
+            "onevid-glass overflow-hidden rounded-full p-0"
           )}
           data-dpad-focusable
           data-dpad-primary

@@ -15,4 +15,4 @@ export const POSTER_ROW_CLASS =
 
 /** Ancho fijo de cada tarjeta dentro de la fila horizontal. */
 export const POSTER_ROW_ITEM_CLASS =
-  "w-64 shrink-0 snap-start sm:w-72";
+  "onevid-row-item w-64 shrink-0 snap-start sm:w-72";

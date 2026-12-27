@@ -29,6 +29,7 @@ import {
   SEARCH_STORAGE_KEY,
 } from "@/lib/search-storage";
 import { HEADER_BOTTOM_CORNERS_CLASS } from "@/lib/header-frame-classes";
+import { ONEVID_HEADER_CLASS } from "@/lib/onevid-shell";
 import { useTranslation } from "@/lib/onevid-i18n-context";
 import type { FeedSurface, OneVidFeedRow } from "@/lib/onevid-feed";
 import { tmdbImage, type MediaMeta } from "@/lib/tmdb";
@@ -378,6 +379,7 @@ export function OneVidHeader({
   return (
     <section
       className={cn(
+        ONEVID_HEADER_CLASS,
         "sticky top-0 z-20 -mx-4 mb-6 flex flex-wrap items-center gap-3 bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80 sm:flex-nowrap md:-mx-6 md:px-6",
         HEADER_BOTTOM_CORNERS_CLASS
       )}
@@ -426,7 +428,7 @@ export function OneVidHeader({
               className={cn(
                 "shrink-0 whitespace-nowrap rounded-full border border-transparent px-2 py-1 font-medium text-xs transition-colors sm:px-3 sm:text-sm",
                 surface === tab.surface
-                  ? "bg-muted text-foreground"
+                  ? "onevid-glass bg-muted text-foreground"
                   : "text-muted-foreground hover:text-foreground"
               )}
               data-dpad-focusable
@@ -449,7 +451,7 @@ export function OneVidHeader({
         {!mobileSearchOpen && (
           <Button
             aria-label={t("Buscar")}
-            className="text-muted-foreground hover:text-foreground md:hidden"
+            className="onevid-glass text-muted-foreground hover:text-foreground md:hidden"
             data-dpad-focusable
             data-dpad-primary
             onClick={() => setMobileSearchOpen(true)}
@@ -477,7 +479,7 @@ export function OneVidHeader({
                 <ScanSearchIcon className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   className={cn(
-                    "w-full pl-9",
+                    "onevid-glass w-full pl-9",
                     hasQuery ? "pr-8" : "pr-14 max-md:pr-8"
                   )}
                   data-dpad-focusable

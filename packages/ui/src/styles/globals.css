@@ -233,3 +233,172 @@
     line-height: 1rem;
   }
 }
+
+/* ── Tema "Blur" ──────────────────────────────────────────────────────────
+   Mismo diseño y tokens; solo cambia el fondo (imagen ambiental desenfocada
+   detrás de todo) y el ancho de las superficies de contenido hasta 2xl.
+   Sin @layer a propósito para ganarle a las utilidades de Tailwind. */
+.onevid-theme-backdrop {
+  display: none;
+}
+
+.onevid-theme-backdrop-fallback {
+  background:
+    radial-gradient(55% 65% at 18% 12%, oklch(0.48 0.2 258) 0%, transparent 62%),
+    radial-gradient(48% 58% at 84% 16%, oklch(0.46 0.12 178) 0%, transparent 64%),
+    radial-gradient(42% 52% at 58% 34%, oklch(0.42 0.19 300) 0%, transparent 72%),
+    oklch(0.145 0 0);
+}
+
+html[data-onevid-theme="blur"] body {
+  background-color: transparent;
+}
+
+html[data-onevid-theme="blur"] .onevid-theme-backdrop {
+  display: block;
+  bottom: auto;
+  height: var(--onevid-ambient-height, 0px);
+  transform: translate3d(
+    0,
+    calc(-1 * var(--onevid-ambient-scroll, 0px)),
+    0
+  );
+  will-change: transform;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - 9rem),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - 9rem),
+    transparent 100%
+  );
+}
+
+html[data-onevid-theme="blur"] .onevid-page-shell {
+  background-color: transparent;
+  border-color: var(--border);
+}
+
+html[data-onevid-theme="blur"] .onevid-wide-shell {
+  max-width: 96rem;
+}
+
+html[data-onevid-theme="blur"] .onevid-header {
+  /* Sin blur ni tinte propio: deja ver el mismo backdrop desenfocado que
+     está detrás del hero. */
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* En los dos temas el contenido va más pegado a los bordes laterales del
+   shell (8px) y el header es más compacto arriba/abajo, igual que en Blur:
+   hero, filas y contenido del header alineados. */
+.onevid-wide-shell,
+.onevid-landing-shell {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.onevid-wide-shell .onevid-header,
+.onevid-landing-shell > header {
+  margin-bottom: 0.5rem;
+  margin-left: -0.5rem;
+  margin-right: -0.5rem;
+  padding-top: 0.5rem;
+  padding-right: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 0.5rem;
+}
+
+.onevid-landing-shell > main {
+  padding-top: 0;
+}
+
+@media (max-width: 639px) {
+  .onevid-wide-shell .onevid-header nav {
+    margin-left: -0.5rem;
+    margin-right: -0.5rem;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+    width: calc(100% + 1rem);
+  }
+}
+
+/* El resaltado fluido debe quedar por encima de los items (que tienen z-10)
+   para que también se vea en las cards del feed y no solo en las pestañas. */
+[data-slot="fluid-hover-highlight"] {
+  z-index: 20;
+}
+
+/* En el header las pestañas no llevan sombra oscura: el fluid hover sigue
+   activo en los dos temas, solo sin box-shadow. */
+.onevid-header nav [data-dpad-focusable]:hover,
+.onevid-header nav [data-dpad-focusable][data-dpad-active="true"] {
+  box-shadow: none;
+}
+
+.onevid-hero {
+  border-color: var(--border);
+}
+
+/* En el tema por defecto se conservan las 4 tarjetas visibles de siempre;
+   la quinta queda oculta pero con caja de layout para que la medición del
+   FluidHover no se rompa (un display:none deja isMeasured en false). */
+html:not([data-onevid-theme="blur"])
+  .onevid-row-item:nth-child(n + 5 of .onevid-row-item) {
+  position: absolute;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (min-width: 1280px) {
+  /* En Blur el detalle también muestra 5 tarjetas por fila (episodios y
+     relacionadas). */
+  html[data-onevid-theme="blur"] .onevid-wide-shell .onevid-grid-5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  /* 5 tarjetas visibles por fila (5 anchos + 4 gaps de 1rem). */
+  html[data-onevid-theme="blur"] .onevid-wide-shell .onevid-row-item {
+    width: calc((100% - 4rem) / 5);
+  }
+}
+
+html[data-onevid-theme="blur"] .onevid-hero {
+  /* El borde del hero va sobre la imagen (ring claro), no sobre el fondo
+     oscuro de la tarjeta: así no se ve una línea negra en slides claros. */
+  background-color: transparent;
+  border-color: transparent;
+}
+
+html[data-onevid-theme="blur"] .onevid-hero::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* Misma superficie de vidrio del DropdownMenuContent (bg-popover/70 +
+   backdrop-blur-2xl + ring) para los controles del header en Blur. */
+html[data-onevid-theme="blur"] .onevid-header .onevid-glass {
+  background-color: color-mix(in oklab, var(--popover) 70%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+  -webkit-backdrop-filter: blur(40px) saturate(150%);
+  backdrop-filter: blur(40px) saturate(150%);
+}
+
+html[data-onevid-theme="blur"] .onevid-scroll-top-fade {
+  display: none;
+}

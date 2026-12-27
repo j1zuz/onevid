@@ -3,7 +3,7 @@ import { FEED_ROW_ITEM_LIMIT } from "@/lib/onevid-feed";
 
 const ROW_CLASS =
   "no-scrollbar -mx-2 flex snap-x snap-mandatory gap-4 overflow-x-auto px-2 pb-1";
-const ITEM_CLASS = "w-64 shrink-0 snap-start sm:w-72";
+const ITEM_CLASS = "onevid-row-item w-64 shrink-0 snap-start sm:w-72";
 
 /** Esqueleto de una fila del feed (compatible con server y client). */
 export function FeedRowSkeleton() {

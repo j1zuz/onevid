@@ -7,6 +7,7 @@ import DetailLoading from "@/app/home/detail/[type]/[id]/loading";
 import { MovieDetailPage } from "@/components/explore-movie-dialog";
 import { DetailScrollContainer } from "@/components/stream/detail-scroll-container";
 import { OneVidHeader } from "@/components/stream/onevid-header";
+import { ONEVID_WIDE_PAGE_SHELL_CLASS } from "@/lib/onevid-shell";
 import {
   ACTIVE_PROFILE_COOKIE,
   OneVidProfileProvider,
@@ -169,7 +170,7 @@ async function StreamDetailContent({
   // no hace falta.
 
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col overflow-hidden border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6">
+    <main className={`${ONEVID_WIDE_PAGE_SHELL_CLASS} mx-auto flex h-dvh w-full max-w-7xl flex-1 flex-col overflow-hidden border-border border-x border-solid bg-background px-4 pt-0 pb-6 md:px-6`}>
       <OneVidProfileProvider
         initialActiveProfileId={activeProfileId}
         initialProfiles={profileRows.map(({ pinHash, ...profile }) => ({
