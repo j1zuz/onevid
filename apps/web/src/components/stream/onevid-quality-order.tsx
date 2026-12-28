@@ -120,8 +120,7 @@ export function OneVidQualityOrder({
   return (
     <div className="flex flex-col gap-3">
       <p className="text-muted-foreground text-xs leading-relaxed">
-        La primera calidad encendida es la que abre el reproductor. Apaga una
-        para que sus medios no aparezcan en la lista.
+        La primera calidad encendida es la que abre el reproductor.
       </p>
 
       <div className="flex flex-col gap-1">
