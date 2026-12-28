@@ -582,99 +582,96 @@ export function OneVidProfileManager({
             if (editingId === p.id) {
               return (
                 <li className="rounded-lg border bg-muted/30 p-5" key={p.id}>
-                  <div className="flex flex-col gap-5">
-                    {/* Tres columnas: avatar+nombre | PIN | interruptor. El
-                        PIN queda centrado en la fila, no pegado al nombre. */}
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <AvatarPicker
-                          onChange={setEditAvatar}
-                          value={editAvatar}
-                        />
+                  <div className="flex flex-col gap-4">
+                    {/* Fila 1: avatar + nombre. Debajo: PIN y perfil infantil. */}
+                    <div className="flex items-center gap-3">
+                      <AvatarPicker
+                        onChange={setEditAvatar}
+                        value={editAvatar}
+                      />
+                      <Input
+                        className="h-9 w-auto min-w-[6ch] max-w-full [field-sizing:content] px-3 text-sm"
+                        maxLength={MAX_PROFILE_NAME}
+                        onChange={(e) => setEditName(e.target.value)}
+                        value={editName}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="relative">
                         <Input
-                          className="h-9 w-auto min-w-[6ch] max-w-full [field-sizing:content] px-3 text-sm"
-                          maxLength={MAX_PROFILE_NAME}
-                          onChange={(e) => setEditName(e.target.value)}
-                          value={editName}
+                          aria-label={
+                            editHadPin
+                              ? t("Cambiar PIN del perfil")
+                              : t("PIN del perfil (opcional)")
+                          }
+                          autoComplete="off"
+                          className="h-9 w-36 pr-10 text-sm"
+                          id="edit-lock-pin"
+                          inputMode="numeric"
+                          maxLength={4}
+                          onChange={(e) => {
+                            setEditLockPin(e.target.value);
+                            setPinActionStarted(true);
+                          }}
+                          placeholder="••••"
+                          type="password"
+                          value={editLockPin}
                         />
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <TooltipProvider>
-                          <Tooltip>
-                            <TooltipTrigger
-                              aria-label={
-                                editHadPin
-                                  ? t("Cambiar PIN del perfil")
-                                  : t("PIN del perfil (opcional)")
+                        {/* Quitar el bloqueo: acción destructiva, va como
+                            candado abierto dentro del propio campo para no
+                            competir con Guardar/Cancelar. */}
+                        {editHadPin && (
+                          <button
+                            aria-label={t("Quitar bloqueo")}
+                            className="absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                            data-dpad-focusable
+                            disabled={busy}
+                            onClick={() => {
+                              if (authPin.length < 4) {
+                                setPinActionStarted(true);
+                                toast(t("Escribe el PIN de control parental"));
+                                return;
                               }
-                              className="flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                              data-dpad-focusable
-                              type="button"
-                            >
-                              <CircleHelpIcon className="size-4" />
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              {t("PIN de 4 dígitos que bloquea el perfil.")}
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                        <div className="relative">
-                          <Input
+                              handleRemoveLock(p.id);
+                            }}
+                            title={t("Quitar bloqueo")}
+                            type="button"
+                          >
+                            <UnlockIcon className="size-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger
                             aria-label={
                               editHadPin
                                 ? t("Cambiar PIN del perfil")
                                 : t("PIN del perfil (opcional)")
                             }
-                            autoComplete="off"
-                            className="h-9 w-36 pr-10 text-sm"
-                            id="edit-lock-pin"
-                            inputMode="numeric"
-                            maxLength={4}
-                            onChange={(e) => {
-                              setEditLockPin(e.target.value);
-                              setPinActionStarted(true);
-                            }}
-                            placeholder="••••"
-                            type="password"
-                            value={editLockPin}
-                          />
-                          {/* Quitar el bloqueo: acción destructiva, va como
-                              candado abierto dentro del propio campo para no
-                              competir con Guardar/Cancelar. */}
-                          {editHadPin && (
-                            <button
-                              aria-label={t("Quitar bloqueo")}
-                              className="absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-                              data-dpad-focusable
-                              disabled={busy}
-                              onClick={() => {
-                                if (authPin.length < 4) {
-                                  setPinActionStarted(true);
-                                  toast(t("Escribe el PIN de control parental"));
-                                  return;
-                                }
-                                handleRemoveLock(p.id);
-                              }}
-                              title={t("Quitar bloqueo")}
-                              type="button"
-                            >
-                              <UnlockIcon className="size-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <label
-                        className="flex shrink-0 items-center gap-2.5 text-xs"
-                        htmlFor="edit-kids"
-                      >
-                        <Switch
-                          checked={editKids}
-                          id="edit-kids"
-                          onCheckedChange={setEditKids}
-                        />
-                        {t("Perfil infantil")}
-                      </label>
+                            className="flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            data-dpad-focusable
+                            type="button"
+                          >
+                            <CircleHelpIcon className="size-4" />
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            {t("PIN de 4 dígitos que bloquea el perfil.")}
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                     </div>
+                    <label
+                      className="flex w-fit shrink-0 items-center gap-2.5 text-xs"
+                      htmlFor="edit-kids"
+                    >
+                      <Switch
+                        checked={editKids}
+                        id="edit-kids"
+                        onCheckedChange={setEditKids}
+                      />
+                      {t("Perfil infantil")}
+                    </label>
                     {managePinRequired &&
                     (pinActionStarted || editLockPin.length > 0) ? (
                       <AuthPinField

@@ -374,6 +374,16 @@ html:not([data-onevid-theme="blur"])
   }
 }
 
+@media (min-width: 1280px) {
+  /* En el tema Oscuro las 4 cards ocupan el ancho disponible con el mismo
+     margen a ambos lados (como la fila de 5 en Blur). */
+  html:not([data-onevid-theme="blur"])
+    .onevid-wide-shell
+    .onevid-row-item:nth-child(-n + 4 of .onevid-row-item) {
+    width: calc((100% - 3rem) / 4);
+  }
+}
+
 html[data-onevid-theme="blur"] .onevid-hero {
   /* El borde del hero va sobre la imagen (ring claro), no sobre el fondo
      oscuro de la tarjeta: así no se ve una línea negra en slides claros. */

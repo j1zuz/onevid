@@ -182,21 +182,20 @@ function LocalPlayerStage({
               <Tooltip>
                 <TooltipTrigger
                   aria-label="Créditos del video de demostración"
-                  className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                  className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
                   type="button"
                 >
-                  <CircleHelpIcon aria-hidden="true" className="size-4" />
+                  <CircleHelpIcon aria-hidden="true" className="size-3.5" />
                 </TooltipTrigger>
                 <TooltipContent
-                  align="start"
                   className="max-w-sm text-left"
                   side="bottom"
                 >
                   <span className="block space-y-1">
-                    <span className="block font-medium">WING IT!</span>{" "}
+                    <span className="block font-medium">WING IT!</span>
                     <span className="block opacity-90">
                       Por Blender Studio / Blender Foundation
-                    </span>{" "}
+                    </span>
                     <span className="block opacity-90">
                       Licencia{" "}
                       <a
