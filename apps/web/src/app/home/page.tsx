@@ -60,6 +60,7 @@ import {
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
 import { ONEVID_WIDE_PAGE_SHELL_CLASS } from "@/lib/onevid-shell";
 import {
+  activeProfileIsKidsForSelection,
   profileSessionVerified,
 } from "@/lib/onevid-profile";
 import { PROFILE_TOKEN_COOKIE } from "@/lib/profile-token";
@@ -150,7 +151,14 @@ export default async function OneVidPage({
     profileRows.find((profile) => profile.id === activeProfileId) ??
     profileRows[0] ??
     null;
-  const kids = activeProfileRow?.isKids === true;
+  const profileToken = cookieStore.get(PROFILE_TOKEN_COOKIE)?.value ?? null;
+  const kids = userId
+    ? await activeProfileIsKidsForSelection(
+        userId,
+        activeProfileId,
+        profileToken
+      )
+    : false;
   // La verificación se deriva del token firmado (HttpOnly), no de la cookie de
   // UI: si el token caducó o el PIN cambió, la interfaz tiene que volver a
   // pedir el PIN en vez de seguir como si el perfil estuviera verificado y

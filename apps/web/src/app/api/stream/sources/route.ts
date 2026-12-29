@@ -29,6 +29,7 @@ import {
 } from "@/lib/debrid";
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
 import { posthogServerCapture } from "@/lib/posthog-server";
+import { isKidsSafeStreamId } from "@/lib/kids-guard";
 import { checkRateLimitDb } from "@/lib/rate-limit-db";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { readRealDebridKey, readTorboxKey } from "@/lib/secret-box";
@@ -270,6 +271,17 @@ export async function POST(request: Request) {
         .where(eq(oneVidAddon.userId, session.user.id)),
       loadUserContext(session.user.id, activeProfileIdFromRequest(request)),
     ]);
+    if (kids) {
+      const allowed = await isKidsSafeStreamId(
+        ctx.tmdbToken,
+        type,
+        ref.tmdbId
+      );
+      if (!allowed) {
+        return Response.json({ error: "kids_restricted" }, { status: 403 });
+      }
+    }
+
     // Un addon Onevid que solo da catálogos o subtítulos no se consulta.
     const addons = installed
       .filter(

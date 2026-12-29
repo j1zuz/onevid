@@ -93,20 +93,21 @@ export async function GET(request: NextRequest) {
   let titlesLocked = false;
   let profileId: string;
   if (requestedProfileId) {
-    const [row] = await db
-      .select({ id: oneVidProfile.id })
-      .from(oneVidProfile)
-      .where(
-        and(
-          eq(oneVidProfile.id, requestedProfileId),
-          eq(oneVidProfile.userId, session.user.id)
-        )
-      )
-      .limit(1);
-    if (!row) {
+    const resolved = await resolveActiveProfile(
+      session.user.id,
+      requestedProfileId,
+      readProfileToken(request)
+    );
+    if (resolved.status === "invalid_profile") {
       return NextResponse.json({ error: "invalid_profile" }, { status: 400 });
     }
-    profileId = row.id;
+    if (resolved.status === "pin_required") {
+      return NextResponse.json({ error: "pin_required" }, { status: 403 });
+    }
+    if (resolved.status !== "ok") {
+      return NextResponse.json({ error: "no_profile" }, { status: 409 });
+    }
+    profileId = resolved.profile.id;
   } else {
     const resolved = await resolveActiveProfile(
       session.user.id,

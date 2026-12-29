@@ -31,44 +31,50 @@ const V2_INFO = "onevid:debrid-key:v2";
 let cachedKeyV2: Buffer | null | undefined;
 let cachedKeyV1: Buffer | null | undefined;
 
+function availableSecret(raw: string | undefined): string {
+  return raw && raw.length >= MIN_SECRET_LENGTH ? raw : "";
+}
+
 function dedicatedSecret(): string {
-  const raw = process.env.ONEVID_SECRET_KEY ?? "";
-  return raw.length >= MIN_SECRET_LENGTH ? raw : "";
+  return availableSecret(process.env.ONEVID_SECRET_KEY);
 }
 
 function legacySecret(): string {
-  const raw =
-    process.env.ONEVID_SECRET_KEY ??
-    process.env.BETTER_AUTH_SECRET ??
-    process.env.AUTH_SECRET ??
-    "";
-  return raw.length >= MIN_SECRET_LENGTH ? raw : "";
+  return (
+    dedicatedSecret() ||
+    availableSecret(process.env.BETTER_AUTH_SECRET) ||
+    availableSecret(process.env.AUTH_SECRET)
+  );
+}
+
+function deriveV2(raw: string): Buffer | null {
+  return raw
+    ? Buffer.from(
+        hkdfSync(
+          "sha256",
+          Buffer.from(raw, "utf8"),
+          Buffer.alloc(0),
+          Buffer.from(V2_INFO, "utf8"),
+          32
+        )
+      )
+    : null;
+}
+
+function deriveV1(raw: string): Buffer | null {
+  return raw ? createHash("sha256").update(raw, "utf8").digest() : null;
 }
 
 function keyV2(): Buffer | null {
   if (cachedKeyV2 === undefined) {
-    const raw = dedicatedSecret();
-    cachedKeyV2 = raw
-      ? Buffer.from(
-          hkdfSync(
-            "sha256",
-            Buffer.from(raw, "utf8"),
-            Buffer.alloc(0),
-            Buffer.from(V2_INFO, "utf8"),
-            32
-          )
-        )
-      : null;
+    cachedKeyV2 = deriveV2(dedicatedSecret());
   }
   return cachedKeyV2;
 }
 
 function keyV1(): Buffer | null {
   if (cachedKeyV1 === undefined) {
-    const raw = legacySecret();
-    cachedKeyV1 = raw
-      ? createHash("sha256").update(raw, "utf8").digest()
-      : null;
+    cachedKeyV1 = deriveV1(legacySecret());
   }
   return cachedKeyV1;
 }

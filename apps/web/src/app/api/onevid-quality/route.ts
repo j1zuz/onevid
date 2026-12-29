@@ -4,6 +4,8 @@ import { auth } from "@/lib/auth";
 import { oneVid, oneVidProfile } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
 import { posthogServerCapture } from "@/lib/posthog-server";
+import { profileSessionVerified } from "@/lib/onevid-profile";
+import { readProfileToken } from "@/lib/profile-token";
 import {
   normalizeQualityPref,
   type QualityPref,
@@ -56,7 +58,9 @@ function parseQualityPref(raw: unknown): QualityPref[] | null {
 async function resolveTargetProfile(
   request: Request,
   userId: string
-): Promise<{ id: string; order: QualityPref[] | null } | null | "invalid"> {
+): Promise<
+  { id: string; order: QualityPref[] | null } | null | "invalid" | "pin_required"
+> {
   const profileId = request.headers.get("x-profile-id")?.trim();
   if (!profileId) {
     return null;
@@ -65,6 +69,7 @@ async function resolveTargetProfile(
     .select({
       id: oneVidProfile.id,
       order: oneVidProfile.streamQualityOrder,
+      pinHash: oneVidProfile.pinHash,
     })
     .from(oneVidProfile)
     .where(
@@ -76,6 +81,14 @@ async function resolveTargetProfile(
     .limit(1);
   if (!row) {
     return "invalid";
+  }
+  if (
+    !profileSessionVerified(readProfileToken(request), userId, {
+      id: row.id,
+      pinHash: row.pinHash,
+    })
+  ) {
+    return "pin_required";
   }
   return { id: row.id, order: row.order ?? null };
 }
@@ -90,6 +103,9 @@ export async function GET(request: Request) {
   const target = await resolveTargetProfile(request, session.user.id);
   if (target === "invalid") {
     return Response.json({ error: "invalid_profile" }, { status: 400 });
+  }
+  if (target === "pin_required") {
+    return Response.json({ error: "pin_required" }, { status: 403 });
   }
 
   if (target) {
@@ -137,6 +153,9 @@ export async function PUT(request: Request) {
   const target = await resolveTargetProfile(request, session.user.id);
   if (target === "invalid") {
     return Response.json({ error: "invalid_profile" }, { status: 400 });
+  }
+  if (target === "pin_required") {
+    return Response.json({ error: "pin_required" }, { status: 403 });
   }
 
   if (target) {
