@@ -17,7 +17,10 @@ import { auth } from "@/lib/auth";
 import { oneVidProfile } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
 import { listLiveTvSources } from "@/lib/live-tv-server";
-import { profileSessionVerified } from "@/lib/onevid-profile";
+import {
+  activeProfileIsKidsForSelection,
+  profileSessionVerified,
+} from "@/lib/onevid-profile";
 import { PROFILE_TOKEN_COOKIE } from "@/lib/profile-token";
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
 import { getServerT } from "@/lib/server-t";
@@ -137,7 +140,13 @@ async function StreamDetailContent({
     profileRows.find((profile) => profile.id === activeProfileId) ??
     profileRows[0] ??
     null;
-  const kids = activeProfileRow?.isKids === true;
+  const kids = userId
+    ? await activeProfileIsKidsForSelection(
+        userId,
+        activeProfileId,
+        detailCookies.get(PROFILE_TOKEN_COOKIE)?.value ?? null
+      )
+    : false;
 
   if (!meta) {
     redirect("/home");

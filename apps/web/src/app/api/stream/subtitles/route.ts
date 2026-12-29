@@ -14,6 +14,7 @@ import { activeProfileIsKids } from "@/lib/onevid-profile";
 import { oneVidAddon } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
 import { getTmdbReadToken } from "@/lib/onevid-tmdb";
+import { isKidsSafeStreamId } from "@/lib/kids-guard";
 import { checkRateLimitDb } from "@/lib/rate-limit-db";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { buildSubtitleProxyUrl } from "@/lib/subtitle-proxy";
@@ -157,6 +158,18 @@ export async function POST(request: Request) {
     const ref = parseRef(id, type);
     if (!ref) {
       return Response.json({ error: "Unsupported id format" }, { status: 400 });
+    }
+
+    if (kids) {
+      const tmdbToken = getTmdbReadToken();
+      const allowed = await isKidsSafeStreamId(
+        tmdbToken,
+        type,
+        ref.tmdbId ?? ref.imdbId ?? ""
+      );
+      if (!allowed) {
+        return Response.json({ error: "kids_restricted" }, { status: 403 });
+      }
     }
 
     const rows = await db

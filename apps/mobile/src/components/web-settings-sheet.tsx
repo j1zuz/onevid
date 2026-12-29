@@ -38,6 +38,12 @@ export function WebSettingsSheet({
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
+    // Cada apertura arranca oculta y desde cero: si el WebView conservaba
+    // `ready` de la sesión anterior, se veía la redirección a /login antes de
+    // que el script canjeara el Bearer por la cookie.
+    setReady(false);
+    authReady.current = false;
+    setToken(null);
     void getAccessToken().then((value) => {
       if (!cancelled) setToken(value);
     });
@@ -88,7 +94,9 @@ export function WebSettingsSheet({
                   // llegar a verse.
                   if (
                     authReady.current &&
-                    event.nativeEvent.url.includes('/home/account')
+                    event.nativeEvent.url.startsWith(
+                      `${API_URL}/home/account`,
+                    )
                   ) {
                     if (revealTimer.current) clearTimeout(revealTimer.current);
                     setReady(true);
@@ -99,8 +107,20 @@ export function WebSettingsSheet({
                     authReady.current = true;
                   }
                 }}
-                originWhitelist={['https://*']}
-                source={{ uri: `${API_URL}/home/account` }}
+                onShouldStartLoadWithRequest={(request) => {
+                  // El script inyectado lleva el bearer para canjearlo por la
+                  // cookie de este origen. Nunca debe ejecutarse en otro host.
+                  try {
+                    return new URL(request.url).origin === API_ORIGIN;
+                  } catch {
+                    return false;
+                  }
+                }}
+                originWhitelist={[`${API_ORIGIN}/*`]}
+                // Ruta pública de arranque: si la cookie del WebView ya es
+                // válida redirige sola a /home/account; si no, el script canjea
+                // el Bearer y navega allí. Así nunca se pinta /login encima.
+                source={{ uri: `${API_URL}/login?next=%2Fhome%2Faccount` }}
                 style={[styles.web, { opacity: ready ? 1 : 0 }]}
               />
             ) : null}
@@ -122,6 +142,8 @@ export function WebSettingsSheet({
   );
 }
 
+const API_ORIGIN = new URL(API_URL).origin;
+
 /** Oculta el header de la web y los bordes laterales dentro de la hoja. */
 const EMBED_CSS = `
   main > section.sticky { display: none !important; }
@@ -141,6 +163,7 @@ const EMBED_CSS = `
  */
 function bootstrapScript(token: string): string {
   return `(function () {
+    if (window.location.origin !== ${JSON.stringify(API_ORIGIN)}) return;
     var css = ${JSON.stringify(EMBED_CSS)};
     function inject() {
       try {
@@ -157,21 +180,28 @@ function bootstrapScript(token: string): string {
     }
 
     try {
-      // Segunda carga (ya con cookie): avisamos y dejamos que React Native
-      // revele el WebView cuando termine de pintar.
-      if (sessionStorage.getItem('onevid.settings.boot')) {
-        document.addEventListener('DOMContentLoaded', notify);
+      // Ya estamos en la pantalla final (cookie válida o canje completado):
+      // avisamos para que React Native revele el WebView cuando pinte.
+      if (window.location.pathname.indexOf('/home/account') === 0) {
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', notify);
+        } else {
+          notify();
+        }
         return;
       }
-      sessionStorage.setItem('onevid.settings.boot', '1');
+      // Arranque en /login?next=/home/account (sin cookie): canjea el Bearer
+      // por la cookie HttpOnly del WebView y navega a la pantalla final.
       fetch('/api/auth/device/cookie', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ access_token: ${JSON.stringify(token)} })
       })
-        .catch(function () {})
-        .then(function () { location.replace('/home/account'); });
+        .then(function (res) {
+          if (res.ok) location.replace('/home/account');
+        })
+        .catch(function () {});
     } catch (e) {}
   })();`;
 }

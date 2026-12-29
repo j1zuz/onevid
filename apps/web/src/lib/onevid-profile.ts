@@ -7,7 +7,11 @@ import {
   verification,
 } from "@/lib/auth-schema";
 import { db } from "@/lib/db";
-import { verifyProfileToken } from "@/lib/profile-token";
+import {
+  readProfileToken,
+  readProfileTokenProfileId,
+  verifyProfileToken,
+} from "@/lib/profile-token";
 import type { MediaMeta } from "@/lib/tmdb";
 
 export * from "@/lib/onevid-avatars";
@@ -312,8 +316,10 @@ export async function consumePinResetCode(
 /**
  * ¿El perfil activo de esta request es infantil? Se usa para filtrar catálogo,
  * búsqueda y feed en servidor. El header es el de la app; la web manda la
- * cookie `onevid-active-profile`. Solo consulta el flag `isKids` de un perfil
- * que pertenece al usuario.
+ * cookie `onevid-active-profile`. La selección solo se acepta sin token si el
+ * perfil no tiene PIN (no hay frontera que saltar); un perfil bloqueado exige
+ * el token firmado de `/verify`. Ante una selección inválida o bloqueada sin
+ * token, se falla cerrado (modo infantil).
  */
 export function activeProfileIdFromRequest(request: Request): string | null {
   const headerId = request.headers.get("x-profile-id")?.trim();
@@ -334,33 +340,102 @@ export function activeProfileIdFromRequest(request: Request): string | null {
   }
 }
 
+async function profileIsKidsForSelection(
+  userId: string,
+  selectedProfileId: string | null | undefined,
+  token: string | null | undefined
+): Promise<boolean> {
+  if (selectedProfileId) {
+    const [row] = await db
+      .select({
+        id: oneVidProfile.id,
+        isKids: oneVidProfile.isKids,
+        pinHash: oneVidProfile.pinHash,
+      })
+      .from(oneVidProfile)
+      .where(
+        and(
+          eq(oneVidProfile.id, selectedProfileId),
+          eq(oneVidProfile.userId, userId)
+        )
+      )
+      .limit(1);
+    if (!row) {
+      // Selección inventada/caducada: no se puede asumir "no infantil".
+      return true;
+    }
+    if (!row.pinHash) {
+      // Perfil sin PIN: la selección es pública para la cuenta (no hay frontera
+      // que saltar). Se ignora cualquier token de otro perfil.
+      return row.isKids;
+    }
+    // Perfil con PIN: exige un token firmado que corresponda a ESTE perfil.
+    const tokenProfileId = readProfileTokenProfileId(token, userId);
+    if (
+      tokenProfileId === row.id &&
+      verifyProfileToken(token, userId, row.id, row.pinHash)
+    ) {
+      return row.isKids;
+    }
+    return true;
+  }
+
+  // Sin selección explícita: si hay token válido de un perfil del usuario, ese
+  // perfil es el activo; si no, se usa el primario solo si no está bloqueado.
+  const tokenProfileId = readProfileTokenProfileId(token, userId);
+  if (tokenProfileId) {
+    const [row] = await db
+      .select({
+        id: oneVidProfile.id,
+        isKids: oneVidProfile.isKids,
+        pinHash: oneVidProfile.pinHash,
+      })
+      .from(oneVidProfile)
+      .where(
+        and(
+          eq(oneVidProfile.id, tokenProfileId),
+          eq(oneVidProfile.userId, userId)
+        )
+      )
+      .limit(1);
+    if (row && verifyProfileToken(token, userId, row.id, row.pinHash ?? "")) {
+      return row.isKids;
+    }
+  }
+
+  const [first] = await db
+    .select({
+      isKids: oneVidProfile.isKids,
+      pinHash: oneVidProfile.pinHash,
+    })
+    .from(oneVidProfile)
+    .where(eq(oneVidProfile.userId, userId))
+    .orderBy(oneVidProfile.createdAt)
+    .limit(1);
+  if (!first) {
+    return false;
+  }
+  return first.pinHash ? true : first.isKids;
+}
+
 export async function activeProfileIsKids(
   userId: string,
   request: Request
 ): Promise<boolean> {
-  const profileId = activeProfileIdFromRequest(request);
-  if (!profileId) {
-    // Sin selección explícita, el provider usa el perfil primario (el más
-    // antiguo); el filtro debe usar el mismo criterio.
-    const [first] = await db
-      .select({ isKids: oneVidProfile.isKids })
-      .from(oneVidProfile)
-      .where(eq(oneVidProfile.userId, userId))
-      .orderBy(oneVidProfile.createdAt)
-      .limit(1);
-    return first?.isKids === true;
-  }
-  const [row] = await db
-    .select({ isKids: oneVidProfile.isKids })
-    .from(oneVidProfile)
-    .where(
-      and(
-        eq(oneVidProfile.id, profileId),
-        eq(oneVidProfile.userId, userId)
-      )
-    )
-    .limit(1);
-  return row?.isKids === true;
+  return profileIsKidsForSelection(
+    userId,
+    activeProfileIdFromRequest(request),
+    readProfileToken(request)
+  );
+}
+
+/** Igual que `activeProfileIsKids`, para Server Components que leen cookies. */
+export async function activeProfileIsKidsForSelection(
+  userId: string,
+  selectedProfileId: string | null | undefined,
+  token: string | null | undefined
+): Promise<boolean> {
+  return profileIsKidsForSelection(userId, selectedProfileId, token);
 }
 
 /**

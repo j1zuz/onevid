@@ -23,17 +23,21 @@ const ASS_OVERRIDE_RE = /\{\\[^}]*\}/g;
 const FONT_TAG_RE = /<\/?font[^>]*>/gi;
 const BLOCK_SEPARATOR_RE = /\n{2,}/;
 
+function deriveKey(raw: string): Buffer | null {
+  if (raw.length < 16) {
+    return null;
+  }
+  // Clave con dominio propio: no se reutiliza la de sesión ni la de cifrado.
+  return createHmac("sha256", raw).update("onevid:subtitle-proxy:v1").digest();
+}
+
 function secret(): Buffer | null {
   const raw =
     process.env.ONEVID_SECRET_KEY ??
     process.env.BETTER_AUTH_SECRET ??
     process.env.AUTH_SECRET ??
     "";
-  if (raw.length < 16) {
-    return null;
-  }
-  // Clave con dominio propio: no se reutiliza la de sesión ni la de cifrado.
-  return createHmac("sha256", raw).update("onevid:subtitle-proxy:v1").digest();
+  return deriveKey(raw);
 }
 
 function sign(userId: string, expiresAt: number, url: string): string | null {
@@ -44,6 +48,24 @@ function sign(userId: string, expiresAt: number, url: string): string | null {
   return createHmac("sha256", key)
     .update(`${userId}\n${expiresAt}\n${url}`)
     .digest("base64url");
+}
+
+function hasValidSignature(
+  userId: string,
+  expiresAt: number,
+  url: string,
+  signature: string
+): boolean {
+  const expected = sign(userId, expiresAt, url);
+  if (!expected) {
+    return false;
+  }
+  const actualBuf = Buffer.from(signature);
+  const expectedBuf = Buffer.from(expected);
+  return (
+    actualBuf.byteLength === expectedBuf.byteLength &&
+    timingSafeEqual(actualBuf, expectedBuf)
+  );
 }
 
 /**
@@ -83,16 +105,7 @@ export function readSubtitleProxyUrl(
   if (expiresAt <= now) {
     return null;
   }
-  const expected = sign(userId, expiresAt, url);
-  if (!expected) {
-    return null;
-  }
-  const actualBuf = Buffer.from(signature);
-  const expectedBuf = Buffer.from(expected);
-  return actualBuf.byteLength === expectedBuf.byteLength &&
-    timingSafeEqual(actualBuf, expectedBuf)
-    ? url
-    : null;
+  return hasValidSignature(userId, expiresAt, url, signature) ? url : null;
 }
 
 /** Texto de un archivo de subtítulos. Muchos SRT antiguos no usan UTF-8. */

@@ -16,12 +16,7 @@ const PREFIX = "v1";
 const DEFAULT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const PROFILE_TOKEN_COOKIE = "onevid-profile-token";
 
-function secret(): Buffer | null {
-  const raw =
-    process.env.ONEVID_SECRET_KEY ??
-    process.env.BETTER_AUTH_SECRET ??
-    process.env.AUTH_SECRET ??
-    "";
+function deriveKey(raw: string): Buffer | null {
   if (raw.length < 16) {
     return null;
   }
@@ -32,12 +27,34 @@ function secret(): Buffer | null {
     .digest();
 }
 
+function secret(): Buffer | null {
+  const raw =
+    process.env.ONEVID_SECRET_KEY ??
+    process.env.BETTER_AUTH_SECRET ??
+    process.env.AUTH_SECRET ??
+    "";
+  return deriveKey(raw);
+}
+
 function sign(payload: string): string | null {
   const key = secret();
   if (!key) {
     return null;
   }
   return createHmac("sha256", key).update(payload).digest("base64url");
+}
+
+function hasValidSignature(payload: string, signature: string): boolean {
+  const expected = sign(payload);
+  if (!expected) {
+    return false;
+  }
+  const actualBuf = Buffer.from(signature);
+  const expectedBuf = Buffer.from(expected);
+  return (
+    actualBuf.byteLength === expectedBuf.byteLength &&
+    timingSafeEqual(actualBuf, expectedBuf)
+  );
 }
 
 interface TokenPayload {
@@ -84,16 +101,7 @@ export function verifyProfileToken(
   if (prefix !== PREFIX || !payload || !signature) {
     return false;
   }
-  const expected = sign(payload);
-  if (!expected) {
-    return false;
-  }
-  const actualBuf = Buffer.from(signature);
-  const expectedBuf = Buffer.from(expected);
-  if (
-    actualBuf.byteLength !== expectedBuf.byteLength ||
-    !timingSafeEqual(actualBuf, expectedBuf)
-  ) {
+  if (!hasValidSignature(payload, signature)) {
     return false;
   }
   try {
@@ -109,6 +117,41 @@ export function verifyProfileToken(
     );
   } catch {
     return false;
+  }
+}
+
+/**
+ * Devuelve el `profileId` de un token con firma y vigencia válidas para el
+ * usuario, sin necesitar conocer todavía el `pinHash` del perfil. Sirve para
+ * resolver de qué perfil viene la selección antes de consultar la fila.
+ */
+export function readProfileTokenProfileId(
+  token: string | null | undefined,
+  userId: string
+): string | null {
+  if (!token) {
+    return null;
+  }
+  const [prefix, payload, signature] = token.split(".");
+  if (prefix !== PREFIX || !payload || !signature) {
+    return null;
+  }
+  if (!hasValidSignature(payload, signature)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8")
+    ) as Partial<TokenPayload>;
+    return parsed.u === userId &&
+      typeof parsed.p === "string" &&
+      parsed.p &&
+      typeof parsed.e === "number" &&
+      parsed.e > Date.now()
+      ? parsed.p
+      : null;
+  } catch {
+    return null;
   }
 }
 
