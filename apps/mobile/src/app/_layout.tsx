@@ -206,14 +206,7 @@ function RootLayout() {
       checkAppUpdate()
         .then((found) => {
           if (cancelled || !found) return;
-          router.push({
-            pathname: '/update',
-            params: {
-              version: found.version,
-              url: found.url,
-              notes: found.notes ?? '',
-            },
-          });
+          router.push('/update');
         })
         .catch(() => {
           /* sin red: se reintenta en el próximo arranque */

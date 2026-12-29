@@ -1,9 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import LibVlcPlayerModule, {
   LibVlcPlayerView,
+  type AudioTrack,
   type LibVlcPlayerViewRef,
   type MediaTracks,
-  type MediaTrack as Track,
+  type SubtitleTrack,
+  type VideoTrack,
 } from 'expo-libvlc-player';
 import { Image } from 'expo-image';
 import { NavigationBar } from 'expo-navigation-bar';
@@ -68,6 +70,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EpisodePicker } from '@/components/episode-picker';
+import {
+  consumeInternalPlayerSource,
+  peekInternalPlayerSource,
+} from '@/lib/player-source';
 import {
   NextEpisodeButton,
   type NextEpisodeRef,
@@ -414,7 +420,7 @@ function formatTime(ms: number): string {
 // Ignora la pista sintética "Disable" (id -1) que libVLC añade al principio de la
 // lista: sin coincidencia de idioma antes caíamos en audio[0] = "Disable" y el
 // vídeo se quedaba SIN sonido (p. ej. pistas tipo "Track 1 - [aka]").
-function pickDefaultAudio(audio: Track[]): number | null {
+function pickDefaultAudio(audio: AudioTrack[]): number | null {
   const real = audio.filter((t) => t.id >= 0);
   if (real.length === 0) return null;
   const es = real.find((t) =>
@@ -431,7 +437,7 @@ function pickDefaultAudio(audio: Track[]): number | null {
  * `pickDefaultAudio`.
  */
 function pickPreferredAudio(
-  audio: Track[],
+  audio: AudioTrack[],
   preferred: OfflineAudioSelection | null,
 ): number | null {
   if (!preferred) return null;
@@ -453,7 +459,8 @@ export default function PlayerScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
     url: string;
-    from?: string;
+    /** Clave de un solo uso para una fuente interna guardada en memoria. */
+    sourceKey?: string;
     title?: string;
     background?: string;
     poster?: string;
@@ -581,13 +588,25 @@ export default function PlayerScreen() {
 
   // `rawUrl` es la URL cruda de la fuente que se está intentando reproducir. El
   // auto-fallback la reapunta a la siguiente fuente cuando una falla.
-  // Un deep link externo no trae `from=app`: no puede abrir /api/* con el
-  // Bearer del usuario ni archivos locales arbitrarios.
-  const initialSource = validatePlayerUrl(
-    params.url ?? '',
-    Array.isArray(params.from) ? params.from[0] : params.from,
+  // Las fuentes internas (/api/*, file://, content://) NO se aceptan desde la
+  // URL del deep link: solo llegan por la clave aleatoria de un solo uso que
+  // guarda `player-source.ts` en memoria al navegar dentro de la app.
+  const sourceKey = Array.isArray(params.sourceKey)
+    ? params.sourceKey[0]
+    : params.sourceKey;
+  const [internalSourceUrl] = useState(() =>
+    peekInternalPlayerSource(sourceKey),
   );
-  const invalidInitialSource = Boolean(params.url) && !initialSource.ok;
+  useEffect(() => {
+    consumeInternalPlayerSource(sourceKey);
+  }, [sourceKey]);
+  const routeUrl = typeof params.url === 'string' ? params.url : '';
+  const rawInitialUrl = internalSourceUrl ?? routeUrl;
+  const initialSource = validatePlayerUrl(
+    rawInitialUrl,
+    internalSourceUrl !== null,
+  );
+  const invalidInitialSource = Boolean(rawInitialUrl) && !initialSource.ok;
   const [rawUrl, setRawUrl] = useState(initialSource.url);
   const [state, setState] = useState<ResolveState>(
     invalidInitialSource
@@ -600,10 +619,10 @@ export default function PlayerScreen() {
 
   // Clave estable del contenido para recordar entre montajes si ya se reprodujo
   // (al salir y volver no mostramos el poster otra vez, solo el logo). En
-  // auto-play (sin params.url) la formamos con tipo+id+temporada+episodio.
+  // auto-play (sin URL inicial) la formamos con tipo+id+temporada+episodio.
   const contentKey = mediaId
     ? `${mediaType}:${mediaId}:${season ?? ''}:${episode ?? ''}`
-    : `url:${params.url ?? ''}`;
+    : `url:${rawInitialUrl}`;
   const [offlineVideo, setOfflineVideo] = useState<OfflineVideo | null>(null);
   const [offlineDownloading, setOfflineDownloading] = useState(false);
   const [offlineDownloadProgress, setOfflineDownloadProgress] = useState(0);
@@ -672,7 +691,7 @@ export default function PlayerScreen() {
   // para el fallback automático también cuando se entra con una fuente concreta.
   // Comparte `queryKey` (y caché) con el prefetch del detalle y el SourcePicker,
   // así que en la práctica no hay fetch duplicado.
-  const autoPlay = !params.url;
+  const autoPlay = !rawInitialUrl;
   const sourcesQuery = useQuery({
     ...sourcesQueryOptions(mediaType, mediaId ?? '', season, episode),
     enabled: Boolean(mediaId),
@@ -1528,20 +1547,20 @@ export function Player({
   const sawStoppedRef = useRef(false);
   const dialogTypeRef = useRef<string | undefined>(undefined);
   // Posición de reanudación conocida YA al montar el player ("Continuar viendo"
-  // o detalle con el progreso resuelto): abrimos VLC directamente ahí con
-  // `:start-time` en vez de empezar en 0 y hacer seek tras el primer fotograma.
-  // En debrid/CDN ese seek obligaba a vaciar el decodificador y rebufferear la
-  // posición nueva (~30 s en el móvil de pruebas); con `:start-time` VLC pide el
-  // rango correcto desde el arranque. Se congela en el montaje: si el progreso
-  // llega después (resumeReady cambia), no queremos cambiar las opciones del
-  // player nativo y reiniciar el stream.
+  // o detalle con el progreso resuelto): abrimos VLC directamente ahí con el
+  // prop `startTime` en vez de empezar en 0 y hacer seek tras el primer
+  // fotograma. En debrid/CDN ese seek obligaba a vaciar el decodificador y
+  // rebufferear la posición nueva (~30 s en el móvil de pruebas); con
+  // `startTime` VLC pide el rango correcto desde el arranque. Se congela en el
+  // montaje: si el progreso llega después (resumeReady cambia), no queremos
+  // cambiar las opciones del player nativo y reiniciar el stream.
   const [initialStartSec] = useState<number | null>(() =>
     resumeReady && resumeMs && resumeMs > 30_000
       ? Math.floor(resumeMs / 1000)
       : null,
   );
   // Salto de reanudación ("Continuar viendo"): se aplica una sola vez por fuente.
-  // Si ya abrimos en la posición con `:start-time`, el salto ya está aplicado.
+  // Si ya abrimos en la posición con `startTime`, el salto ya está aplicado.
   const resumedRef = useRef(initialStartSec !== null);
   useEffect(() => {
     startedAtRef.current = Date.now();
@@ -1748,7 +1767,7 @@ export function Player({
       const currentSec = timeRef.current / 1000;
       if (sync.action === 'seek' || Math.abs(currentSec - expected) > 1.5) {
         const ms = Math.max(0, expected) * 1000;
-        player.seek(ms, 'time');
+        player.setTime(ms);
         timeRef.current = ms;
         setTime(ms);
       }
@@ -1857,7 +1876,7 @@ export function Player({
       mediaHeaders,
     );
     if (!initialStartSec || initialStartSec <= 30) return base;
-    const options = [...base, `:start-time=${initialStartSec}`];
+    const options = [...base];
     // El demuxer Matroska propio de VLC, al reanudar por HTTP, no salta al cue:
     // decodifica desde el segundo 0 descartando fotogramas hasta la posición
     // (medido: ~33 s para 2:28 en un MKV de 1,8 GB; ~10 s para 0:31). Con
@@ -1865,7 +1884,7 @@ export function Player({
     // segundos, igual que en MP4. Solo para VOD remoto reanudado; archivos
     // locales y directo siguen con el demuxer por defecto.
     const isLocal = url.startsWith('file://') || url.startsWith('content://');
-    if (!isLocal) options.push(':demux=avformat');
+    if (!isLocal) options.push('--demux=avformat');
     return options;
   }, [sourceKind, live, mediaHeaders, initialStartSec, url]);
   // La ventana ya está en pantalla completa. Este estado controla si la imagen
@@ -1887,14 +1906,10 @@ export function Player({
     setVideoFit(fullscreen ? 'cover' : 'contain');
   }, [fullscreen, live]);
   // PiP solo se ofrece si el dispositivo lo soporta (los emuladores casi nunca
-  // lo soportan), para no mostrar un botón muerto.
-  // Además, en Android 8-11 (API 26-30) el nativo de expo-libvlc-player llama
-  // setAutoEnterEnabled, que solo existe desde API 31 (S) — sin el rebuild que
-  // incluya el parche (patches/expo-libvlc-player@7.1.6.patch), esto crashea
-  // la app con NoSuchMethodError. Desactivamos PiP ahí hasta ese rebuild;
-  // quitar este check en cuanto el binario nuevo esté publicado.
+  // lo soportan), para no mostrar un botón muerto. expo-libvlc-player 58.0.49
+  // ya protege setAutoEnterEnabled con Build.VERSION.SDK_INT >= S, así que
+  // también se ofrece en Android 8-11 (API 26-30).
   const [pipSupported] = useState(() => {
-    if (Platform.OS === 'android' && Platform.Version < 31) return false;
     try {
       return LibVlcPlayerModule.isPictureInPictureSupported();
     } catch {
@@ -1979,7 +1994,7 @@ export function Player({
   // se re-ejecuta cuando `resumeReady` cambia y hace el seek entonces, antes de
   // activar el guardado (así no se sobrescribe la posición con el segundo 0).
   // Si la posición ya se conocía al montar, `initialStartSec` la aplicó con
-  // `:start-time` y `resumedRef` arranca en true: aquí no se hace seek extra.
+  // `startTime` y `resumedRef` arranca en true: aquí no se hace seek extra.
   useEffect(() => {
     if (resumedRef.current || !firstFrame || !resumeReady) {
       return;
@@ -1987,7 +2002,7 @@ export function Player({
     if (resumeMs && resumeMs > 30_000) {
       // El seek dispara onTimeChanged, que actualiza `time` (no lo tocamos aquí
       // para no llamar setState dentro del effect).
-      playerRef.current?.seek(resumeMs, 'time');
+      playerRef.current?.setTime(resumeMs);
     }
     resumedRef.current = true;
   }, [firstFrame, resumeReady, resumeMs]);
@@ -2100,7 +2115,7 @@ export function Player({
       return;
     }
     const fromMs = timeRef.current;
-    playerRef.current?.seek(targetMs, 'time');
+    playerRef.current?.setTime(targetMs);
     timeRef.current = targetMs;
     setTime(targetMs);
     skipSuppressionRef.current = {
@@ -2155,7 +2170,7 @@ export function Player({
         0,
         Math.min(currentTime + deltaMs, currentDuration || currentTime + deltaMs),
       );
-      playerRef.current?.seek(next, 'time');
+      playerRef.current?.setTime(next);
       timeRef.current = next;
       setTime(next);
       showControls();
@@ -2264,7 +2279,7 @@ export function Player({
   const onSlideEnd = (v: number | number[]) => {
     const t = toTime(v);
     if (duration) {
-      playerRef.current?.seek(t, 'time');
+      playerRef.current?.setTime(t);
       timeRef.current = t;
       setTime(t);
     }
@@ -2347,7 +2362,7 @@ export function Player({
   // capturarlo. Motivo: si un handler cambia de identidad, el elemento se
   // recrea, Fabric reenvía los props y el nativo destruye/recrea el player
   // (ver VLC_OPTIONS). Antes `onTimeChanged` capturaba `firstFrame`, `duration` y
-  // `scrubbing`, así que el propio arranque (setDuration en onFirstPlay, el
+  // `scrubbing`, así que el propio arranque (setDuration en onLengthChanged, el
   // primer fotograma) reiniciaba el stream justo cuando estaba llenando el buffer.
 
   /** Recrea el reproductor del directo (nueva instancia nativa y contadores a 0). */
@@ -2429,8 +2444,10 @@ export function Player({
         bufferGrowthAtRef.current = Date.now();
       }
       // Rebuffer = corte DESPUÉS del primer fotograma. Capturamos una vez por
-      // episodio (VLC repite onBuffering) para medir micro-cortes.
-      if (firstFrameRef.current && progress < 100 && playingRef.current && !scrubbingRef.current) {
+      // episodio (VLC repite onBuffering) para medir micro-cortes. Desde
+      // expo-libvlc-player 58.0.49 `progress` viene como fracción 0..1 (antes
+      // porcentaje 0..100).
+      if (firstFrameRef.current && progress < 1 && playingRef.current && !scrubbingRef.current) {
         bufferWatch.start((waitMs) => reportTvPlayback('rebuffer', waitMs));
       }
       if (firstFrameRef.current && !rebufferingRef.current) {
@@ -2492,11 +2509,12 @@ export function Player({
     [mediaType, mediaId],
   );
 
-  const handleFirstPlay = useCallback(
-    ({ media, video }: VlcEvent<'onFirstPlay'>) => {
-      videoHeightRef.current = video?.height > 0 ? video.height : undefined;
-      durationRef.current = media.length;
-      setDuration(media.length);
+  const handleLengthChanged = useCallback(
+    ({ value }: VlcEvent<'onLengthChanged'>) => {
+      if (value > 0) {
+        durationRef.current = value;
+        setDuration(value);
+      }
     },
     [],
   );
@@ -2539,6 +2557,11 @@ export function Player({
         video: media.video.filter((t) => t.id >= 0),
         subtitle: media.subtitle.filter((t) => t.id >= 0),
       };
+      const selectedVideo =
+        clean.video.find((t) => t.selected) ?? clean.video[0];
+      if (selectedVideo && selectedVideo.height > 0) {
+        videoHeightRef.current = selectedVideo.height;
+      }
       setTracks(clean);
       setAudioId((prev) => {
         const picked =
@@ -2678,11 +2701,12 @@ export function Player({
           // Constante de módulo (o memoizada con la posición de arranque): ver
           // VLC_OPTIONS (un array nuevo por render reinicia el player nativo).
           options={vlcOptions}
+          startTime={initialStartSec ? initialStartSec * 1000 : undefined}
           // En TV forzamos AudioTrack como salida de audio. El default de libVLC 3.7
           // (AAudio) falla EN SILENCIO en algunos Android TV baratos (KTC): vídeo y
           // pista de audio OK pero sin sonido, sin error. Es el mismo remedio que el
           // VLC oficial aplica vía setAudioOutput/ajuste "Salida de audio". Requiere
-          // build nativo (prop añadido en patches/expo-libvlc-player@7.1.6.patch).
+          // build nativo (prop añadido en patches/expo-libvlc-player@58.0.49.patch).
           audioOutput={Platform.isTV ? 'audiotrack' : undefined}
           contentFit={videoFit === 'cover' ? 'cover' : 'fill'}
           autoplay
@@ -2693,7 +2717,7 @@ export function Player({
           onPaused={handlePaused}
           onStopped={handleStopped}
           onDialogDisplay={handleDialogDisplay}
-          onFirstPlay={handleFirstPlay}
+          onLengthChanged={handleLengthChanged}
           onTimeChanged={handleTimeChanged}
           onESAdded={handleESAdded}
         onEncounteredError={handleEncounteredError}
@@ -3245,7 +3269,7 @@ function TrackMenu({
   onClose,
 }: {
   kind: 'audio' | 'subtitle';
-  tracks: Track[];
+  tracks: (AudioTrack | SubtitleTrack)[];
   selectedId: number | null;
   allowOff: boolean;
   onSelect: (id: number | null) => void;
@@ -3315,7 +3339,7 @@ function humanizePlaybackError(raw?: string): string {
 // siquiera llegó a abrir pistas (apunta a red/enlace).
 function describeTracks(tracks?: MediaTracks): string | undefined {
   if (!tracks) return undefined;
-  const fmt = (list: Track[]) =>
+  const fmt = (list: (AudioTrack | SubtitleTrack | VideoTrack)[]) =>
     list.map((t) => t.name?.trim() || `pista ${t.id}`).join(', ');
   const lines: string[] = [];
   if (tracks.video.length) lines.push(`Vídeo: ${fmt(tracks.video)}`);

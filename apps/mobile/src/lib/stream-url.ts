@@ -287,24 +287,26 @@ export async function resolveStreamUrl(raw: string): Promise<ResolvedStream> {
  * Valida la URL que llega al reproductor. El deep link `onevid://player` es
  * exportado y cualquier app puede abrirlo; un `url=/api/...` ejecutaría una
  * petición autenticada con el Bearer del usuario (p. ej. el resolve de debrid,
- * que crea un torrent). Solo aceptamos:
- *  - URLs http(s) (fuentes de addons),
- *  - rutas internas `/api/...` y `file://`/`content://` cuando la navegación
- *    viene de la propia app (`from=app`; biblioteca local y player interno).
- * Esquemas como `javascript:`, `data:` o rutas relativas se rechazan.
+ * que crea un torrent).
+ *
+ * `trustedInternal` solo puede venir del almacén en memoria de navegación
+ * interna (`player-source.ts`), nunca de un parámetro de la ruta. Un link
+ * externo solo puede abrir URLs http(s). Las rutas internas `/api/...` y los
+ * `file://`/`content://` se aceptan únicamente cuando `trustedInternal` es
+ * true (biblioteca local / player interno). Esquemas como `javascript:`,
+ * `data:` o rutas relativas se rechazan.
  */
 export function validatePlayerUrl(
   raw: string,
-  from: string | undefined,
+  trustedInternal = false,
 ): { ok: boolean; url: string } {
   const value = raw.trim();
   if (!value) return { ok: false, url: '' };
-  const internal = from === 'app';
   if (value.startsWith('/api/')) {
-    return { ok: internal, url: internal ? value : '' };
+    return { ok: trustedInternal, url: trustedInternal ? value : '' };
   }
   if (value.startsWith('file://') || value.startsWith('content://')) {
-    return { ok: internal, url: internal ? value : '' };
+    return { ok: trustedInternal, url: trustedInternal ? value : '' };
   }
   try {
     const parsed = new URL(value);

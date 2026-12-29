@@ -34,9 +34,11 @@ type Variant = keyof typeof VARIANTS;
 interface UpdateManifest {
   version?: string;
   notes?: string;
-  /** URL explícita (opcional); si falta se usa la del release fijo. */
-  url?: string;
+  /** SHA-256 en hex del APK publicado en el release fijo. */
+  sha256?: string;
 }
+
+const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
 
 const CACHE_HEADERS = {
   "cache-control": "public, max-age=60, s-maxage=300",
@@ -67,7 +69,10 @@ export async function GET(request: NextRequest) {
     }
     const manifest = (await response.json()) as UpdateManifest;
     const version = manifest.version?.trim();
-    if (!version) {
+    const sha256 = manifest.sha256?.trim().toLowerCase();
+    // Sin hash válido no se ofrece actualización: la app verifica el APK
+    // descargado contra este valor antes de abrir el instalador.
+    if (!version || !sha256 || !SHA256_PATTERN.test(sha256)) {
       return NextResponse.json(
         { version: null },
         { headers: CACHE_HEADERS }
@@ -79,7 +84,10 @@ export async function GET(request: NextRequest) {
         variant,
         version,
         notes: manifest.notes?.trim() ?? "",
-        url: manifest.url?.trim() || release.apk,
+        // Siempre la URL fija del release; ignoramos cualquier URL alternativa
+        // que alguien pudiera escribir en el manifest.
+        url: release.apk,
+        sha256,
       },
       { headers: CACHE_HEADERS }
     );

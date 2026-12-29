@@ -109,9 +109,15 @@ queda pendiente. No sustituye a la rotación de credenciales.
 
 ### Cliente y hardening adicional
 
-- **Deep link móvil:** `onevid://player` solo acepta `http(s)` externos; `/api/*`,
-  `file://` y `content://` solo cuando la navegación interna trae `from=app`.
-  Un link externo ya no puede ejecutar el resolve de debrid con el Bearer.
+- **Deep link móvil:** `onevid://player` solo acepta `http(s)` externos;
+  `/api/*`, `file://` y `content://` solo llegan mediante una clave aleatoria de
+  un solo uso guardada en memoria por la propia app (`lib/player-source.ts`),
+  nunca por un parámetro como `from=app`. Un link externo no puede ejecutar el
+  resolve de debrid con el Bearer.
+- **Actualizaciones Dev:** la pantalla `/update` ignora versión/url/notas del
+  deep link, siempre consulta `/api/onevid-app-update`, exige
+  `canUpdateInApp`, usa la URL fija del release y verifica el SHA-256 del APK
+  antes de abrir el instalador.
 - **Caché de sesión web:** `AuthCacheGuard` limpia la caché de páginas y el
   hand-off de `sessionStorage` al aparecer/cambiar una sesión, no solo al hacer
   logout.

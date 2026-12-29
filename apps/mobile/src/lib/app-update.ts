@@ -4,6 +4,17 @@ import * as Linking from 'expo-linking';
 import { Platform } from 'react-native';
 import { isDevelopmentBuild } from './app-variant';
 import { API_URL, appClientHeaders } from './auth';
+import { sha256File } from './sha256-file';
+
+/** URL fija del APK de la variante Dev (release `app-dev` de GitHub). */
+export const DEV_UPDATE_APK_URL =
+  'https://github.com/j1zuz/onevid/releases/download/app-dev/onevid-dev.apk';
+
+const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
+
+export function isValidSha256(value: unknown): value is string {
+  return typeof value === 'string' && SHA256_PATTERN.test(value);
+}
 
 /**
  * Actualizaciones de la app Android fuera de la tienda.
@@ -19,6 +30,8 @@ import { API_URL, appClientHeaders } from './auth';
 export interface AppUpdateInfo {
   version: string;
   url: string;
+  /** SHA-256 en hex del APK; obligatorio y verificado antes de instalar. */
+  sha256: string;
   notes?: string;
 }
 
@@ -73,14 +86,23 @@ export async function checkAppUpdate(): Promise<AppUpdateInfo | null> {
     }
     const data = (await response.json()) as Partial<AppUpdateInfo> & {
       version?: string | null;
+      sha256?: string;
     };
-    if (!data.version || !data.url) {
+    // Aceptamos únicamente el release fijo y un hash SHA-256 válido del
+    // backend. Así una respuesta o manifest manipulado no puede redirigir la
+    // descarga ni servir un APK distinto al publicado.
+    if (
+      !data.version ||
+      data.url !== DEV_UPDATE_APK_URL ||
+      !isValidSha256(data.sha256)
+    ) {
       return null;
     }
     return isVersionNewer(data.version, installedAppVersion())
       ? {
           version: data.version,
-          url: data.url,
+          url: DEV_UPDATE_APK_URL,
+          sha256: data.sha256.toLowerCase(),
           notes: data.notes ?? '',
         }
       : null;
@@ -100,6 +122,9 @@ export async function downloadAndInstallUpdate(
   update: AppUpdateInfo,
   onProgress?: (fraction: number) => void,
 ): Promise<'installer' | 'browser'> {
+  if (update.url !== DEV_UPDATE_APK_URL || !isValidSha256(update.sha256)) {
+    throw new Error('Datos de actualización no válidos.');
+  }
   const target = `${FileSystem.cacheDirectory}onevid-${update.version}.apk`;
   await FileSystem.deleteAsync(target, { idempotent: true }).catch(() => {
     /* si no existía, da igual */
@@ -121,6 +146,18 @@ export async function downloadAndInstallUpdate(
   const result = await download.downloadAsync();
   if (!result?.uri) {
     throw new Error('No se pudo descargar el APK.');
+  }
+
+  const actualSha256 = await sha256File(result.uri);
+  if (actualSha256.toLowerCase() !== update.sha256.toLowerCase()) {
+    await FileSystem.deleteAsync(result.uri, { idempotent: true }).catch(
+      () => {
+        /* si no se puede borrar, el archivo corrupto no se instala igual */
+      },
+    );
+    throw new Error(
+      'El APK descargado no coincide con la verificación de integridad.',
+    );
   }
 
   try {

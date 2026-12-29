@@ -23,7 +23,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-native": "npm:react-native-tvos@0.88.0-0",
-    "expo-constants": "~58.0.14"
+    "expo-constants": "~58.0.16"
   },
   "trustedDependencies": [
     "esbuild",
@@ -53,6 +53,6 @@
     "web": "workspace:*"
   },
   "patchedDependencies": {
-    "expo-libvlc-player@58.0.5": "patches/expo-libvlc-player@58.0.5.patch"
+    "expo-libvlc-player@58.0.49": "patches/expo-libvlc-player@58.0.49.patch"
   }
 }

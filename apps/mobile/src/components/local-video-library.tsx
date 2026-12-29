@@ -11,6 +11,7 @@ import {
   localVideosQuery,
   removeLocalVideo,
 } from '@/lib/local-videos';
+import { createInternalPlayerSource } from '@/lib/player-source';
 import { COLORS } from '@/lib/theme';
 
 /**
@@ -25,9 +26,10 @@ export function LocalVideoLibrary() {
 
   // `url` acepta tanto URIs locales (file://, content://) como URLs remotas.
   const play = (video: LocalVideo) => {
+    const sourceKey = createInternalPlayerSource(video.uri);
     router.push({
       pathname: '/player',
-      params: { from: 'app', url: video.uri, title: video.title },
+      params: { sourceKey, title: video.title },
     });
   };
 
