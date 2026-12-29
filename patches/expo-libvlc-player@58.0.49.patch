@@ -1,0 +1,119 @@
+diff --git a/android/src/main/java/expo/modules/libvlcplayer/LibVlcPlayerModule.kt b/android/src/main/java/expo/modules/libvlcplayer/LibVlcPlayerModule.kt
+index c34af3a..fa4ec28 100644
+--- a/android/src/main/java/expo/modules/libvlcplayer/LibVlcPlayerModule.kt
++++ b/android/src/main/java/expo/modules/libvlcplayer/LibVlcPlayerModule.kt
+@@ -63,6 +63,10 @@ class LibVlcPlayerModule : Module() {
+           view.options = options
+         }
+ 
++        Prop("audioOutput") { view: LibVlcPlayerView, audioOutput: String? ->
++          view.audioOutput = audioOutput
++        }
++
+         Prop(
+           "slaves",
+           mutableListOf(),
+diff --git a/android/src/main/java/expo/modules/libvlcplayer/LibVlcPlayerView.kt b/android/src/main/java/expo/modules/libvlcplayer/LibVlcPlayerView.kt
+index 1ccfb8d..c00ed4d 100644
+--- a/android/src/main/java/expo/modules/libvlcplayer/LibVlcPlayerView.kt
++++ b/android/src/main/java/expo/modules/libvlcplayer/LibVlcPlayerView.kt
+@@ -107,6 +107,12 @@ class LibVlcPlayerView(
+       }
+     }
+ 
++  var audioOutput: String? = null
++    set(value) {
++      field = value
++      player.shouldInit = true
++    }
++
+   var slaves: List<Slave> = emptyList()
+     set(value) {
+       val oldValue = field
+diff --git a/android/src/main/java/expo/modules/libvlcplayer/player/MediaPlayer.kt b/android/src/main/java/expo/modules/libvlcplayer/player/MediaPlayer.kt
+index ac10b80..174217d 100644
+--- a/android/src/main/java/expo/modules/libvlcplayer/player/MediaPlayer.kt
++++ b/android/src/main/java/expo/modules/libvlcplayer/player/MediaPlayer.kt
+@@ -93,6 +93,7 @@ class MediaPlayer(
+     libVlc = LibVLC(context, view.options)
+     setDialogCallbacks()
+     mediaPlayer = MediaPlayerCompat(libVlc!!)
++    view.audioOutput?.let { output -> mediaPlayer!!.setAudioOutput(output) }
+     setPlayerListener()
+     libVlcDispatcher = Dispatchers.IO.limitedParallelism(1)
+ 
+diff --git a/build/LibVlcPlayerView.types.d.ts b/build/LibVlcPlayerView.types.d.ts
+index 25cd538..c594787 100644
+--- a/build/LibVlcPlayerView.types.d.ts
++++ b/build/LibVlcPlayerView.types.d.ts
+@@ -45,6 +45,7 @@ export type VideoAspectRatio = `${number}:${number}` | `${number}/${number}` | n
+  * - `fill`: the video stretches/squeezes to completely fill the container, potentially causing distortion.
+  */
+ export type VideoContentFit = "contain" | "cover" | "fill";
++export type AudioOutputModule = "aaudio" | "audiotrack" | "opensles";
+ /**
+  * - `mixWithOthers`: the player will mix its audio output with other apps.
+  * - `duckOthers`: the player will lower the volume of other apps if any of the active players is outputting audio.
+@@ -306,6 +307,12 @@ export interface PlayerProps {
+      * @default []
+      */
+     options?: string[];
++    /**
++     * Android only. Selects the LibVLC audio output module.
++     *
++     * @default undefined
++     */
++    audioOutput?: AudioOutputModule;
+     /**
+      * Sets the player audio and subtitle slaves.
+      *
+diff --git a/build/utils/props.js b/build/utils/props.js
+index be2548a..d0a3441 100644
+--- a/build/utils/props.js
++++ b/build/utils/props.js
+@@ -5,6 +5,7 @@ export const PLAYER_PROP_KEYS = keysOf({
+     source: true,
+     metadata: true,
+     options: true,
++    audioOutput: true,
+     slaves: true,
+     tracks: true,
+     delays: true,
+diff --git a/src/LibVlcPlayerView.types.ts b/src/LibVlcPlayerView.types.ts
+index 39a9149..0e99179 100644
+--- a/src/LibVlcPlayerView.types.ts
++++ b/src/LibVlcPlayerView.types.ts
+@@ -55,6 +55,8 @@ export type VideoAspectRatio = `${number}:${number}` | `${number}/${number}` | n
+  */
+ export type VideoContentFit = "contain" | "cover" | "fill";
+ 
++export type AudioOutputModule = "aaudio" | "audiotrack" | "opensles";
++
+ /**
+  * - `mixWithOthers`: the player will mix its audio output with other apps.
+  * - `duckOthers`: the player will lower the volume of other apps if any of the active players is outputting audio.
+@@ -338,6 +340,12 @@ export interface PlayerProps {
+    * @default []
+    */
+   options?: string[];
++  /**
++   * Android only. Selects the LibVLC audio output module.
++   *
++   * @default undefined
++   */
++  audioOutput?: AudioOutputModule;
+   /**
+    * Sets the player audio and subtitle slaves.
+    *
+diff --git a/src/utils/props.ts b/src/utils/props.ts
+index e23cb9c..bf565b1 100644
+--- a/src/utils/props.ts
++++ b/src/utils/props.ts
+@@ -12,6 +12,7 @@ export const PLAYER_PROP_KEYS = keysOf<PlayerProps>({
+   source: true,
+   metadata: true,
+   options: true,
++  audioOutput: true,
+   slaves: true,
+   tracks: true,
+   delays: true,

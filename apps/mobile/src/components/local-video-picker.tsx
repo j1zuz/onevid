@@ -9,6 +9,7 @@ import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 import { GodRaysBand } from '@/components/god-rays-band';
 import { tvFocusRing, useTvFocus } from '@/hooks/use-tv-focus';
 import { addLocalVideo } from '@/lib/local-videos';
+import { createInternalPlayerSource } from '@/lib/player-source';
 import { COLORS } from '@/lib/theme';
 
 // Quita la extensión del nombre de archivo para usarlo como título legible.
@@ -54,7 +55,8 @@ export function LocalVideoPicker() {
     }
     // Queda guardado en la Biblioteca local para volver a verlo luego.
     void addLocalVideo(queryClient, { uri: url, title });
-    router.push({ pathname: '/player', params: { from: 'app', url, title } });
+    const sourceKey = createInternalPlayerSource(url);
+    router.push({ pathname: '/player', params: { sourceKey, title } });
   }, [urlInput, toast, t, queryClient]);
 
   const handlePick = useCallback(async () => {
@@ -89,9 +91,10 @@ export function LocalVideoPicker() {
       const title = stripExt(asset.fileName ?? 'Video');
       // Queda guardado en la Biblioteca local para volver a verlo luego.
       void addLocalVideo(queryClient, { uri: asset.uri, title });
+      const sourceKey = createInternalPlayerSource(asset.uri);
       router.push({
         pathname: '/player',
-        params: { from: 'app', url: asset.uri, title },
+        params: { sourceKey, title },
       });
     } catch (e) {
       toast.show({

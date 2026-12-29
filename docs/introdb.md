@@ -484,7 +484,7 @@ de IntroDB **no** es un 5xx para el cliente: el player debe seguir funcionando.
 | `apps/mobile/src/hooks/use-intro-segments.ts` | **Nuevo.** `apiFetch` al endpoint interno, igual que `use-next-episode`. |
 | `apps/mobile/src/lib/skip-intervals.ts` | **Nuevo.** Mismo modelo/categorías que web (duplicado pequeño; no hay paquete compartido). |
 | `apps/mobile/src/components/skip-intro-button.tsx` | **Nuevo.** `Pressable` + `useTvFocus`, como `next-episode-button.tsx`. |
-| `apps/mobile/src/app/player.tsx` | Llamar al hook en `PlayerScreen`, pasar `intervals` a `Player`, decidir visibilidad con `time`/`duration`, hacer `playerRef.current?.seek(targetMs, 'time')` y renderizar el botón como hermano de `<LibVlcPlayerView>`. También usar `outro` para el umbral del siguiente episodio. |
+| `apps/mobile/src/app/player.tsx` | Llamar al hook en `PlayerScreen`, pasar `intervals` a `Player`, decidir visibilidad con `time`/`duration`, hacer `playerRef.current?.setTime(targetMs)` y renderizar el botón como hermano de `<LibVlcPlayerView>`. También usar `outro` para el umbral del siguiente episodio. |
 | `apps/mobile/src/app/detail/[type]/[id]/index.tsx` | Opcional: pasar `meta.imdbId` en los `params` del player. |
 | `apps/mobile/src/lib/i18n/locales/*.json` | Clave `"Saltar intro"`. |
 
@@ -503,7 +503,7 @@ de IntroDB **no** es un 5xx para el cliente: el player debe seguir funcionando.
 - **Qué hace al pulsar:** `seek` a `min(endSec + 0.3, duration - 0.5)`.
   En web, `video.currentTime = ...`; el efecto de MSE que ya existe reinicia la
   transcodificación si el destino queda fuera del buffer. En móvil,
-  `playerRef.current?.seek(ms, 'time')`.
+  `playerRef.current?.setTime(ms)`.
 - **No re-renderizar por tick:** el `timeupdate` llega varias veces por segundo.
   Guardar solo un booleano `showIntroSkip` (como ya se hace con `nearEnd`) o
   comparar en un ref; nunca guardar los segundos actuales en estado del player

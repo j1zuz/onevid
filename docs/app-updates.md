@@ -18,18 +18,26 @@ app Dev  ──GET──▶  /api/onevid-app-update?variant=dev
 ```
 
 - **Endpoint**: `apps/web/src/app/api/onevid-app-update/route.ts`. Cachea 5 min
-  en el borde; sin red o sin release devuelve `{ "version": null }` y la app no
-  molesta.
+  en el borde; sin red, sin release o sin `sha256` válido en el manifest
+  devuelve `{ "version": null }` y la app no molesta. La URL que devuelve es
+  siempre la del release fijo.
 - **Release fijo**: tag `app-dev`, assets `onevid-dev.apk` y `onevid-dev.json`.
   Al ser un release fijo (no `latest`), las URLs nunca cambian y no chocan con
-  el release de producción (`app-prod`).
+  el release de producción (`app-prod`). El manifest incluye
+  `{ "version", "notes", "sha256" }`; el script de publicación calcula el
+  SHA-256 del APK.
+- **Integridad**: la app solo acepta la URL fija del release y un
+  `sha256` válido del backend; al terminar la descarga recalcula el SHA-256 del
+  APK por bloques y no abre el instalador si no coincide.
 - **Permiso**: `REQUEST_INSTALL_PACKAGES` se declara solo en la variante
   development (`app.config.ts`); producción se actualiza desde la tienda.
 - **Pantalla**: `apps/mobile/src/app/update.tsx`. Se abre sola al arrancar si hay
   versión nueva, y también desde Configuración → "Buscar actualizaciones".
-- **Instalación**: descarga el APK al cache y abre el instalador con
-  `expo-intent-launcher`. Si el intent falla (permiso de "apps desconocidas" no
-  concedido), cae al navegador con la URL del APK.
+  Siempre consulta el backend; ignora versión/url/notas que lleguen por deep
+  link. Solo muestra el flujo de instalación cuando `canUpdateInApp` es true.
+- **Instalación**: descarga el APK al cache, verifica el SHA-256 y abre el
+  instalador con `expo-intent-launcher`. Si el intent falla (permiso de "apps
+  desconocidas" no concedido), cae al navegador con la URL fija del APK.
 
 ## Publicar una versión
 

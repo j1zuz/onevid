@@ -194,14 +194,7 @@ export default function SettingsTab() {
     try {
       const found = await checkAppUpdate();
       if (found) {
-        router.push({
-          pathname: '/update',
-          params: {
-            version: found.version,
-            url: found.url,
-            notes: found.notes ?? '',
-          },
-        });
+        router.push('/update');
       } else {
         Alert.alert(
           t('Estás al día'),

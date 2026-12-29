@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -32,36 +32,19 @@ type Phase =
  */
 export default function UpdateScreen() {
   const { t } = useTranslation();
-  const params = useLocalSearchParams<{
-    version?: string;
-    url?: string;
-    notes?: string;
-  }>();
-
-  // Si venimos del aviso (o de Configuración) los datos ya están en los params:
-  // se usa como estado inicial y no hay que consultar nada al montar.
-  const fromParams = useMemo<AppUpdateInfo | null>(() => {
-    if (typeof params.version !== 'string' || typeof params.url !== 'string') {
-      return null;
-    }
-    return {
-      version: params.version,
-      url: params.url,
-      notes: typeof params.notes === 'string' ? params.notes : '',
-    };
-  }, [params.notes, params.url, params.version]);
-  const [update, setUpdate] = useState<AppUpdateInfo | null>(fromParams);
+  const [update, setUpdate] = useState<AppUpdateInfo | null>(null);
   const [phase, setPhase] = useState<Phase>(
-    fromParams ? 'available' : canUpdateInApp ? 'checking' : 'unsupported',
+    canUpdateInApp ? 'checking' : 'unsupported',
   );
   const [progress, setProgress] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const installed = installedAppVersion();
 
-  // Sin params (por ejemplo, abierta a mano) se consulta al montar. El setState
-  // va dentro de la promesa, no en el cuerpo del efecto.
+  // Los datos de actualización NUNCA salen de la URL (un deep link podría
+  // inyectar versión/url/notas falsas). Siempre se consulta el backend, que
+  // además fija la URL del release y el SHA-256 del APK.
   useEffect(() => {
-    if (fromParams || !canUpdateInApp) {
+    if (!canUpdateInApp) {
       return;
     }
     let active = true;
@@ -81,10 +64,14 @@ export default function UpdateScreen() {
     return () => {
       active = false;
     };
-  }, [fromParams]);
+  }, []);
 
   // Botón "Buscar actualizaciones" de la propia pantalla.
   const handleCheck = useCallback(async () => {
+    if (!canUpdateInApp) {
+      setPhase('unsupported');
+      return;
+    }
     setPhase('checking');
     setUpdate(null);
     const found = await checkAppUpdate();
@@ -97,7 +84,7 @@ export default function UpdateScreen() {
   }, []);
 
   const handleInstall = useCallback(async () => {
-    if (!update) {
+    if (!canUpdateInApp || !update) {
       return;
     }
     setMessage(null);

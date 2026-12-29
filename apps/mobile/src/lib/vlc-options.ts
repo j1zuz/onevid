@@ -16,17 +16,21 @@ import { STREAM_UA } from '@/lib/stream-url';
 // caliente (cambiarlo obliga a reabrir el stream), por eso usamos un único valor
 // y no dos fases. 1500 ms (antes 3000) para que el vídeo aparezca antes: es la
 // espera fija que el usuario nota al dar Play. Un corte tras el primer fotograma
-// lo recupera :http-reconnect y NO tira la fuente. El User-Agent de navegador
+// lo recupera --http-reconnect y NO tira la fuente. El User-Agent de navegador
 // evita 403 de hosts que rechazan el UA por defecto de VLC.
+//
+// Desde expo-libvlc-player 58.0.49 estas opciones se pasan a `LibVLC(context,
+// options)` al crear la instancia (antes eran opciones de medio), así que van
+// con doble guion (`--...`), como en la documentación del paquete.
 //
 // OJO al vigilar esto: `player_rebuffer` estaba en 3,58 cortes por reproducción
 // en teléfono (30 días, medido en PostHog) ANTES de esta bajada, y este colchón
 // es justo lo que los contiene. Si esa cifra sube, hay que volver a 2500.
 export const VLC_OPTIONS = [
-  ':network-caching=1500',
-  ':file-caching=1500',
-  ':http-reconnect',
-  `:http-user-agent=${STREAM_UA}`,
+  '--network-caching=1500',
+  '--file-caching=1500',
+  '--http-reconnect',
+  `--http-user-agent=${STREAM_UA}`,
 ];
 
 // Películas/series: el colchón de 1.5 s retrasa el primer fotograma ~1.5 s en
@@ -41,10 +45,10 @@ export const VLC_OPTIONS = [
 // `vlcOptionsForSource()` solo usa 800 ms para archivos locales o HTTP directo,
 // y mantiene 1500 ms para debrid y directo en vivo.
 export const VLC_OPTIONS_VOD = [
-  ':network-caching=800',
-  ':file-caching=800',
-  ':http-reconnect',
-  `:http-user-agent=${STREAM_UA}`,
+  '--network-caching=800',
+  '--file-caching=800',
+  '--http-reconnect',
+  `--http-user-agent=${STREAM_UA}`,
 ];
 
 export type VlcSourceKind = 'live' | 'debrid' | 'direct' | 'local';
@@ -68,10 +72,10 @@ export function vlcOptionsForSource(
   const referer = headers?.referer;
   if (!(userAgent || referer)) return base;
   const options = base.map((option) =>
-    userAgent && option.startsWith(':http-user-agent=')
-      ? `:http-user-agent=${userAgent}`
+    userAgent && option.startsWith('--http-user-agent=')
+      ? `--http-user-agent=${userAgent}`
       : option,
   );
-  if (referer) options.push(`:http-referrer=${referer}`);
+  if (referer) options.push(`--http-referrer=${referer}`);
   return options;
 }

@@ -102,10 +102,24 @@ fetch_asset() {
 
 if [[ -n "$SRC" ]]; then
   fetch_asset "$SRC" "$WORKDIR/$ASSET_APK"
-  python3 - "$WORKDIR/$ASSET_MANIFEST" "$VERSION" "$NOTES" <<'PY'
+  SHA256="$(python3 - "$WORKDIR/$ASSET_APK" <<'PY'
+import hashlib, sys
+h = hashlib.sha256()
+with open(sys.argv[1], "rb") as f:
+    for chunk in iter(lambda: f.read(1024 * 1024), b""):
+        h.update(chunk)
+print(h.hexdigest())
+PY
+)"
+  python3 - "$WORKDIR/$ASSET_MANIFEST" "$VERSION" "$NOTES" "$SHA256" <<'PY'
 import json, sys
-out, version, notes = sys.argv[1], sys.argv[2], sys.argv[3]
-json.dump({"version": version, "notes": notes}, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+out, version, notes, sha256 = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+json.dump(
+    {"version": version, "notes": notes, "sha256": sha256},
+    open(out, "w", encoding="utf-8"),
+    ensure_ascii=False,
+    indent=2,
+)
 PY
 fi
 
