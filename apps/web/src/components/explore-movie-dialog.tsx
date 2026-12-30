@@ -1241,9 +1241,7 @@ function MovieDialogContent({
                           }
                           hasAddons={totalAddonsTried > 0}
                           id={movie.id}
-                          title={movie.name}
                           type={movie.type}
-                          year={movie.year}
                         />
                       )}
 
@@ -1543,9 +1541,7 @@ function MovieDialogContent({
                     }
                     hasAddons={totalAddonsTried > 0}
                     id={movie.id}
-                    title={movie.name}
                     type={movie.type}
-                    year={movie.year}
                   />
                 )}
 

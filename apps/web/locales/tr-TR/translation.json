@@ -10,7 +10,6 @@
   "Cuenta y catálogo": "Hesap ve katalog",
   "Descubrir": "Keşfet",
   "Elige un nombre de usuario": "Bir kullanıcı adı seç",
-  "Gestiona tu token de TMDB y los complementos OneVLP.": "TMDB jetonunuzu ve OneVLP eklentilerinizi yönetin.",
   "Idioma": "Dil",
   "Inicio": "Ana Sayfa",
   "Modo local": "Yerel mod",
@@ -207,5 +206,8 @@
   "Estadísticas": "İstatistikler",
   "Cambiar PIN del perfil": "Profil PIN'ini değiştir",
   "PIN del perfil (opcional)": "Profil PIN'i (isteğe bağlı)",
-  "PIN de 4 dígitos que bloquea el perfil.": "Profili kilitleyen 4 haneli PIN."
+  "PIN de 4 dígitos que bloquea el perfil.": "Profili kilitleyen 4 haneli PIN.",
+  "Acerca de": "Hakkında",
+  "Términos": "Şartlar",
+  "Privacidad": "Gizlilik"
 }

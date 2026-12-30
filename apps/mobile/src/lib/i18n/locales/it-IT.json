@@ -86,5 +86,9 @@
   "PIN nuevo": "Nuovo PIN",
   "Guardar PIN": "Salva PIN",
   "Enviando código...": "Invio del codice...",
-  "Este perfil no tiene PIN": "Questo profilo non ha un PIN"
+  "Este perfil no tiene PIN": "Questo profilo non ha un PIN",
+  "Política de privacidad": "Informativa sulla privacy",
+  "Términos del servicio": "Termini di servizio",
+  "Esta aplicación usa TMDB y las API de TMDB, pero no está avalada, certificada ni aprobada por TMDB.": "Questa applicazione utilizza TMDB e le API TMDB, ma non è approvata, certificata o altrimenti autorizzata da TMDB.",
+  "Datos de disponibilidad de streaming: TMDB y JustWatch.": "Dati di disponibilità in streaming: TMDB e JustWatch."
 }

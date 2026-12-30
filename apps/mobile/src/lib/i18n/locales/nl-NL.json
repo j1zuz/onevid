@@ -86,5 +86,9 @@
   "PIN nuevo": "Nieuwe pincode",
   "Guardar PIN": "Pincode opslaan",
   "Enviando código...": "Code wordt verzonden...",
-  "Este perfil no tiene PIN": "Dit profiel heeft geen pincode"
+  "Este perfil no tiene PIN": "Dit profiel heeft geen pincode",
+  "Política de privacidad": "Privacybeleid",
+  "Términos del servicio": "Servicevoorwaarden",
+  "Esta aplicación usa TMDB y las API de TMDB, pero no está avalada, certificada ni aprobada por TMDB.": "Deze applicatie gebruikt TMDB en de TMDB-API's, maar wordt niet onderschreven, gecertificeerd of anderszins goedgekeurd door TMDB.",
+  "Datos de disponibilidad de streaming: TMDB y JustWatch.": "Beschikbaarheidsgegevens voor streaming: TMDB en JustWatch."
 }

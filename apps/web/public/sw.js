@@ -27,7 +27,9 @@
 // subir VERSION a mano.
 // v4: las imágenes de TMDB pasan por /api/tmdb-image y se cachean también en
 // IMAGE_CACHE para servir al instante y sin conexión.
-const VERSION = "onevid-v4";
+// v5: las imágenes caducan a los 180 días (TMDB no permite cachear su
+// contenido más de 6 meses).
+const VERSION = "onevid-v5";
 const SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
@@ -44,6 +46,8 @@ const PRECACHE_URLS = [
 ];
 const NAVIGATION_TIMEOUT_MS = 4500;
 const MAX_IMAGE_ENTRIES = 160;
+// Tope de caché de imágenes de TMDB: 6 meses (Términos de la API, §1.C).
+const IMAGE_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 // Tope de HTML cacheado: las páginas comparten cuota con las descargas OPFS y
 // no tiene sentido quedarse con cientos de navegaciones viejas.
 const MAX_PAGE_ENTRIES = 40;
@@ -223,6 +227,19 @@ async function trimCache(cache, maxEntries) {
   }
 }
 
+async function cacheFirstExpiringImage(request) {
+  const cache = await caches.open(IMAGE_CACHE);
+  const cached = await cache.match(request);
+  if (cached) {
+    const storedAt = Date.parse(cached.headers.get("date") || "");
+    if (!Number.isNaN(storedAt) && Date.now() - storedAt < IMAGE_MAX_AGE_MS) {
+      return cached;
+    }
+    await cache.delete(request);
+  }
+  return cacheFirst(IMAGE_CACHE, request, false);
+}
+
 async function cacheFirst(cacheName, request, revalidate = true) {
   const cache = await caches.open(cacheName);
   // `caches.match` busca en TODAS las caches: los assets que el install guardó
@@ -307,8 +324,8 @@ self.addEventListener("fetch", (event) => {
     request.destination === "image"
   ) {
     // Las URLs de /api/tmdb-image son inmutables (tamaño + fichero): no hace
-    // falta volver a descargarlas en segundo plano en cada visita.
-    event.respondWith(cacheFirst(IMAGE_CACHE, request, false));
+    // falta revalidarlas en cada visita, solo descartarlas al cumplir 6 meses.
+    event.respondWith(cacheFirstExpiringImage(request));
     return;
   }
   if (

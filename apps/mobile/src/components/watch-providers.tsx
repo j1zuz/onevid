@@ -16,7 +16,7 @@ export interface WatchProvider {
 export interface WatchProvidersResponse {
   /** Plataformas de streaming por suscripción (categoría `flatrate` de TMDB). */
   flatrate: WatchProvider[];
-  /** Enlace a la página de TMDB/JustWatch de la región. */
+  /** Enlace a la página del título en TMDB (agrega las plataformas). */
   link?: string;
   region: string;
 }
@@ -127,6 +127,9 @@ export function WatchProvidersNotice({
           <ProviderLogo key={p.id} provider={p} onPress={openLink} />
         ))}
       </View>
+      <Typography type="body-xs" color="muted" align="center">
+        {t('Datos de disponibilidad: TMDB y JustWatch.')}
+      </Typography>
     </View>
   );
 }

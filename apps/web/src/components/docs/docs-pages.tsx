@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Badge } from "@workspace/ui/components/badge";
+import { DataCredits } from "@/components/data-attribution";
 import {
   CodeBlock,
   DocsArticle,
@@ -1208,6 +1209,12 @@ function ProyectoContent() {
           ],
         ]}
       />
+      <h3>Créditos y atribución</h3>
+      <DataCredits />
+      <p>
+        Condiciones del servicio: <DocsLink href="/terms">Términos</DocsLink> ·{" "}
+        <DocsLink href="/privacy">Privacidad</DocsLink>.
+      </p>
     </DocsArticle>
   );
 }

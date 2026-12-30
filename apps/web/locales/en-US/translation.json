@@ -97,7 +97,6 @@
   "Fijado": "Pinned",
   "Fijar mensaje": "Pin message",
   "Fuente de Live TV": "Live TV source",
-  "Gestiona tu token de TMDB y los complementos OneVLP.": "Manage your TMDB token and OneVLP add-ons.",
   "GIF aleatorio": "Random GIF",
   "Grabando audio…": "Recording audio…",
   "Grabar audio": "Record audio",
@@ -311,5 +310,8 @@
   "Fondo liso": "Solid background",
   "Fondo desenfocado": "Blurred background",
   "Elige cómo se ve Onevid en este dispositivo.": "Choose how Onevid looks on this device.",
-  "Apariencia": "Appearance"
+  "Apariencia": "Appearance",
+  "Acerca de": "About",
+  "Términos": "Terms",
+  "Privacidad": "Privacy"
 }

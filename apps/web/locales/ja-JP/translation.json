@@ -10,7 +10,6 @@
   "Cuenta y catálogo": "アカウントとカタログ",
   "Descubrir": "見つける",
   "Elige un nombre de usuario": "ユーザー名を入力してください",
-  "Gestiona tu token de TMDB y los complementos OneVLP.": "TMDB トークンと OneVLP アドオンを管理します。",
   "Idioma": "言語",
   "Inicio": "ホーム",
   "Modo local": "ローカルモード",
@@ -207,5 +206,8 @@
   "Estadísticas": "統計",
   "Cambiar PIN del perfil": "プロフィールPINを変更",
   "PIN del perfil (opcional)": "プロフィールPIN（任意）",
-  "PIN de 4 dígitos que bloquea el perfil.": "プロフィールをロックする4桁のPIN。"
+  "PIN de 4 dígitos que bloquea el perfil.": "プロフィールをロックする4桁のPIN。",
+  "Acerca de": "このアプリについて",
+  "Términos": "利用規約",
+  "Privacidad": "プライバシー"
 }

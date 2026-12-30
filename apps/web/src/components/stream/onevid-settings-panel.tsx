@@ -16,7 +16,9 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
+import { DataCredits } from "@/components/data-attribution";
 import {
   type OneVidAddonSummary,
   SetupStepper,
@@ -248,6 +250,28 @@ export function OneVidSettingsPanel({
           </FluidHoverItem>
         </FluidHoverList>
         <OneVidThemePicker />
+        {/* Créditos y enlaces legales: /home no tiene footer, así que la
+            atribución obligatoria de TMDB vive también acá. */}
+        <div className="border-t pt-4">
+          <p className="mb-2 font-medium text-muted-foreground text-xs uppercase tracking-wide">
+            {t("Acerca de")}
+          </p>
+          <DataCredits />
+          <nav className="mt-2 flex items-center gap-3 text-xs">
+            <Link
+              className="text-muted-foreground transition-colors hover:text-foreground"
+              href="/terms"
+            >
+              {t("Términos")}
+            </Link>
+            <Link
+              className="text-muted-foreground transition-colors hover:text-foreground"
+              href="/privacy"
+            >
+              {t("Privacidad")}
+            </Link>
+          </nav>
+        </div>
       </div>
     );
   }

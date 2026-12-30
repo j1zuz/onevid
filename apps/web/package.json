@@ -17,7 +17,8 @@
     "email:build": "bun scripts/build-emails.tsx",
     "db:activity": "bun scripts/apply-profile-activity-schema.ts",
     "db:addon-protocol": "bun scripts/apply-addon-protocol-schema.ts",
-    "db:addon-extensions": "bun scripts/apply-addon-extensions-schema.ts"
+    "db:addon-extensions": "bun scripts/apply-addon-extensions-schema.ts",
+    "db:tmdb-cache": "bun scripts/apply-tmdb-cache-schema.ts"
   },
   "dependencies": {
     "@better-auth/api-key": "1.7.16",

@@ -86,5 +86,9 @@
   "PIN nuevo": "새 PIN",
   "Guardar PIN": "PIN 저장",
   "Enviando código...": "코드 전송 중...",
-  "Este perfil no tiene PIN": "이 프로필에는 PIN이 없습니다"
+  "Este perfil no tiene PIN": "이 프로필에는 PIN이 없습니다",
+  "Política de privacidad": "개인정보 처리방침",
+  "Términos del servicio": "서비스 약관",
+  "Esta aplicación usa TMDB y las API de TMDB, pero no está avalada, certificada ni aprobada por TMDB.": "이 애플리케이션은 TMDB 및 TMDB API를 사용하지만 TMDB의 보증, 인증 또는 승인을 받지 않았습니다.",
+  "Datos de disponibilidad de streaming: TMDB y JustWatch.": "스트리밍 제공 정보: TMDB 및 JustWatch."
 }

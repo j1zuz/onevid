@@ -86,5 +86,9 @@
   "PIN nuevo": "新しいPIN",
   "Guardar PIN": "PINを保存",
   "Enviando código...": "コードを送信中...",
-  "Este perfil no tiene PIN": "このプロフィールにはPINがありません"
+  "Este perfil no tiene PIN": "このプロフィールにはPINがありません",
+  "Política de privacidad": "プライバシーポリシー",
+  "Términos del servicio": "利用規約",
+  "Esta aplicación usa TMDB y las API de TMDB, pero no está avalada, certificada ni aprobada por TMDB.": "このアプリケーションは TMDB と TMDB API を使用していますが、TMDB による承認、認定、その他の承認は受けていません。",
+  "Datos de disponibilidad de streaming: TMDB y JustWatch.": "ストリーミング配信状況のデータ: TMDB と JustWatch。"
 }

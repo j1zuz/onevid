@@ -8,6 +8,7 @@ import {
   getProfileProgress,
   listProfileProgress,
   listProfileWatchState,
+  refreshStaleProgressMetadata,
   type ProgressInput,
   resolveActiveProfile,
   type SavedMediaType,
@@ -77,6 +78,10 @@ export async function GET(request: NextRequest) {
       progress ?? { positionSec: 0, durationSec: 0 }
     );
   }
+
+  // Metadata de TMDB caducada (>6 meses): se relee y se reescribe antes de
+  // listar, así "Continuar viendo" nunca sirve datos con más de 6 meses.
+  await refreshStaleProgressMetadata(resolved.profile.id);
 
   const results = await listProfileProgress(resolved.profile.id);
 

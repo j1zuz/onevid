@@ -10,7 +10,6 @@
   "Cuenta y catálogo": "खाता और कैटलॉग",
   "Descubrir": "खोजें",
   "Elige un nombre de usuario": "उपयोगकर्ता नाम चुनें",
-  "Gestiona tu token de TMDB y los complementos OneVLP.": "अपना TMDB टोकन और OneVLP ऐड-ऑन प्रबंधित करें।",
   "Idioma": "भाषा",
   "Inicio": "होम",
   "Modo local": "स्थानीय मोड",
@@ -207,5 +206,8 @@
   "Estadísticas": "आँकड़े",
   "Cambiar PIN del perfil": "प्रोफ़ाइल PIN बदलें",
   "PIN del perfil (opcional)": "प्रोफ़ाइल PIN (वैकल्पिक)",
-  "PIN de 4 dígitos que bloquea el perfil.": "4 अंकों का PIN जो प्रोफ़ाइल लॉक करता है।"
+  "PIN de 4 dígitos que bloquea el perfil.": "4 अंकों का PIN जो प्रोफ़ाइल लॉक करता है।",
+  "Acerca de": "परिचय",
+  "Términos": "शर्तें",
+  "Privacidad": "गोपनीयता"
 }
