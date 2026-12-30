@@ -251,15 +251,11 @@ export function OneVidSettingsPanel({
         </FluidHoverList>
         <OneVidThemePicker />
         {/* Créditos y enlaces legales: /home no tiene footer, así que la
-            atribución obligatoria de TMDB vive también acá. */}
-        <div className="border-t pt-4">
-          <div className="flex items-center justify-between gap-3">
-            <p className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-              {t("Acerca de")}
-            </p>
-            <DataCreditsTip />
-          </div>
-          <nav className="mt-2 flex items-center gap-3 text-xs">
+            atribución obligatoria de TMDB vive también acá. Una sola línea al
+            final del panel. */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-4 text-xs">
+          <DataCreditsTip />
+          <nav className="ml-auto flex items-center gap-3">
             <Link
               className="text-muted-foreground transition-colors hover:text-foreground"
               href="/terms"
