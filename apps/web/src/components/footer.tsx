@@ -3,7 +3,6 @@
 import { cn } from "@workspace/ui/lib/utils";
 import { TransitionLink } from "glimm/next";
 import { useEffect, useState } from "react";
-import { TmdbAttribution } from "@/components/data-attribution";
 import { FOOTER_TOP_CORNERS_CLASS } from "@/lib/header-frame-classes";
 
 // El año se calcula en el navegador, no al renderizar en el servidor: el HTML
@@ -109,7 +108,6 @@ export default function Footer() {
             </TransitionLink>
           </nav>
         </div>
-        <TmdbAttribution className="mt-4" />
       </div>
     </footer>
   );
