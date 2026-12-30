@@ -30,11 +30,10 @@ export function DataCreditsTip({ className }: { className?: string }) {
         {/* biome-ignore lint/performance/noImgElement: logo oficial estático */}
         <img alt="TMDB" className="h-3 w-auto" src="/tmdb-logo.svg" />
       </a>
-      <span>Datos de TMDB</span>
       <TooltipProvider>
         <Tooltip>
           <TooltipTrigger
-            aria-label="Créditos y atribución"
+            aria-label="Datos de TMDB"
             className="flex size-5 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
             type="button"
           >
