@@ -455,21 +455,6 @@ export default function SettingsTab() {
               </ListGroup.Item>
             </ListGroup>
 
-            <View style={{ alignItems: 'center', gap: 8, paddingVertical: 8 }}>
-              <Image
-                source={require('../../../assets/images/tmdb-logo.png')}
-                contentFit="contain"
-                accessibilityLabel="TMDB"
-                style={{ width: 132, height: 17 }}
-              />
-              <Typography type="body-xs" color="muted" align="center">
-                {t('Esta aplicación usa TMDB y las API de TMDB, pero no está avalada, certificada ni aprobada por TMDB.')}
-              </Typography>
-              <Typography type="body-xs" color="muted" align="center">
-                {t('Datos de disponibilidad de streaming: TMDB y JustWatch.')}
-              </Typography>
-            </View>
-
             {authed === true && !Platform.isTV ? (
               <FocusButton
                 onPress={() =>
