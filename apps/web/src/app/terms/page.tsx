@@ -125,6 +125,10 @@ export default function TermsPage() {
               </Link>{" "}
               para saber qué datos se tratan.
             </p>
+            <p>
+              This application uses TMDB and the TMDB APIs but is not endorsed,
+              certified, or otherwise approved by TMDB.
+            </p>
           </section>
 
           <section className="space-y-2">

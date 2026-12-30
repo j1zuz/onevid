@@ -228,7 +228,7 @@ export function OneVidSettingsPanel({
 
   if (view === "home") {
     return (
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-1 flex-col gap-6">
         <FluidHoverList
           axis="y"
           className="flex flex-col gap-1"
@@ -251,9 +251,9 @@ export function OneVidSettingsPanel({
         </FluidHoverList>
         <OneVidThemePicker />
         {/* Créditos y enlaces legales: /home no tiene footer, así que la
-            atribución obligatoria de TMDB vive también acá. Una sola línea al
-            final del panel. */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-4 text-xs">
+            atribución obligatoria de TMDB vive acá, pegada al final de la
+            página y sin línea divisoria. */}
+        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-4 text-xs">
           <DataCreditsTip />
           <nav className="ml-auto flex items-center gap-3">
             <Link

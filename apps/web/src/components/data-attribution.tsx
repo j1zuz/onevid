@@ -5,8 +5,8 @@ const JUSTWATCH_URL = "https://www.justwatch.com";
 
 /**
  * Atribución exigida por los Términos de la API de TMDB (§3): el logo aprobado
- * y el aviso de no respaldo, siempre menos visible que la marca de Onevid.
- * El texto en inglés es el que pide TMDB; la línea en español lo acompaña.
+ * y el aviso de no respaldo, siempre menos visible que la marca de Onevid. El
+ * aviso va en el inglés exacto que pide TMDB; no se traduce.
  */
 export function TmdbAttribution({ className }: { className?: string }) {
   return (
@@ -21,12 +21,8 @@ export function TmdbAttribution({ className }: { className?: string }) {
         <img alt="TMDB" className="h-4 w-auto" src="/tmdb-logo.svg" />
       </a>
       <p className="text-[11px] text-muted-foreground leading-tight">
-        Esta aplicación usa TMDB y las API de TMDB, pero no está avalada,
-        certificada ni aprobada por TMDB.
-        <span className="block text-muted-foreground/80">
-          This application uses TMDB and the TMDB APIs but is not endorsed,
-          certified, or otherwise approved by TMDB.
-        </span>
+        This application uses TMDB and the TMDB APIs but is not endorsed,
+        certified, or otherwise approved by TMDB.
       </p>
     </div>
   );
@@ -47,7 +43,7 @@ export function DataCredits({ className }: { className?: string }) {
     >
       <TmdbAttribution />
       <p>
-        Datos de disponibilidad de streaming proporcionados por{" "}
+        Watch Provider data provided by{" "}
         <a
           className="underline"
           href={JUSTWATCH_URL}
@@ -64,6 +60,18 @@ export function DataCredits({ className }: { className?: string }) {
           IntroDB
         </a>
         . Vídeo de demostración: Blender Foundation, licencia CC BY 4.0.
+      </p>
+      <p>
+        Lectura, conversión y descarga de vídeo en el navegador:{" "}
+        <a
+          className="underline"
+          href="https://mediabunny.dev"
+          rel="noreferrer"
+          target="_blank"
+        >
+          Mediabunny
+        </a>
+        , licencia MPL-2.0.
       </p>
     </div>
   );

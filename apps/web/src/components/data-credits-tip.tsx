@@ -42,15 +42,11 @@ export function DataCreditsTip({ className }: { className?: string }) {
           <TooltipContent className="max-w-xs text-left" side="top">
             <span className="block space-y-1">
               <span className="block">
-                Esta aplicación usa TMDB y las API de TMDB, pero no está avalada,
-                certificada ni aprobada por TMDB.
-              </span>
-              <span className="block opacity-80">
                 This application uses TMDB and the TMDB APIs but is not
                 endorsed, certified, or otherwise approved by TMDB.
               </span>
               <span className="block opacity-80">
-                Datos de disponibilidad de streaming proporcionados por{" "}
+                Watch Provider data provided by{" "}
                 <a
                   className="underline underline-offset-2"
                   href={JUSTWATCH_URL}
@@ -59,7 +55,7 @@ export function DataCreditsTip({ className }: { className?: string }) {
                 >
                   JustWatch
                 </a>
-                . Marcas de tiempo de intro y créditos: IntroDB.
+                .
               </span>
             </span>
           </TooltipContent>

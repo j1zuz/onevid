@@ -128,7 +128,7 @@ export function WatchProvidersNotice({
         ))}
       </View>
       <Typography type="body-xs" color="muted" align="center">
-        {t('Datos de disponibilidad: TMDB y JustWatch.')}
+        {t('Watch Provider data provided by JustWatch.')}
       </Typography>
     </View>
   );

@@ -99,7 +99,7 @@ export function WatchProvidersNotice({
         </div>
       ))}
       <p className="text-[10px] text-muted-foreground">
-        Datos de disponibilidad: TMDB y{" "}
+        Watch Provider data provided by{" "}
         <a
           className="underline"
           href="https://www.justwatch.com"
