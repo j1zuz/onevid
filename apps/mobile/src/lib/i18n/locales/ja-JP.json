@@ -86,5 +86,8 @@
   "PIN nuevo": "新しいPIN",
   "Guardar PIN": "PINを保存",
   "Enviando código...": "コードを送信中...",
-  "Este perfil no tiene PIN": "このプロフィールにはPINがありません"
+  "Este perfil no tiene PIN": "このプロフィールにはPINがありません",
+  "Política de privacidad": "プライバシーポリシー",
+  "Términos del servicio": "利用規約",
+  "Watch Provider data provided by JustWatch.": "Watch Provider data provided by JustWatch."
 }

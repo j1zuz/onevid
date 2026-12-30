@@ -306,6 +306,11 @@ export const oneVidProfileSaved = pgTable(
     poster: text("poster"),
     background: text("background"),
     year: text("year"),
+    // Última vez que se releyó la metadata desde TMDB. Los Términos de la API
+    // prohíben conservarla más de 6 meses sin refrescarla.
+    metadataRefreshedAt: timestamp("metadata_refreshed_at")
+      .defaultNow()
+      .notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
@@ -342,6 +347,10 @@ export const oneVidProfileProgress = pgTable(
     background: text("background"),
     logo: text("logo"),
     year: text("year"),
+    // Última relectura de la metadata desde TMDB (ver `onevid_profile_saved`).
+    metadataRefreshedAt: timestamp("metadata_refreshed_at")
+      .defaultNow()
+      .notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
       .$onUpdate(() => /* @__PURE__ */ new Date())

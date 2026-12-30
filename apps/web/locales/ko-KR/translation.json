@@ -10,7 +10,6 @@
   "Cuenta y catálogo": "계정 및 카탈로그",
   "Descubrir": "둘러보기",
   "Elige un nombre de usuario": "사용자 이름을 선택하세요",
-  "Gestiona tu token de TMDB y los complementos OneVLP.": "TMDB 토큰과 OneVLP 추가 기능을 관리하세요.",
   "Idioma": "언어",
   "Inicio": "홈",
   "Modo local": "로컬 모드",
@@ -207,5 +206,7 @@
   "Estadísticas": "통계",
   "Cambiar PIN del perfil": "프로필 PIN 변경",
   "PIN del perfil (opcional)": "프로필 PIN (선택 사항)",
-  "PIN de 4 dígitos que bloquea el perfil.": "프로필을 잠그는 4자리 PIN입니다."
+  "PIN de 4 dígitos que bloquea el perfil.": "프로필을 잠그는 4자리 PIN입니다.",
+  "Términos": "약관",
+  "Privacidad": "개인정보"
 }

@@ -86,5 +86,8 @@
   "PIN nuevo": "새 PIN",
   "Guardar PIN": "PIN 저장",
   "Enviando código...": "코드 전송 중...",
-  "Este perfil no tiene PIN": "이 프로필에는 PIN이 없습니다"
+  "Este perfil no tiene PIN": "이 프로필에는 PIN이 없습니다",
+  "Política de privacidad": "개인정보 처리방침",
+  "Términos del servicio": "서비스 약관",
+  "Watch Provider data provided by JustWatch.": "Watch Provider data provided by JustWatch."
 }

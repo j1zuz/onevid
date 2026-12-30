@@ -9,24 +9,19 @@ import type { WatchProvider, WatchProviders } from "@/lib/tmdb";
  * Muestra dónde ver el título (suscripción, alquiler y compra) cuando la app no
  * tiene fuentes propias para reproducir.
  *
- * La lista y los logos vienen de TMDB; el deep-link directo a cada plataforma
- * (`provider.link`) viene de JustWatch, resuelto en el backend con el título y
- * el año. Si un proveedor no tiene deep-link, se cae a la página de TMDB
- * (`data.link`), que a su vez enlaza a las plataformas. Si no hay nada para la
- * región (o falla), renderiza `fallback`.
+ * La lista, los logos y el enlace vienen de TMDB; ese enlace lleva a la página
+ * del título, que a su vez enlaza a cada plataforma. El dato de disponibilidad
+ * lo provee JustWatch, por eso el crédito va junto a la lista. Si no hay nada
+ * para la región (o falla), renderiza `fallback`.
  */
 export function WatchProvidersNotice({
   type,
   id,
-  title,
-  year,
   fallback,
   hasAddons = false,
 }: {
   type: "movie" | "series";
   id: string;
-  title: string;
-  year?: string;
   fallback: ReactNode;
   /** Hay al menos un addon instalado → no mostramos "dónde ver". */
   hasAddons?: boolean;
@@ -44,10 +39,7 @@ export function WatchProvidersNotice({
     }
     const controller = new AbortController();
     setLoading(true);
-    const params = new URLSearchParams({ type, id, title });
-    if (year) {
-      params.set("year", year);
-    }
+    const params = new URLSearchParams({ type, id });
     fetch(`/api/watch-providers?${params.toString()}`, {
       signal: controller.signal,
     })
@@ -67,7 +59,7 @@ export function WatchProvidersNotice({
         setLoading(false);
       });
     return () => controller.abort();
-  }, [type, id, title, year, hasAddons]);
+  }, [type, id, hasAddons]);
 
   if (loading) {
     // Misma caja que el resultado final para que no haya salto visual.
@@ -101,21 +93,33 @@ export function WatchProvidersNotice({
           </p>
           <div className="flex flex-wrap gap-2">
             {group.items.map((p) => (
-              <ProviderTile fallbackLink={data?.link} key={p.id} provider={p} />
+              <ProviderTile href={data?.link} key={p.id} provider={p} />
             ))}
           </div>
         </div>
       ))}
+      <p className="text-[10px] text-muted-foreground">
+        Watch Provider data provided by{" "}
+        <a
+          className="underline"
+          href="https://www.justwatch.com"
+          rel="noreferrer"
+          target="_blank"
+        >
+          JustWatch
+        </a>
+        .
+      </p>
     </div>
   );
 }
 
 function ProviderTile({
   provider,
-  fallbackLink,
+  href,
 }: {
   provider: WatchProvider;
-  fallbackLink?: string;
+  href?: string;
 }) {
   const logo = provider.logo ? (
     // biome-ignore lint/performance/noImgElement: external CDN logo
@@ -132,8 +136,7 @@ function ProviderTile({
     </span>
   );
 
-  // Deep-link de JustWatch si existe; si no, la página de TMDB como fallback.
-  const href = provider.link ?? fallbackLink;
+  // La página del título en TMDB agrega las plataformas de la región.
   if (href) {
     return (
       <a

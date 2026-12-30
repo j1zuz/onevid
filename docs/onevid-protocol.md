@@ -213,7 +213,7 @@ Una línea JSON por evento:
 ```json
 {"type":"stream","item":0,"stream":{ /* Stream */ }}
 {"type":"stream","item":0,"stream":{ /* Stream */ }}
-{"type":"error","item":1,"error":{"code":"PROVIDER_TIMEOUT","provider":"1337x","retryable":true}}
+{"type":"error","item":1,"error":{"code":"PROVIDER_TIMEOUT","provider":"mi-proveedor","retryable":true}}
 {"type":"done","stats":{"tookMs":842,"providers":4,"failed":1}}
 ```
 
@@ -353,7 +353,7 @@ decide.
 ### Errores
 
 ```json
-{ "code": "PROVIDER_TIMEOUT", "message": "1337x no respondió", "provider": "1337x", "retryable": true }
+{ "code": "PROVIDER_TIMEOUT", "message": "mi-proveedor no respondió", "provider": "mi-proveedor", "retryable": true }
 ```
 
 | Código | Cuándo |

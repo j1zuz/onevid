@@ -443,6 +443,10 @@ export function SetupStepper({
                 {addonError && (
                   <p className="text-destructive text-xs">{addonError}</p>
                 )}
+                <p className="text-[0.7rem] text-muted-foreground">
+                  Instala solo complementos legales y que tengas derecho a usar.
+                  Onevid no incluye fuentes ni complementos.
+                </p>
               </div>
 
               {addons.length === 0 ? (

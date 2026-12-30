@@ -86,5 +86,8 @@
   "PIN nuevo": "Новый PIN",
   "Guardar PIN": "Сохранить PIN",
   "Enviando código...": "Отправка кода...",
-  "Este perfil no tiene PIN": "У этого профиля нет PIN"
+  "Este perfil no tiene PIN": "У этого профиля нет PIN",
+  "Política de privacidad": "Политика конфиденциальности",
+  "Términos del servicio": "Условия использования",
+  "Watch Provider data provided by JustWatch.": "Watch Provider data provided by JustWatch."
 }

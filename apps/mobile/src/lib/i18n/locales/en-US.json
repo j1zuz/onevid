@@ -181,5 +181,8 @@
   "PIN nuevo": "New PIN",
   "Guardar PIN": "Save PIN",
   "Enviando código...": "Sending code...",
-  "Este perfil no tiene PIN": "This profile has no PIN"
+  "Este perfil no tiene PIN": "This profile has no PIN",
+  "Política de privacidad": "Privacy policy",
+  "Términos del servicio": "Terms of service",
+  "Watch Provider data provided by JustWatch.": "Watch Provider data provided by JustWatch."
 }

@@ -1,5 +1,5 @@
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
   oneVidProfile,
   oneVidProfileProgress,
@@ -13,6 +13,10 @@ import {
   verifyProfileToken,
 } from "@/lib/profile-token";
 import type { MediaMeta } from "@/lib/tmdb";
+import {
+  refreshTmdbMetadata,
+  TMDB_METADATA_TTL_MS,
+} from "@/lib/tmdb-metadata-refresh";
 
 export * from "@/lib/onevid-avatars";
 
@@ -528,6 +532,52 @@ export interface SavedLiveChannel {
   type: "live";
 }
 
+/**
+ * Relee de TMDB la metadata caducada de los favoritos o de la watchlist de un
+ * perfil y la vuelve a escribir. Los Términos de la API prohíben conservar su
+ * contenido más de 6 meses; sin esto una fila podía quedarse con el póster o el
+ * título de hace años.
+ */
+export async function refreshStaleSavedMetadata(
+  profileId: string,
+  mediaType: "movie" | "series"
+): Promise<void> {
+  const cutoff = new Date(Date.now() - TMDB_METADATA_TTL_MS);
+  const rows = await db
+    .select({ mediaId: oneVidProfileSaved.mediaId })
+    .from(oneVidProfileSaved)
+    .where(
+      and(
+        eq(oneVidProfileSaved.profileId, profileId),
+        eq(oneVidProfileSaved.mediaType, mediaType),
+        lt(oneVidProfileSaved.metadataRefreshedAt, cutoff)
+      )
+    )
+    .limit(60);
+
+  const seen = new Set<string>();
+  const targets = rows.flatMap((row) => {
+    if (seen.has(row.mediaId)) {
+      return [];
+    }
+    seen.add(row.mediaId);
+    return [{ id: row.mediaId, type: mediaType }];
+  });
+
+  await refreshTmdbMetadata(targets, async (row, patch) => {
+    await db
+      .update(oneVidProfileSaved)
+      .set({ ...patch, metadataRefreshedAt: new Date() })
+      .where(
+        and(
+          eq(oneVidProfileSaved.profileId, profileId),
+          eq(oneVidProfileSaved.mediaType, mediaType),
+          eq(oneVidProfileSaved.mediaId, row.id)
+        )
+      );
+  });
+}
+
 /** Upsert (value=true) or remove (value=false) a saved item for a profile. */
 export async function setProfileSaved(
   profileId: string,
@@ -548,6 +598,7 @@ export async function setProfileSaved(
         poster: input.poster ?? null,
         background: input.background ?? null,
         year: input.year ?? null,
+        metadataRefreshedAt: new Date(),
         createdAt: new Date(),
       })
       .onConflictDoUpdate({
@@ -562,6 +613,7 @@ export async function setProfileSaved(
           poster: input.poster ?? null,
           background: input.background ?? null,
           year: input.year ?? null,
+          metadataRefreshedAt: new Date(),
         },
       });
     return;
@@ -800,6 +852,7 @@ export async function setProfileProgress(
       background: input.background ?? null,
       logo: input.logo ?? null,
       year: input.year ?? null,
+      metadataRefreshedAt: new Date(),
       updatedAt: new Date(),
       createdAt: new Date(),
     })
@@ -831,6 +884,7 @@ export async function setProfileProgress(
           : {}),
         ...(input.logo !== undefined ? { logo: input.logo } : {}),
         ...(input.year !== undefined ? { year: input.year } : {}),
+        metadataRefreshedAt: new Date(),
         updatedAt: new Date(),
       },
     });
@@ -895,6 +949,61 @@ export async function listProfileProgress(
     });
   }
   return items;
+}
+
+/**
+ * Relee de TMDB la metadata caducada de "Continuar viendo". No toca
+ * `updated_at`: eso subiría el título al principio de la lista solo por
+ * refrescar la carátula.
+ */
+export async function refreshStaleProgressMetadata(
+  profileId: string
+): Promise<void> {
+  const cutoff = new Date(Date.now() - TMDB_METADATA_TTL_MS);
+  const rows = await db
+    .select({
+      mediaId: oneVidProfileProgress.mediaId,
+      mediaType: oneVidProfileProgress.mediaType,
+    })
+    .from(oneVidProfileProgress)
+    .where(
+      and(
+        eq(oneVidProfileProgress.profileId, profileId),
+        eq(oneVidProfileProgress.finished, false),
+        lt(oneVidProfileProgress.metadataRefreshedAt, cutoff)
+      )
+    )
+    .limit(120);
+
+  const seen = new Set<string>();
+  const targets = rows.flatMap((row) => {
+    if (row.mediaType !== "movie" && row.mediaType !== "series") {
+      return [];
+    }
+    const key = `${row.mediaType}:${row.mediaId}`;
+    if (seen.has(key)) {
+      return [];
+    }
+    seen.add(key);
+    return [{ id: row.mediaId, type: row.mediaType as "movie" | "series" }];
+  });
+
+  await refreshTmdbMetadata(targets, async (row, patch) => {
+    await db
+      .update(oneVidProfileProgress)
+      .set({
+        ...patch,
+        metadataRefreshedAt: new Date(),
+        updatedAt: sql`${oneVidProfileProgress.updatedAt}`,
+      })
+      .where(
+        and(
+          eq(oneVidProfileProgress.profileId, profileId),
+          eq(oneVidProfileProgress.mediaType, row.type),
+          eq(oneVidProfileProgress.mediaId, row.id)
+        )
+      );
+  });
 }
 
 export interface WatchStateItem {

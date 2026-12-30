@@ -1,7 +1,6 @@
-import { fetchJustWatchLinks } from "@/lib/justwatch";
-
 const TMDB_BASE = "https://api.themoviedb.org";
 const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p";
+const TMDB_USER_AGENT = "Onevid/1.0 (+https://onevid.hackw.tech)";
 
 // El backend mapea poster/background a tamaños chicos (w500/w780), pensados
 // para tarjetas. Para piezas grandes (el hero de /home) hace falta pedir una
@@ -95,8 +94,6 @@ export interface NetworkRef {
 
 export interface WatchProvider {
   id: number;
-  /** Deep-link directo a la ficha del título en la plataforma (vía JustWatch). */
-  link?: string;
   logo?: string;
   name: string;
 }
@@ -106,7 +103,8 @@ export interface WatchProviders {
   buy: WatchProvider[];
   // Plataformas de streaming por suscripción (categoría `flatrate`).
   flatrate: WatchProvider[];
-  // Enlace a la página de TMDB/JustWatch de esa región.
+  // Enlace a la página del título en TMDB, que agrega las plataformas de la
+  // región (el dato de disponibilidad lo provee JustWatch).
   link?: string;
   region: string;
   // Alquiler (categoría `rent`).
@@ -240,6 +238,8 @@ async function tmdbFetch<T>(
       headers: {
         accept: "application/json",
         Authorization: `Bearer ${token}`,
+        // TMDB pide identificar la aplicación que consume la API.
+        "User-Agent": TMDB_USER_AGENT,
       },
       next: revalidate ? { revalidate } : undefined,
       signal: AbortSignal.timeout(TMDB_FETCH_TIMEOUT_MS),
@@ -1257,19 +1257,17 @@ function mapWatchProviders(
 
 /**
  * Plataformas de streaming (por suscripción) donde está disponible el título.
- * La lista y los logos vienen de TMDB; los deep-links directos a cada
- * plataforma vienen de JustWatch (cruzados por `provider_id == packageId`),
- * porque TMDB solo expone un enlace agregador a su propia página.
+ * La lista, los logos y el enlace agregador vienen de TMDB; ese enlace lleva a
+ * su página del título, que a su vez enlaza a cada plataforma.
  *
  * Se usa como alternativa cuando la app no tiene fuentes propias para
- * reproducir. Con `title` (y opcionalmente `year`) se resuelven los deep-links.
+ * reproducir.
  */
 export async function fetchWatchProviders(
   token: string,
   type: "movie" | "series",
   tmdbId: string,
-  region: string,
-  opts?: { language?: string; title?: string; year?: number }
+  region: string
 ): Promise<WatchProviders> {
   const path = `/3/${type === "series" ? "tv" : "movie"}/${tmdbId}/watch/providers`;
   const data = await tmdbFetch<TmdbWatchProvidersResponse>(
@@ -1283,23 +1281,6 @@ export async function fetchWatchProviders(
   const flatrate = mapWatchProviders(regionData?.flatrate);
   const rent = mapWatchProviders(regionData?.rent);
   const buy = mapWatchProviders(regionData?.buy);
-
-  // Enriquecer con los deep-links reales de JustWatch (best-effort).
-  if ((flatrate.length || rent.length || buy.length) && opts?.title) {
-    const links = await fetchJustWatchLinks({
-      title: opts.title,
-      year: opts.year,
-      type,
-      country: region,
-      language: opts.language || "en",
-    });
-    for (const provider of [...flatrate, ...rent, ...buy]) {
-      const link = links.get(provider.id);
-      if (link) {
-        provider.link = link;
-      }
-    }
-  }
 
   return {
     region,

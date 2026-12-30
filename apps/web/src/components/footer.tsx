@@ -80,19 +80,33 @@ export default function Footer() {
             FOOTER_TOP_CORNERS_CLASS
           )}
         />
-        <div className="mt-3 flex w-full min-w-0 flex-nowrap items-center justify-between gap-2 whitespace-nowrap">
+        <div className="mt-3 flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
           <span
             className="shrink-0 text-muted-foreground text-xs"
             suppressHydrationWarning
           >
             © {year ? `${year} ` : ""}Onevid
           </span>
-          <TransitionLink
-            className="shrink-0 text-muted-foreground text-xs transition-colors hover:text-foreground"
-            href="/docs"
-          >
-            Documentación
-          </TransitionLink>
+          <nav className="flex shrink-0 items-center gap-3 whitespace-nowrap text-xs">
+            <TransitionLink
+              className="text-muted-foreground transition-colors hover:text-foreground"
+              href="/docs"
+            >
+              Documentación
+            </TransitionLink>
+            <TransitionLink
+              className="text-muted-foreground transition-colors hover:text-foreground"
+              href="/terms"
+            >
+              Términos
+            </TransitionLink>
+            <TransitionLink
+              className="text-muted-foreground transition-colors hover:text-foreground"
+              href="/privacy"
+            >
+              Privacidad
+            </TransitionLink>
+          </nav>
         </div>
       </div>
     </footer>

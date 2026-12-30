@@ -10,7 +10,6 @@
   "Cuenta y catálogo": "Account en catalogus",
   "Descubrir": "Ontdekken",
   "Elige un nombre de usuario": "Kies een gebruikersnaam",
-  "Gestiona tu token de TMDB y los complementos OneVLP.": "Beheer je TMDB-token en de OneVLP-add-ons.",
   "Idioma": "Taal",
   "Inicio": "Start",
   "Modo local": "Lokale modus",
@@ -207,5 +206,7 @@
   "Estadísticas": "Statistieken",
   "Cambiar PIN del perfil": "Profiel-pincode wijzigen",
   "PIN del perfil (opcional)": "Profielpincode (optioneel)",
-  "PIN de 4 dígitos que bloquea el perfil.": "Pincode van 4 cijfers die het profiel vergrendelt."
+  "PIN de 4 dígitos que bloquea el perfil.": "Pincode van 4 cijfers die het profiel vergrendelt.",
+  "Términos": "Voorwaarden",
+  "Privacidad": "Privacy"
 }

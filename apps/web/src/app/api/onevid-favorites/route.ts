@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import {
   listProfileSaved,
   listProfileSavedLive,
+  refreshStaleSavedMetadata,
   resolveActiveProfile,
 } from "@/lib/onevid-profile";
 import { readProfileToken } from "@/lib/profile-token";
@@ -31,9 +32,20 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "pin_required" }, { status: 403 });
   }
 
-  const results =
-    type === "live"
-      ? await listProfileSavedLive(resolved.profile.id, "favorite")
-      : await listProfileSaved(resolved.profile.id, "favorite", type);
+  if (type === "live") {
+    const results = await listProfileSavedLive(
+      resolved.profile.id,
+      "favorite"
+    );
+    return NextResponse.json({ results });
+  }
+
+  // Metadata de TMDB caducada (>6 meses): se relee antes de listar.
+  await refreshStaleSavedMetadata(resolved.profile.id, type);
+  const results = await listProfileSaved(
+    resolved.profile.id,
+    "favorite",
+    type
+  );
   return NextResponse.json({ results });
 }

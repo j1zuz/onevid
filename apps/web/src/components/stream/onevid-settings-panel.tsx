@@ -16,7 +16,9 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
+import { DataCreditsTip } from "@/components/data-credits-tip";
 import {
   type OneVidAddonSummary,
   SetupStepper,
@@ -226,7 +228,7 @@ export function OneVidSettingsPanel({
 
   if (view === "home") {
     return (
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-1 flex-col gap-6">
         <FluidHoverList
           axis="y"
           className="flex flex-col gap-1"
@@ -248,6 +250,26 @@ export function OneVidSettingsPanel({
           </FluidHoverItem>
         </FluidHoverList>
         <OneVidThemePicker />
+        {/* Créditos y enlaces legales: /home no tiene footer, así que la
+            atribución obligatoria de TMDB vive acá, pegada al final de la
+            página y sin línea divisoria. */}
+        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-4 text-xs">
+          <DataCreditsTip />
+          <nav className="ml-auto flex items-center gap-3">
+            <Link
+              className="text-muted-foreground transition-colors hover:text-foreground"
+              href="/terms"
+            >
+              {t("Términos")}
+            </Link>
+            <Link
+              className="text-muted-foreground transition-colors hover:text-foreground"
+              href="/privacy"
+            >
+              {t("Privacidad")}
+            </Link>
+          </nav>
+        </div>
       </div>
     );
   }

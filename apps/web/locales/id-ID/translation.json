@@ -10,7 +10,6 @@
   "Cuenta y catálogo": "Akun & katalog",
   "Descubrir": "Jelajahi",
   "Elige un nombre de usuario": "Pilih nama pengguna",
-  "Gestiona tu token de TMDB y los complementos OneVLP.": "Kelola token TMDB dan add-on OneVLP Anda.",
   "Idioma": "Bahasa",
   "Inicio": "Beranda",
   "Modo local": "Mode lokal",
@@ -207,5 +206,7 @@
   "Estadísticas": "Statistik",
   "Cambiar PIN del perfil": "Ubah PIN profil",
   "PIN del perfil (opcional)": "PIN profil (opsional)",
-  "PIN de 4 dígitos que bloquea el perfil.": "PIN 4 digit yang mengunci profil."
+  "PIN de 4 dígitos que bloquea el perfil.": "PIN 4 digit yang mengunci profil.",
+  "Términos": "Ketentuan",
+  "Privacidad": "Privasi"
 }

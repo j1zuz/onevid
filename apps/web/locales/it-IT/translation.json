@@ -10,7 +10,6 @@
   "Cuenta y catálogo": "Account e catalogo",
   "Descubrir": "Scopri",
   "Elige un nombre de usuario": "Scegli un nome utente",
-  "Gestiona tu token de TMDB y los complementos OneVLP.": "Gestisci il tuo token TMDB e i componenti aggiuntivi OneVLP.",
   "Idioma": "Lingua",
   "Inicio": "Home",
   "Modo local": "Modalità locale",
@@ -207,5 +206,7 @@
   "Estadísticas": "Statistiche",
   "Cambiar PIN del perfil": "Cambia PIN del profilo",
   "PIN del perfil (opcional)": "PIN del profilo (facoltativo)",
-  "PIN de 4 dígitos que bloquea el perfil.": "PIN di 4 cifre che blocca il profilo."
+  "PIN de 4 dígitos que bloquea el perfil.": "PIN di 4 cifre che blocca il profilo.",
+  "Términos": "Termini",
+  "Privacidad": "Privacy"
 }
