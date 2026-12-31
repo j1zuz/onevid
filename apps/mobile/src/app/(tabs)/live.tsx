@@ -3,7 +3,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { NavigationBar } from 'expo-navigation-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {
-  router,
   useFocusEffect,
   useLocalSearchParams,
   useNavigation,

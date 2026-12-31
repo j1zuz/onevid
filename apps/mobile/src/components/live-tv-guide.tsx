@@ -58,8 +58,6 @@ const GRID_LINE = 'rgba(255,255,255,0.06)';
 const BLOCK_BG = '#1b1b1b';
 const BLOCK_BORDER = 'rgba(255,255,255,0.14)';
 const ACCENT = '#4f9dff';
-// Clave centinela de "Todas": `group` vacío significa sin filtro.
-const ALL_GROUPS_KEY = '__all_groups__';
 
 interface SelectedProgramme {
   channel: LiveTvChannel;

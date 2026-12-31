@@ -95,7 +95,7 @@ import { useWatchProgress } from '@/hooks/use-watch-progress';
 import { track } from '@/lib/analytics';
 import { createBufferWatch, reportTvIncident } from '@/lib/tv-diagnostics';
 import i18next from 'i18next';
-import { apiFetch, tmdbImage, type MediaMeta } from '@/lib/api';
+import { apiFetch, tmdbImage } from '@/lib/api';
 import { seedDetailCache } from '@/lib/detail-nav';
 import { backdropSize, isLowMemoryTV } from '@/lib/device-capabilities';
 import {
@@ -681,9 +681,6 @@ export default function PlayerScreen() {
   const coverShown =
     state.kind !== 'ready' || (state.url !== revealedUrl && !playedBefore);
   useEffect(() => {
-    // Reanimated shared values are mutable by design; this assignment updates
-    // the native animation state rather than React state.
-    // eslint-disable-next-line react-hooks/immutability
     coverOpacity.value = coverShown ? 1 : withTiming(0, { duration: 260 });
   }, [coverShown, coverOpacity]);
 
