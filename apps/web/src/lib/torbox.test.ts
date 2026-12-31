@@ -1,6 +1,11 @@
 // @ts-expect-error -- Bun provides this runner at runtime; this repo does not install Bun type declarations.
 import { afterEach, describe, expect, test } from "bun:test";
-import { normalizeInfoHash, resolveTorboxStream, validateTorboxKey } from "./torbox";
+import {
+  normalizeInfoHash,
+  resolveTorboxStream,
+  torboxUnavailableReason,
+  validateTorboxKey,
+} from "./torbox";
 
 const HEX = "0123456789abcdef0123456789abcdef01234567";
 const BASE32 = "AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH";
@@ -357,5 +362,69 @@ describe("validateTorboxKey", () => {
     const result = await validateTorboxKey("k");
 
     expect(result.status).toBe("unreachable");
+  });
+});
+
+describe("torboxUnavailableReason", () => {
+  test("un límite de la cuenta se ve como límite, no como fuente rota", () => {
+    const reason = torboxUnavailableReason("DOWNLOAD_LIMIT", 400);
+    expect(reason).toContain("DOWNLOAD_LIMIT");
+    expect(reason).toContain("límite");
+    expect(reason).not.toContain("sin fuentes");
+  });
+
+  test("el resto de códigos conserva el código de TorBox", () => {
+    expect(torboxUnavailableReason("SOMETHING_ELSE", 400)).toContain(
+      "SOMETHING_ELSE"
+    );
+  });
+
+  test("sin código se usa el estado HTTP", () => {
+    expect(torboxUnavailableReason("", 500)).toContain("HTTP 500");
+  });
+
+  test("un 403 con código de token manda a reconectar la cuenta", () => {
+    expect(torboxUnavailableReason("AUTH_ERROR", 403)).toContain("API key");
+  });
+});
+
+describe("resolveTorboxStream: motivo del rechazo", () => {
+  test("propaga el código de TorBox cuando rechaza agregar el magnet", async () => {
+    mockFetch([
+      { match: isList, body: { success: true, data: [] } },
+      {
+        match: isCreate,
+        status: 400,
+        body: {
+          success: false,
+          error: "DOWNLOAD_LIMIT",
+          detail: "You have reached your download limit.",
+        },
+      },
+    ]);
+
+    const result = await resolveTorboxStream({ apiKey: "k", magnet: MAGNET });
+
+    expect(result.status).toBe("unavailable");
+    if (result.status !== "unavailable") throw new Error("esperaba unavailable");
+    // Antes el cuerpo se descartaba y el usuario leía "puede no tener fuentes".
+    expect(result.reason).toContain("DOWNLOAD_LIMIT");
+    expect(result.reason).not.toContain("no pudo agregar el magnet");
+  });
+
+  test("una biblioteca que falla no se hace pasar por una biblioteca vacía", async () => {
+    mockFetch([
+      {
+        match: isList,
+        status: 429,
+        body: { success: false, error: "TOO_MANY_REQUESTS", detail: "slow down" },
+      },
+    ]);
+
+    const result = await resolveTorboxStream({ apiKey: "k", magnet: MAGNET });
+
+    expect(result.status).toBe("unavailable");
+    if (result.status !== "unavailable") throw new Error("esperaba unavailable");
+    expect(result.reason).toContain("TOO_MANY_REQUESTS");
   });
 });

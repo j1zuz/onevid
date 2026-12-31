@@ -39,6 +39,25 @@ class TorboxAuthError extends Error {
   }
 }
 
+/**
+ * TorBox contestó algo que no es OK y el código viajaba en el cuerpo
+ * (`error`/`detail`). Antes cualquier respuesta no-OK de `mylist` se trataba
+ * como "biblioteca vacía" y la de `createtorrent` como "no se pudo agregar":
+ * el motivo real se perdía y el usuario leía "puede no tener fuentes" aunque
+ * la causa fuera su cupo o su plan.
+ */
+class TorboxApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  constructor(code: string, status: number, detail: string) {
+    super(detail || code || `HTTP ${status}`);
+    this.name = "TorboxApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
 interface TorboxErrorEnvelope {
   data?: unknown;
   detail?: unknown;
@@ -64,6 +83,41 @@ async function throwIfTorboxAuthFailure(res: Response): Promise<void> {
         : "TorBox rechazó la API key";
     throw new TorboxAuthError(detail);
   }
+}
+
+/**
+ * Convierte una respuesta no-OK de TorBox en un error con su código. El código
+ * es el que explica el rechazo (`DOWNLOAD_LIMIT`, `ACTIVE_LIMIT`, …), así que
+ * no se descarta: viaja hasta la UI como motivo legible.
+ */
+async function torboxApiError(res: Response): Promise<TorboxApiError> {
+  const body = (await res
+    .clone()
+    .json()
+    .catch(() => null)) as TorboxErrorEnvelope | null;
+  const code = typeof body?.error === "string" ? body.error : "";
+  const detail = typeof body?.detail === "string" ? body.detail : "";
+  return new TorboxApiError(code, res.status, detail);
+}
+
+/**
+ * Motivo que se le muestra al usuario. Incluye el código de TorBox porque es
+ * lo único que distingue "cuenta sin cupo" de "torrent sin fuentes"; sin él
+ * volvíamos a adivinar.
+ */
+export function torboxUnavailableReason(code: string, status: number): string {
+  const raw = code.trim() || `HTTP ${status}`;
+  const upper = raw.toUpperCase();
+  if (upper.includes("LIMIT")) {
+    return `Tu cuenta de TorBox llegó a su límite de descargas (${raw}). Revisa tu plan o tus descargas activas en Configuración.`;
+  }
+  if (upper.includes("DUPLICATE")) {
+    return "El torrent ya está en tu cuenta de TorBox, pero no se pudo leer su archivo. Reintenta en unos segundos.";
+  }
+  if (upper.includes("AUTH") || status === 401 || status === 403) {
+    return "TorBox rechazó la API key (token vencido o revocado). Reconéctala en Configuración.";
+  }
+  return `TorBox rechazó la petición (${raw}). Revisa tu cuenta en Configuración.`;
 }
 
 /**
@@ -276,7 +330,7 @@ async function mylist(
   );
   if (!res.ok) {
     await throwIfTorboxAuthFailure(res);
-    return [];
+    throw await torboxApiError(res);
   }
   const data = (await res.json().catch(() => ({}))) as MylistEnvelope;
   return mylistItems(data.data);
@@ -358,7 +412,7 @@ async function createTorrentFromMagnet(
   });
   if (!res.ok) {
     await throwIfTorboxAuthFailure(res);
-    return null;
+    throw await torboxApiError(res);
   }
   const data = (await res.json().catch(() => ({}))) as CreateTorrentEnvelope;
   const id = data.data?.torrent_id;
@@ -383,7 +437,7 @@ async function requestDownloadUrl(
   });
   if (!res.ok) {
     await throwIfTorboxAuthFailure(res);
-    return null;
+    throw await torboxApiError(res);
   }
   const data = (await res.json().catch(() => ({}))) as RequestDlEnvelope;
   return typeof data.data === "string" ? data.data : null;
@@ -418,6 +472,12 @@ export async function resolveTorboxStream(params: {
         reason: "La API key de debrid fue rechazada (token vencido o revocado)",
       };
     }
+    if (error instanceof TorboxApiError) {
+      return {
+        status: "unavailable",
+        reason: torboxUnavailableReason(error.code, error.status),
+      };
+    }
     throw error;
   }
 }
@@ -433,10 +493,23 @@ async function resolveTorboxStreamUnchecked(params: {
   let torrent = infoHash ? await findTorrentByHash(apiKey, infoHash) : null;
 
   if (!torrent) {
-    const createdId = await createTorrentFromMagnet(apiKey, magnet);
+    let createdId: number | null = null;
+    let createError: TorboxApiError | null = null;
+    try {
+      createdId = await createTorrentFromMagnet(apiKey, magnet);
+    } catch (error) {
+      if (!(error instanceof TorboxApiError)) {
+        throw error;
+      }
+      createError = error;
+    }
     if (createdId === null) {
-      // Puede haber fallado justo por duplicado (carrera con otra pestaña).
+      // Puede haber fallado justo por duplicado (carrera con otra pestaña): se
+      // vuelve a buscar antes de dar el fallo por definitivo.
       torrent = infoHash ? await findTorrentByHash(apiKey, infoHash) : null;
+      if (!torrent && createError) {
+        throw createError;
+      }
       if (!torrent) {
         return {
           status: "unavailable",

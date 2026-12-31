@@ -1915,11 +1915,13 @@ export function StreamOnevid({
                     )
                   : (playbackError ??
                     (mediaBunny.status === "error"
-                      ? t(
-                          isDebridResolveSource
-                            ? "No se pudo resolver la fuente en el debrid. Reintenta o revisa tu cuenta en Configuración."
-                            : "No se pudo reproducir esta fuente. Puedes reintentar o elegir otra.",
-                        )
+                      ? isDebridResolveSource && mediaBunny.debridError
+                        ? mediaBunny.debridError
+                        : t(
+                            isDebridResolveSource
+                              ? "No se pudo resolver la fuente en el debrid. Reintenta o revisa tu cuenta en Configuración."
+                              : "No se pudo reproducir esta fuente. Puedes reintentar o elegir otra.",
+                          )
                       : ""))}
             </p>
             {/* Sin MSE el reintento repite el mismo camino que no puede
