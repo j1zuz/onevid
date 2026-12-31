@@ -788,11 +788,88 @@ export function offlineStorageKey(
  * as an unhandled rejection. A real connection drop still fails an awaited read
  * and takes the normal error path.
  */
+/**
+ * Una respuesta 4xx del CDN no siempre significa "fuente rota": el 302 de
+ * debrid queda cacheado en el navegador hasta 5 minutos y su enlace puede
+ * caducar antes. En ese caso hay que pedir un enlace nuevo, no reintentar el
+ * mismo.
+ */
+function isStaleDebridStatus(status: number): boolean {
+  return status === 401 || status === 403 || status === 404 || status === 410;
+}
+
+/**
+ * Enlace del CDN que reemplazó a un 302 ya caducado, por endpoint de debrid.
+ * Sin esto, cada lectura volvería a caer en el 302 cacheado y a fallar.
+ */
+const refreshedDebridLinks = new Map<string, string>();
+const REFRESHED_LINKS_LIMIT = 32;
+
+function requestKey(input: RequestInfo | URL): string {
+  if (typeof input === "string") {
+    return input;
+  }
+  return input instanceof URL ? input.href : input.url;
+}
+
+/**
+ * Pide a nuestra ruta un enlace nuevo en modo JSON (`redirect=0`): resuelve el
+ * debrid y sigue la cadena hasta el CDN en el servidor. Devuelve `null` si la
+ * ruta no pudo darlo, para conservar el error original.
+ */
+async function requestFreshDebridLink(rawUrl: string): Promise<string | null> {
+  try {
+    const probe = new URL(rawUrl, window.location.href);
+    probe.searchParams.set("redirect", "0");
+    const res = await fetch(probe.toString(), {
+      cache: "no-store",
+      headers: { accept: "application/json" },
+    });
+    if (!res.ok) {
+      return null;
+    }
+    const data = (await res.json().catch(() => ({}))) as { url?: unknown };
+    if (typeof data.url !== "string" || !data.url) {
+      return null;
+    }
+    // Si el servidor solo devolvió el `requestdl` sin seguir al CDN, el
+    // navegador no puede leerlo por CORS: mejor el error original.
+    return isDebridRedirectUrl(data.url) ? null : data.url;
+  } catch {
+    return null;
+  }
+}
+
 function urlSourceOptions(abortedRef: { current: boolean }) {
   return {
     fetchFn: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const raw = requestKey(input);
+      const endpoint = isMagnetResolveEndpoint(raw) ? raw : null;
+      const refreshed = endpoint
+        ? (refreshedDebridLinks.get(endpoint) ?? null)
+        : null;
       try {
-        return await fetch(input, init);
+        const response = await fetch(refreshed ?? input, init);
+        // Solo debrid: el resto de fuentes no tiene un endpoint que refrescar.
+        if (
+          !(
+            endpoint &&
+            isStaleDebridStatus(response.status) &&
+            (response.redirected || refreshed)
+          )
+        ) {
+          return response;
+        }
+        const fresh = await requestFreshDebridLink(endpoint);
+        if (!fresh) {
+          refreshedDebridLinks.delete(endpoint);
+          return response;
+        }
+        if (refreshedDebridLinks.size >= REFRESHED_LINKS_LIMIT) {
+          refreshedDebridLinks.clear();
+        }
+        refreshedDebridLinks.set(endpoint, fresh);
+        return await fetch(fresh, init);
       } catch (error) {
         if (abortedRef.current) {
           throw error;
