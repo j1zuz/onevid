@@ -114,7 +114,7 @@ export function torboxUnavailableReason(code: string, status: number): string {
   if (upper.includes("DUPLICATE")) {
     return "El torrent ya está en tu cuenta de TorBox, pero no se pudo leer su archivo. Reintenta en unos segundos.";
   }
-  if (upper.includes("AUTH") || status === 401 || status === 403) {
+  if (upper.includes("AUTH") || upper.includes("TOKEN") || status === 401) {
     return "TorBox rechazó la API key (token vencido o revocado). Reconéctala en Configuración.";
   }
   return `TorBox rechazó la petición (${raw}). Revisa tu cuenta en Configuración.`;
