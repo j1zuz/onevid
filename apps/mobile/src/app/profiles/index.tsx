@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import {
   PressableFeedback,
   Skeleton,
   Typography,
   useToast,
 } from 'heroui-native';
-import { Check, Lock, Pencil, Plus, XCircle } from 'lucide-react-native';
+import { Lock, XCircle } from 'lucide-react-native';
 import {
   type RefObject,
   useCallback,
@@ -51,7 +51,7 @@ import { COLORS } from '@/lib/theme';
 
 const AVATAR = 104;
 // Avatares circulares (`rounded-full` en la web). Lo usan la tarjeta real, el
-// botón de agregar y el skeleton de carga para que todos tengan la misma forma.
+// skeleton de carga para que todos tengan la misma forma.
 const AVATAR_RADIUS = AVATAR / 2;
 // Alto fijo del área del nombre: nombre (body-sm, lineHeight 24) + gap 3 +
 // candado 12. Reservarlo en TODAS las tarjetas (con o sin PIN) y en el skeleton
@@ -59,14 +59,12 @@ const AVATAR_RADIUS = AVATAR / 2;
 const NAME_AREA_H = 39;
 
 export default function ProfilesScreen() {
-  const { manage } = useLocalSearchParams<{ manage?: string }>();
   const queryClient = useQueryClient();
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
+  const { toast } = useToast();
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [max, setMax] = useState(5);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState(manage === '1');
   const [pinFor, setPinFor] = useState<Profile | null>(null);
   const pinWarmupRef = useRef<{
     profileId: string;
@@ -81,7 +79,6 @@ export default function ProfilesScreen() {
     try {
       const data = await listProfiles();
       setProfiles(data.profiles ?? []);
-      setMax(data.max ?? 5);
     } catch (e) {
       const message = e instanceof Error ? e.message.trim() : '';
       setError(
@@ -131,10 +128,8 @@ export default function ProfilesScreen() {
           : null;
       pinWarmupRef.current = null;
 
-      // `setActiveProfile` fija el id del perfil en memoria de forma síncrona
-      // (apiFetch ya lo manda en X-Profile-Id) y, si cambió, vacía la cache del
-      // perfil anterior antes de navegar. La escritura en SecureStore sigue en
-      // segundo plano.
+      // Fija el id del perfil en memoria de forma síncrona; su promesa carga el
+      // token de PIN y persiste la selección antes de montar Inicio.
       const activated = setActiveProfile(p);
 
       // Si el feed tibio ya llegó mientras se tecleaba el PIN, lo sembramos
@@ -147,16 +142,24 @@ export default function ProfilesScreen() {
       };
       if (warm?.feed) seed(warm.feed);
 
-      // Entramos YA: antes se esperaba al feed tibio y a `prefetchHome` antes
-      // de navegar, así que tras teclear el PIN la pantalla se quedaba unos
-      // segundos "cargando". Lo que falte se completa en segundo plano.
-      router.replace('/home');
-
-      // Precarga en segundo plano: si el feed tibio no había llegado, se
-      // siembra al resolverse, y luego se lanza el resto (Continuar viendo +
-      // carátulas). React Query deduplica con las queries que ya montó Inicio.
+      // Esperamos solo a la activación local del perfil: además de persistirlo,
+      // carga su token de PIN. Si Inicio se monta antes, sus consultas privadas
+      // pueden salir sin ese token y ocultar "Continuar viendo" en el primer
+      // acceso. El feed de red sigue precargándose en segundo plano.
       void (async () => {
-        await activated;
+        try {
+          await activated;
+        } catch (error) {
+          toast.show({
+            variant: 'danger',
+            label:
+              error instanceof Error && error.message
+                ? error.message
+                : 'No se pudo activar el perfil.',
+          });
+          return;
+        }
+        router.replace('/home');
         // La Biblioteca depende del perfil activo (X-Profile-Id): se precarga en
         // cuanto queda activado, en paralelo con el resto, para que su pestaña
         // abra sin skeleton.
@@ -168,15 +171,11 @@ export default function ProfilesScreen() {
         await prefetchHome(queryClient, i18n.language).catch(() => undefined);
       })();
     },
-    [queryClient, i18n.language],
+    [queryClient, i18n.language, toast],
   );
 
   const handlePick = useCallback(
     (p: Profile) => {
-      if (editing) {
-        router.push({ pathname: '/profiles/edit', params: { id: p.id } });
-        return;
-      }
       if (p.hasPin) {
         // Empieza en cuanto aparece el PIN: los segundos que el usuario tarda en
         // escribirlo se aprovechan para descargar JSON y primeras carátulas.
@@ -197,54 +196,14 @@ export default function ProfilesScreen() {
       }
       void enter(p);
     },
-    [editing, enter],
+    [enter],
   );
-
-  const canAdd = profiles.length < max;
-
-  // El botón de administrar vive arriba a la derecha (como el lápiz de
-  // Netflix), no como enlace bajo la grilla: abajo el sitio queda libre.
-  const editFocus = useTvFocus();
 
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: COLORS.background }}
       edges={['top', 'bottom']}
     >
-      {!loading && profiles.length > 0 ? (
-        <Pressable
-          accessibilityLabel={
-            editing ? t('Listo') : t('Administrar perfiles')
-          }
-          accessibilityRole="button"
-          onPress={() => setEditing((v) => !v)}
-          {...editFocus.focusProps}
-          style={(s) => [
-            {
-              position: 'absolute',
-              top: 12,
-              right: 16,
-              zIndex: 2,
-              width: 40,
-              height: 40,
-              borderRadius: 20,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: editing ? '#3b82f6' : COLORS.surface,
-            },
-            tvFocusRing(
-              editing || (s as { focused?: boolean }).focused === true,
-            ),
-          ]}
-        >
-          {editing ? (
-            <Check size={18} color="#fff" />
-          ) : (
-            <Pencil size={18} color="#e5e5e5" />
-          )}
-        </Pressable>
-      ) : null}
-
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
@@ -305,15 +264,10 @@ export default function ProfilesScreen() {
               <ProfileCard
                 key={p.id}
                 profile={p}
-                editing={editing}
                 autoFocus={i === 0}
                 onPress={() => handlePick(p)}
               />
             ))}
-
-            {canAdd ? (
-              <AddCard onPress={() => router.push('/profiles/edit')} />
-            ) : null}
           </View>
         )}
       </ScrollView>
@@ -335,12 +289,10 @@ export default function ProfilesScreen() {
 
 function ProfileCard({
   profile,
-  editing,
   autoFocus = false,
   onPress,
 }: {
   profile: Profile;
-  editing: boolean;
   autoFocus?: boolean;
   onPress: () => void;
 }) {
@@ -360,7 +312,6 @@ function ProfileCard({
             height: AVATAR,
             borderRadius: AVATAR_RADIUS,
             overflow: 'hidden',
-            opacity: editing ? 0.6 : 1,
           },
           tvFocusRing(focused),
         ]}
@@ -370,49 +321,12 @@ function ProfileCard({
           style={{ width: '100%', height: '100%' }}
           contentFit="cover"
         />
-        {editing ? (
-          <View style={overlayStyle}>
-            <Pencil size={28} color="#fff" />
-          </View>
-        ) : null}
       </View>
       <View style={{ alignItems: 'center', gap: 3, height: NAME_AREA_H }}>
         <Typography type="body-sm" weight="medium" numberOfLines={1}>
           {profile.name}
         </Typography>
         {profile.hasPin ? <Lock size={12} color="#888" /> : null}
-      </View>
-    </PressableFeedback>
-  );
-}
-
-function AddCard({ onPress }: { onPress: () => void }) {
-  const { focused, focusProps } = useTvFocus();
-  return (
-    <PressableFeedback
-      onPress={onPress}
-      {...focusProps}
-      style={{ alignItems: 'center', gap: 10, width: AVATAR }}
-    >
-      <View
-        style={[
-          {
-            width: AVATAR,
-            height: AVATAR,
-            borderRadius: AVATAR_RADIUS,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: 'rgba(255,255,255,0.08)',
-          },
-          tvFocusRing(focused),
-        ]}
-      >
-        <Plus size={40} color="#888" />
-      </View>
-      <View style={{ height: NAME_AREA_H, alignItems: 'center' }}>
-        <Typography type="body-sm" color="muted">
-          Agregar
-        </Typography>
       </View>
     </PressableFeedback>
   );
@@ -673,9 +587,7 @@ function PinPrompt({
               onPress={() => void requestReset()}
               style={(state) => [
                 { paddingVertical: 6, paddingHorizontal: 14, borderRadius: 999 },
-                tvFocusRing(
-                  (state as { focused?: boolean }).focused ?? false,
-                ),
+                tvFocusRing((state as { focused?: boolean }).focused ?? false),
               ]}
             >
               <View
@@ -790,14 +702,3 @@ function DigitBoxes({
     </Pressable>
   );
 }
-
-const overlayStyle = {
-  position: 'absolute' as const,
-  top: 0,
-  left: 0,
-  right: 0,
-  bottom: 0,
-  alignItems: 'center' as const,
-  justifyContent: 'center' as const,
-  backgroundColor: 'rgba(0,0,0,0.4)',
-};

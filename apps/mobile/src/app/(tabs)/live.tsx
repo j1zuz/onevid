@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { LinearGradient } from 'expo-linear-gradient';
 import { NavigationBar } from 'expo-navigation-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {
@@ -7,7 +8,7 @@ import {
   useLocalSearchParams,
   useNavigation,
 } from 'expo-router';
-import { SearchField, Typography } from 'heroui-native';
+import { ScrollShadow, SearchField, Typography } from 'heroui-native';
 import { Radio, Tv } from 'lucide-react-native';
 import {
   type ComponentRef,
@@ -341,19 +342,18 @@ export default function LiveTvTab() {
     return () => clearTimeout(timer);
   }, [focusTvEntry, isTV, playing]);
 
-  // Selector de categoría: barra abajo en móvil, en el encabezado de la guía en TV.
+  // Va junto al selector de fuente en el encabezado de la guía.
   const categoryPicker =
     groups.length > 0 ? (
       <LiveTvCategoryPicker
         group={group}
         groups={groups}
         onChange={setGroup}
-        variant={Platform.isTV ? 'pill' : 'bar'}
+        variant={Platform.isTV ? 'pill' : 'compact'}
       />
     ) : null;
 
-  // Selector de fuentes ("tv", "mx", "co", "ar"…): un desplegable igual al de
-  // categorías, en el encabezado de la guía junto a "Guía de Live TV".
+  // Selector de fuentes ("tv", "mx", "co", "ar"…): junto a las categorías.
   const sourcePicker =
     sources.length > 1 ? (
       <LiveTvSourcePicker
@@ -367,14 +367,12 @@ export default function LiveTvTab() {
       />
     ) : null;
 
-  const guideHeaderExtra = sourcePicker ? (
-    Platform.isTV ? (
+  const guideHeaderExtra =
+    sourcePicker || categoryPicker ? (
       <View
         style={{
-          flex: 1,
           flexDirection: 'row',
           alignItems: 'center',
-          justifyContent: 'flex-end',
           gap: 8,
           minWidth: 0,
         }}
@@ -382,12 +380,7 @@ export default function LiveTvTab() {
         {sourcePicker}
         {categoryPicker}
       </View>
-    ) : (
-      sourcePicker
-    )
-  ) : Platform.isTV ? (
-    categoryPicker
-  ) : null;
+    ) : null;
 
   const openChannel = useCallback((channel: LiveTvChannel) => {
     setPlaying(channel);
@@ -467,51 +460,61 @@ export default function LiveTvTab() {
       {fullscreenFrame ? null : (
       <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Typography type="h2" style={{ flex: 1 }}>
+          <Typography type="h2" style={{ flexShrink: 0 }}>
             Live TV
           </Typography>
+          {!isTV && sources.length > 0 ? (
+            <View style={{ flex: 1, minWidth: 0 }}>{searchField}</View>
+          ) : null}
         </View>
 
-        {!sourcesQuery.isLoading && sources.length > 0 ? (
-          <>
-            {isTV && !searchEditing ? (
-              <Pressable
-                accessibilityLabel={t('Buscar canal…')}
-                accessibilityRole="search"
-                // Sin esto la pantalla se queda sin foco inicial (el campo ya
-                // no es enfocable) y el D-pad no responde hasta que algo tome
-                // foco. Al salir de la edición el Pressable se remonta y
-                // recupera el foco de forma natural.
-                hasTVPreferredFocus={isTV}
-                onPress={() => setSearchEditing(true)}
-                ref={searchTriggerRef}
-                {...searchTriggerFocus.focusProps}
-                style={[
-                  { borderRadius: 12 },
-                  tvFocusRing(searchTriggerFocus.focused),
-                ]}
-              >
-                {searchField}
-              </Pressable>
-            ) : (
-              searchField
-            )}
-          </>
+        {isTV && !sourcesQuery.isLoading && sources.length > 0 ? (
+          searchEditing ? (
+            searchField
+          ) : (
+            <Pressable
+              accessibilityLabel={t('Buscar canal…')}
+              accessibilityRole="search"
+              // Sin esto la pantalla se queda sin foco inicial (el campo ya
+              // no es enfocable) y el D-pad no responde hasta que algo tome
+              // foco. Al salir de la edición el Pressable se remonta y
+              // recupera el foco de forma natural.
+              hasTVPreferredFocus={isTV}
+              onPress={() => setSearchEditing(true)}
+              ref={searchTriggerRef}
+              {...searchTriggerFocus.focusProps}
+              style={[
+                { borderRadius: 12 },
+                tvFocusRing(searchTriggerFocus.focused),
+              ]}
+            >
+              {searchField}
+            </Pressable>
+          )
         ) : null}
+
       </View>
       )}
 
       {source ? (
-        <ScrollView
-          contentContainerStyle={
-            fullscreenFrame ? undefined : { paddingTop: 16, paddingBottom: 32 }
-          }
-          nestedScrollEnabled
-          ref={scrollRef}
-          // En pantalla completa no se navega la lista: el vídeo ocupa todo.
-          scrollEnabled={!fullscreenFrame}
+        <ScrollShadow
+          color={COLORS.background}
+          LinearGradientComponent={LinearGradient}
+          size={fullscreenFrame ? 0 : 36}
           style={{ flex: 1 }}
         >
+          <ScrollView
+            contentContainerStyle={
+              fullscreenFrame
+                ? undefined
+                : { paddingTop: 16, paddingBottom: 32 }
+            }
+            nestedScrollEnabled
+            ref={scrollRef}
+            // En pantalla completa no se navega la lista: el vídeo ocupa todo.
+            scrollEnabled={!fullscreenFrame}
+            style={{ flex: 1 }}
+          >
           {/* Un ÚNICO `Player`: se queda montado al alternar pantalla completa
               (antes había dos ramas y al entrar recargaba el directo). Va
               dentro del scroll para que el D-pad pueda bajar al EPG. */}
@@ -627,7 +630,28 @@ export default function LiveTvTab() {
               <LoadError onRetry={refresh} />
             </View>
           ) : filtered.length === 0 ? (
-            <View style={{ minHeight: 320, paddingVertical: 24 }}>
+            <View
+              style={{
+                minHeight: 320,
+                paddingVertical: 24,
+                gap: 16,
+              }}
+            >
+              {guideHeaderExtra ? (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 8,
+                    paddingHorizontal: 16,
+                  }}
+                >
+                  <Typography type="h5" weight="bold">
+                    {t('Guía')}
+                  </Typography>
+                  {guideHeaderExtra}
+                </View>
+              ) : null}
               <EmptyState
                 icon={<Tv size={32} color="#9ca3af" />}
                 title={t('No hay canales disponibles')}
@@ -649,7 +673,8 @@ export default function LiveTvTab() {
               source={source}
             />
           )}
-        </ScrollView>
+          </ScrollView>
+        </ScrollShadow>
       ) : loading ? (
         <View style={{ flex: 1, paddingTop: 16 }}>
           <LiveTvGuideSkeleton />
@@ -664,30 +689,6 @@ export default function LiveTvTab() {
         />
       ) : null}
 
-      {/* En móvil el selector de categoría va fijo abajo, sobre las pestañas,
-          para no comerle sitio a la guía. En TV va en el encabezado. Se mantiene
-          visible con un canal abierto (sirve para cambiar de categoría sin
-          cerrar el player); solo desaparece en pantalla completa, donde
-          quedaría encima del vídeo. */}
-      {!Platform.isTV &&
-      categoryPicker &&
-      !loading &&
-      !error &&
-      source &&
-      !fullscreenFrame ? (
-        <View
-          style={{
-            paddingHorizontal: 16,
-            paddingTop: 8,
-            paddingBottom: 8,
-            borderTopWidth: 1,
-            borderTopColor: '#1f1f1f',
-            backgroundColor: COLORS.background,
-          }}
-        >
-          {categoryPicker}
-        </View>
-      ) : null}
     </View>
   );
 }

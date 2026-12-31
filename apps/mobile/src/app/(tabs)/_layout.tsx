@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Tabs, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect } from 'react';
@@ -14,6 +15,7 @@ import {
   getActiveProfileSnapshot,
   refreshActiveProfile,
 } from '@/lib/profiles';
+import { liveTvSourcesQueryOptions } from '@/lib/live-tv';
 import { COLORS } from '@/lib/theme';
 
 function icon(name: TabIconName) {
@@ -72,6 +74,15 @@ export default function TabsLayout() {
   // porque no es parte de AppSurface.
   const surface = useAppSurface();
   const authed = surface?.authed ?? false;
+  const catalogEnabled =
+    surface !== null && surface.authed && !surface.showLocal;
+  const liveTvSourcesQuery = useQuery(
+    liveTvSourcesQueryOptions(catalogEnabled),
+  );
+  const showLiveTvTab =
+    catalogEnabled &&
+    (liveTvSourcesQuery.isError ||
+      (liveTvSourcesQuery.data?.length ?? 0) > 0);
   // Cambio de pestaña con un desplazamiento suave en móvil; en TV (sin tab bar,
   // se navega con el rail) y con "reducir movimiento" se cambia en seco.
   const reduceMotion = useReducedMotion();
@@ -162,6 +173,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="live"
           options={{
+            href: showLiveTvTab ? undefined : null,
             title: t('Live TV'),
             tabBarAccessibilityLabel: t('Live TV'),
             tabBarIcon: icon('live'),
@@ -185,7 +197,9 @@ export default function TabsLayout() {
         />
       </Tabs>
 
-      {Platform.isTV ? <TvSidebar /> : null}
+      {Platform.isTV ? (
+        <TvSidebar liveTvConfigured={showLiveTvTab} />
+      ) : null}
     </View>
   );
 }

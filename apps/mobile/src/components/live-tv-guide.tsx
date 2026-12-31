@@ -75,8 +75,7 @@ interface SelectedProgramme {
 export function LiveTvGuideSkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <View style={{ gap: 12 }}>
-      {/* Misma cabecera que la guía real: título corto + selector de fuente
-          compacto + controles de horario. */}
+      {/* Misma fila que la guía real: título, filtros y controles por plataforma. */}
       <View
         style={{
           flexDirection: 'row',
@@ -85,13 +84,25 @@ export function LiveTvGuideSkeleton({ rows = 6 }: { rows?: number }) {
           paddingHorizontal: 16,
         }}
       >
-        <Skeleton style={{ width: 18, height: 18, borderRadius: 4 }} />
-        <Skeleton style={{ width: 42, height: 22, borderRadius: 6 }} />
-        <View style={{ flex: 1 }} />
-        <Skeleton style={{ width: 76, height: 32, borderRadius: 999 }} />
-        <Skeleton style={{ width: 32, height: 32, borderRadius: 999 }} />
-        <Skeleton style={{ width: 58, height: 32, borderRadius: 999 }} />
-        <Skeleton style={{ width: 32, height: 32, borderRadius: 999 }} />
+        {Platform.isTV ? (
+          <>
+            <Skeleton style={{ width: 18, height: 18, borderRadius: 4 }} />
+            <Skeleton style={{ width: 42, height: 22, borderRadius: 6 }} />
+            <View style={{ flex: 1 }} />
+            <Skeleton style={{ width: 76, height: 32, borderRadius: 999 }} />
+            <Skeleton style={{ width: 32, height: 32, borderRadius: 999 }} />
+            <Skeleton style={{ width: 58, height: 32, borderRadius: 999 }} />
+            <Skeleton style={{ width: 32, height: 32, borderRadius: 999 }} />
+          </>
+        ) : (
+          <>
+            <Skeleton style={{ width: 18, height: 18, borderRadius: 4 }} />
+            <Skeleton style={{ width: 42, height: 22, borderRadius: 6 }} />
+            <View style={{ flex: 1 }} />
+            <Skeleton style={{ width: 48, height: 32, borderRadius: 999 }} />
+            <Skeleton style={{ width: 96, height: 32, borderRadius: 999 }} />
+          </>
+        )}
       </View>
       <View
         style={{
@@ -234,13 +245,17 @@ export function LiveTvGuide({
   const rowBaseHeight = isTV ? 96 : 84;
   const programmeHeight = isTV ? 76 : 64;
 
-  const [page, setPage] = useState(0);
-  // La búsqueda (y el cambio de categoría) acorta la lista: se vuelve a la
-  // primera página. Si no, la guía seguía en la página anterior y parecía que
-  // la búsqueda no devolvía nada.
-  useEffect(() => {
-    setPage(0);
-  }, [channels]);
+  const channelsKey = useMemo(
+    () =>
+      JSON.stringify([source.id, channels.map((channel) => channel.id)]),
+    [source.id, channels],
+  );
+  const [pageState, setPageState] = useState({ channelsKey, page: 0 });
+  const page = pageState.channelsKey === channelsKey ? pageState.page : 0;
+  const setPage = useCallback(
+    (nextPage: number) => setPageState({ channelsKey, page: nextPage }),
+    [channelsKey],
+  );
   const [windowStart, setWindowStart] = useState(() =>
     getGuideWindowStart(Date.now()),
   );
@@ -376,57 +391,78 @@ export function LiveTvGuide({
       </FocusButton>
     </View>
   );
+  const guideTitle = (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        flexShrink: isTV ? 1 : 0,
+        minWidth: 0,
+      }}
+    >
+      <CalendarDays size={16} color="#a3a3a3" />
+      <Typography
+        type="h5"
+        weight="bold"
+        numberOfLines={1}
+        style={{ flexShrink: isTV ? 1 : 0 }}
+      >
+        {t('Guía')}
+      </Typography>
+    </View>
+  );
 
   return (
     <View style={{ gap: 12 }}>
-      <View style={{ paddingHorizontal: 16 }}>
+      <View style={{ paddingHorizontal: 16, gap: isTV ? 0 : 8 }}>
         <View
           style={{
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 4,
+            gap: isTV ? 4 : 8,
           }}
         >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-              flexShrink: 1,
-              minWidth: 0,
-            }}
-          >
-            <CalendarDays size={16} color="#a3a3a3" />
-            <Typography
-              type="h5"
-              weight="bold"
-              numberOfLines={1}
-              style={{ flexShrink: 1 }}
-            >
-              {t('Guía')}
-            </Typography>
-          </View>
-          {/* Fuentes ("tv", "mx", "co", "ar", "cl", "pe"…): en móvil van
-              justo a la izquierda de los controles de horario ("Ahora"); en TV
-              el wrapper incluye fuentes + categorías alineadas a la derecha. */}
-          {Platform.isTV && headerExtra ? (
-            <View
-              style={{
-                flex: 1,
-                minWidth: 0,
-                flexDirection: 'row',
-                alignItems: 'center',
-              }}
-            >
-              {headerExtra}
-            </View>
+          {isTV ? (
+            <>
+              {guideTitle}
+              {headerExtra ? (
+                <View
+                  style={{
+                    minWidth: 0,
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'flex-end',
+                  }}
+                >
+                  {headerExtra}
+                </View>
+              ) : (
+                <View style={{ flex: 1 }} />
+              )}
+              {timeControls}
+            </>
           ) : (
             <>
-              <View style={{ flex: 1 }} />
-              {headerExtra}
+              {guideTitle}
+              {headerExtra ? (
+                <View
+                  style={{
+                    minWidth: 0,
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'flex-end',
+                  }}
+                >
+                  {headerExtra}
+                </View>
+              ) : (
+                <View style={{ flex: 1 }} />
+              )}
             </>
           )}
-          {timeControls}
         </View>
       </View>
 

@@ -61,11 +61,11 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Animated, {
-  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -1619,33 +1619,30 @@ export function Player({
   const focusTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  // Segmento activo (intro/recap/outro) y supresión tras el seek para que el
-  // botón no reaparezca mientras VLC aún reporta la posición anterior.
-  const [activeSkipInterval, setActiveSkipInterval] =
-    useState<SkipInterval | null>(null);
-  const skipSuppressionRef = useRef<{ key: string; until: number } | null>(
+  // El segmento activo se deriva de la posición. Tras un seek se suprime el
+  // mismo segmento durante unos segundos mientras VLC actualiza su posición.
+  const [suppressedSkipKey, setSuppressedSkipKey] = useState<string | null>(
     null,
   );
+  const skipSuppressionTimeoutRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeSkipCandidate = live
+    ? null
+    : findActiveSkipInterval(skipIntervals, time);
+  const activeSkipInterval =
+    activeSkipCandidate &&
+    intervalKey(activeSkipCandidate) === suppressedSkipKey
+      ? null
+      : activeSkipCandidate;
 
-  useEffect(() => {
-    if (live || skipIntervals.length === 0) {
-      setActiveSkipInterval(null);
-      return;
-    }
-    let active = findActiveSkipInterval(skipIntervals, time);
-    const suppression = skipSuppressionRef.current;
-    if (
-      suppression &&
-      Date.now() < suppression.until &&
-      active &&
-      intervalKey(active) === suppression.key
-    ) {
-      active = null;
-    }
-    setActiveSkipInterval((previous) =>
-      intervalKey(previous) === intervalKey(active) ? previous : active,
-    );
-  }, [time, skipIntervals, live]);
+  useEffect(
+    () => () => {
+      if (skipSuppressionTimeoutRef.current) {
+        clearTimeout(skipSuppressionTimeoutRef.current);
+      }
+    },
+    [],
+  );
 
   // ---- Ver juntos (watch party) ----
   // Host: crea la sala y publica su posición. Invitado: entra con `watch=<id>`
@@ -2118,11 +2115,17 @@ export function Player({
     playerRef.current?.setTime(targetMs);
     timeRef.current = targetMs;
     setTime(targetMs);
-    skipSuppressionRef.current = {
-      key: intervalKey(activeSkipInterval),
-      until: Date.now() + 4_000,
-    };
-    setActiveSkipInterval(null);
+    const skippedKey = intervalKey(activeSkipInterval);
+    setSuppressedSkipKey(skippedKey);
+    if (skipSuppressionTimeoutRef.current) {
+      clearTimeout(skipSuppressionTimeoutRef.current);
+    }
+    skipSuppressionTimeoutRef.current = setTimeout(() => {
+      skipSuppressionTimeoutRef.current = null;
+      setSuppressedSkipKey((current) =>
+        current === skippedKey ? null : current,
+      );
+    }, 4_000);
     hostPublishRef.current?.('seek');
     showControls();
     track('player_skip_segment', {
@@ -3365,19 +3368,24 @@ function PulsingLogo({
 }) {
   // Si el logo del canal no carga (URL caída), caemos al nombre.
   const [logoFailed, setLogoFailed] = useState(false);
-  const pulse = useSharedValue(0.55);
-  useEffect(() => {
-    pulse.value = withRepeat(
-      withTiming(1, { duration: 900, easing: Easing.inOut(Easing.ease) }),
+  const pulseStyle = useAnimatedStyle(() => ({
+    opacity: withRepeat(
+      withSequence(
+        withTiming(1, { duration: 900, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.55, {
+          duration: 900,
+          easing: Easing.inOut(Easing.ease),
+        }),
+      ),
       -1,
-      true,
-    );
-    return () => cancelAnimation(pulse);
-  }, [pulse]);
-  const pulseStyle = useAnimatedStyle(() => ({ opacity: pulse.value }));
+    ),
+  }));
 
   return (
-    <Animated.View style={[styles.artCenter, pulseStyle]} pointerEvents="none">
+    <Animated.View
+      style={[styles.artCenter, { opacity: 0.55 }, pulseStyle]}
+      pointerEvents="none"
+    >
       {logo && !logoFailed ? (
         <Image
           source={logo}

@@ -164,14 +164,15 @@ export async function setActiveProfile(p: Profile): Promise<void> {
   // `apiFetch` manda `X-Profile-Id` en cada llamada, así que la MISMA query key
   // (p. ej. ['continue-watching', lang]) puede tener una respuesta distinta por
   // perfil. Al cambiar de perfil hay que vaciar SOLO lo que es por perfil, para
-  // que nadie vea datos del perfil anterior. El catálogo (Inicio, Descubrir,
-  // detalle, búsqueda…) NO depende del perfil: se conserva para que al entrar
-  // no se vuelva a ver el skeleton (antes se limpiaba todo con `clear()`).
+  // que nadie vea datos del perfil anterior. Además, el servidor filtra el feed
+  // público según si el perfil es infantil; esa respuesta se precarga antes de
+  // elegir perfil y debe renovarse incluso al validar el PIN del mismo perfil.
   if (previousId !== p.id) {
     for (const key of ['continue-watching', 'watch-state', 'library', 'saved']) {
       queryClient.removeQueries({ queryKey: [key] });
     }
   }
+  queryClient.removeQueries({ queryKey: ['feed-sections'] });
   await SecureStore.setItemAsync(ACTIVE_KEY, JSON.stringify(p));
 }
 
@@ -189,42 +190,6 @@ export async function listProfiles(): Promise<ProfilesResponse> {
   return apiFetch<ProfilesResponse>('/api/onevid-profiles');
 }
 
-export async function createProfile(input: {
-  name: string;
-  avatar: string;
-  isKids: boolean;
-  lockPin?: string | null;
-  authPin?: string;
-}): Promise<Profile> {
-  return apiFetch<Profile>('/api/onevid-profiles', {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
-}
-
-export async function updateProfile(
-  id: string,
-  input: {
-    name?: string;
-    avatar?: string;
-    isKids?: boolean;
-    lockPin?: string | null;
-    authPin?: string;
-  },
-): Promise<Profile> {
-  return apiFetch<Profile>(`/api/onevid-profiles/${id}`, {
-    method: 'PATCH',
-    body: JSON.stringify(input),
-  });
-}
-
-export async function deleteProfile(id: string, authPin?: string): Promise<void> {
-  await apiFetch(`/api/onevid-profiles/${id}`, {
-    method: 'DELETE',
-    headers: authPin ? { 'X-Profile-Pin': authPin } : undefined,
-  });
-}
-
 /** Verify a profile's own lock PIN (used when selecting a locked profile). */
 export async function verifyProfilePin(
   id: string,
@@ -238,20 +203,6 @@ export async function verifyProfilePin(
     setActiveProfileToken(r.token);
     await SecureStore.setItemAsync(profileTokenKey(id), r.token);
   }
-  return Boolean(r?.ok);
-}
-
-/** Email an OTP to reset (remove) the primary profile's management PIN. */
-export async function requestPinReset(): Promise<void> {
-  await apiFetch('/api/onevid-profiles/pin-reset/request', { method: 'POST' });
-}
-
-/** Confirm the emailed OTP; on success the primary profile's lock is removed. */
-export async function confirmPinReset(code: string): Promise<boolean> {
-  const r = await apiFetch<{ ok: boolean }>(
-    '/api/onevid-profiles/pin-reset/confirm',
-    { method: 'POST', body: JSON.stringify({ code }) },
-  );
   return Boolean(r?.ok);
 }
 

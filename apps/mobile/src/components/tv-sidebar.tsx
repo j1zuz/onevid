@@ -28,22 +28,32 @@ type TabHref = '/home' | '/discover' | '/live' | '/library' | '/settings';
  *
  * Navega con expo-router (router.navigate) y resalta el activo con usePathname.
  */
-export function TvSidebar() {
+export function TvSidebar({
+  liveTvConfigured,
+}: {
+  liveTvConfigured: boolean;
+}) {
   const { t } = useTranslation();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const focusCount = useRef(0);
 
-  const items: { href: TabHref; name: TabIconName; label: string }[] = useMemo(
-    () => [
+  const items = useMemo(() => {
+    const items: { href: TabHref; name: TabIconName; label: string }[] = [
       { href: '/home', name: 'home', label: t('Inicio') },
       { href: '/discover', name: 'discover', label: t('Descubrir') },
-      { href: '/live', name: 'live', label: t('Live TV') },
       { href: '/library', name: 'library', label: t('Biblioteca') },
       { href: '/settings', name: 'settings', label: t('Configuración') },
-    ],
-    [t],
-  );
+    ];
+    if (liveTvConfigured) {
+      items.splice(2, 0, {
+        href: '/live',
+        name: 'live',
+        label: t('Live TV'),
+      });
+    }
+    return items;
+  }, [liveTvConfigured, t]);
 
   const handleFocus = () => {
     focusCount.current += 1;

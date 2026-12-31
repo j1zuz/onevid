@@ -1,12 +1,11 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   runOnJS,
   useAnimatedStyle,
-  useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
 
@@ -33,7 +32,7 @@ const REVEAL_FALLBACK_MS = 700; // si onFirstFrameRender no dispara, revelar igu
 
 export function AnimatedSplash({ onFinish, onLayoutReady }: Props) {
   const { height } = useWindowDimensions();
-  const opacity = useSharedValue(1);
+  const [fadingOut, setFadingOut] = useState(false);
   const finishedRef = useRef(false);
   const revealedRef = useRef(false);
 
@@ -56,12 +55,8 @@ export function AnimatedSplash({ onFinish, onLayoutReady }: Props) {
   const beginFadeOut = useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    // Reanimated shared values are mutable by design.
-    // eslint-disable-next-line react-hooks/immutability
-    opacity.value = withTiming(0, { duration: FADE_OUT_MS }, (done) => {
-      if (done) runOnJS(onFinish)();
-    });
-  }, [onFinish, opacity]);
+    setFadingOut(true);
+  }, []);
 
   // Fin del clip → fade
   useEffect(() => {
@@ -95,7 +90,16 @@ export function AnimatedSplash({ onFinish, onLayoutReady }: Props) {
     return () => clearTimeout(t);
   }, [beginFadeOut]);
 
-  const overlayStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  const overlayStyle = useAnimatedStyle(
+    () => ({
+      opacity: fadingOut
+        ? withTiming(0, { duration: FADE_OUT_MS }, (done) => {
+            if (done) runOnJS(onFinish)();
+          })
+        : 1,
+    }),
+    [fadingOut, onFinish],
+  );
 
   return (
     <Animated.View style={[styles.overlay, overlayStyle]}>

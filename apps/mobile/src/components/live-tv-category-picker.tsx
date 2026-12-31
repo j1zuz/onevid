@@ -1,6 +1,6 @@
 import { BottomSheetFlatList } from '@gorhom/bottom-sheet';
 import { BottomSheet, Typography } from 'heroui-native';
-import { Check, ChevronDown, ListFilter, X } from 'lucide-react-native';
+import { Check, ChevronDown, X } from 'lucide-react-native';
 import {
   type ComponentRef,
   type Ref,
@@ -87,12 +87,12 @@ function LiveTvPicker({
       // En TV (`pill`) el contenedor se mide por contenido y el Typography con
       // `flex: 1` aporta 0 de ancho intrínseco: el texto quedaba en 0 px y el
       // pill se veía solo con iconos. Con `minWidth` el texto recupera espacio.
-      // En móvil (`compact`) va en la misma fila que el título de la guía y los
-      // controles de horario, así que se limita a lo necesario para "tv", "mx"…
+      // En móvil (`compact`) comparte fila con la fuente y debe caber el nombre
+      // de categoría seleccionado sin ocupar todo el ancho.
       ...(variant === 'bar'
         ? { width: '100%' }
         : variant === 'compact'
-          ? { minWidth: 76, maxWidth: 92 }
+          ? { maxWidth: 120, flexShrink: 1 }
           : { minWidth: 190, maxWidth: 220 }),
     },
     tvFocusRing(focus.focused),
@@ -106,11 +106,13 @@ function LiveTvPicker({
       {...focus.focusProps}
       style={triggerStyle}
     >
-      <ListFilter size={variant === 'compact' ? 14 : 15} color="#a3a3a3" />
       <Typography
         type={variant === 'bar' ? 'body-sm' : 'body-xs'}
         numberOfLines={1}
-        style={{ flex: 1, color: '#e5e5e5' }}
+        style={{
+          color: '#e5e5e5',
+          ...(variant === 'compact' ? { flexShrink: 1 } : { flex: 1 }),
+        }}
       >
         {selectedLabel}
       </Typography>
@@ -205,7 +207,7 @@ export function LiveTvCategoryPicker({
   group: string;
   groups: string[];
   onChange: (group: string) => void;
-  variant?: 'bar' | 'pill';
+  variant?: 'bar' | 'pill' | 'compact';
 }) {
   const { t } = useTranslation();
   const options = useMemo(
