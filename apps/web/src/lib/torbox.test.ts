@@ -386,6 +386,14 @@ describe("torboxUnavailableReason", () => {
   test("un 403 con código de token manda a reconectar la cuenta", () => {
     expect(torboxUnavailableReason("AUTH_ERROR", 403)).toContain("API key");
   });
+
+  test("un 403 sin código de token no se culpa a la API key", () => {
+    // TorBox también usa 403 para cosas que no son la credencial (plan,
+    // permisos). Decir "reconecta tu cuenta" ahí manda al lugar equivocado.
+    const reason = torboxUnavailableReason("", 403);
+    expect(reason).toContain("HTTP 403");
+    expect(reason).not.toContain("API key");
+  });
 });
 
 describe("resolveTorboxStream: motivo del rechazo", () => {
