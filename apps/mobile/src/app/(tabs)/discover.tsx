@@ -4,7 +4,7 @@ import { ScrollShadow, SearchField, Skeleton, Typography } from 'heroui-native';
 import { Search } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '@/components/empty-state';
 import { LocalVideoImport } from '@/components/local-video-import';
@@ -152,7 +152,7 @@ export default function DiscoverTab() {
       >
         <EmptyState
           icon={<Search size={32} color="#9ca3af" />}
-          title={t('Buscar')}
+          title={t('Descubrir')}
           description={
             surface.authed
               ? t('Disponible en modo Stream.')
@@ -178,26 +178,35 @@ export default function DiscoverTab() {
         <ScrollView
           contentContainerStyle={{ gap: 16, paddingVertical: 16, paddingBottom: 32 }}
         >
-          <View style={{ paddingHorizontal: 16, gap: 16 }}>
-            <Typography type="h2">{t('Buscar')}</Typography>
-            <SearchField value={query} onChange={setQuery}>
-              <SearchField.Group>
-                <SearchField.SearchIcon />
-                <SearchField.Input
-                  // Mismo ajuste que en Live TV: la línea se centra con el
-                  // icono en Android (`includeFontPadding: false`) y la altura
-                  // es mínima, no fija.
-                  className="min-h-11 text-sm"
-                  placeholder={t('Buscar películas, series…')}
-                  style={{
-                    includeFontPadding: false,
-                    paddingVertical: 0,
-                    textAlignVertical: 'center',
-                  }}
-                />
-                <SearchField.ClearButton />
-              </SearchField.Group>
-            </SearchField>
+          <View
+            style={{
+              paddingHorizontal: 16,
+              flexDirection: Platform.isTV ? 'column' : 'row',
+              alignItems: Platform.isTV ? 'stretch' : 'center',
+              gap: 16,
+            }}
+          >
+            <Typography type="h2">{t('Descubrir')}</Typography>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <SearchField value={query} onChange={setQuery}>
+                <SearchField.Group>
+                  <SearchField.SearchIcon />
+                  <SearchField.Input
+                    // Mismo ajuste que en Live TV: la línea se centra con el
+                    // icono en Android (`includeFontPadding: false`) y la altura
+                    // es mínima, no fija.
+                    className="min-h-11 text-sm"
+                    placeholder={t('Buscar películas, series…')}
+                    style={{
+                      includeFontPadding: false,
+                      paddingVertical: 0,
+                      textAlignVertical: 'center',
+                    }}
+                  />
+                  <SearchField.ClearButton />
+                </SearchField.Group>
+              </SearchField>
+            </View>
           </View>
 
           {isSearching ? (
@@ -249,10 +258,6 @@ export default function DiscoverTab() {
             </View>
           ) : (
             <>
-              <Typography type="h2" style={{ paddingHorizontal: 16 }}>
-                {t('Descubrir')}
-              </Typography>
-
               {catalogLoading
                 ? Array.from({ length: SKELETON_ROWS }).map((_, i) => (
                     <PosterRow

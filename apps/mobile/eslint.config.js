@@ -9,6 +9,6 @@ module.exports = defineConfig([
     settings: { 'import/core-modules': ['bun:test'] },
   },
   {
-    ignores: ["dist/*"],
+    ignores: ["dist/*", ".expo/**"],
   }
 ]);

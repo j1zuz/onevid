@@ -91,7 +91,8 @@ export default function LibraryTab() {
     >
       <ScrollShadow
         style={{ flex: 1 }}
-        size={28}
+        size={36}
+        color={COLORS.background}
         LinearGradientComponent={LinearGradient}
       >
         <ScrollView contentContainerStyle={{ paddingVertical: 16, gap: 20 }}>

@@ -277,7 +277,10 @@ export function OneVidProfileProvider({
     // Las páginas cacheadas por el SW pertenecen al perfil anterior.
     void clearPwaPageCache();
     clearPlaybackHandoff();
-  }, []);
+    // /home resuelve el hero y sus filas en el servidor con el perfil de las
+    // cookies. Al elegir otro perfil hay que volver a pedir ese contenido.
+    router.refresh();
+  }, [router]);
 
   // "Salir del perfil": clears this session's verification (and, for future
   // loads, the cookies) so the gate opens on the current profile too, not

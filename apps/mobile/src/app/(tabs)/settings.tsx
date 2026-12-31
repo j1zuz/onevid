@@ -15,7 +15,6 @@ import { type ComponentProps, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -33,7 +32,7 @@ import {
   checkAppUpdate,
   installedAppVersion,
 } from '@/lib/app-update';
-import { API_URL, clearAccessToken } from '@/lib/auth';
+import { clearAccessToken } from '@/lib/auth';
 import { useTvFocus, tvFocusRing } from '@/hooks/use-tv-focus';
 import { avatarSource } from '@/lib/avatars';
 import {
@@ -89,8 +88,6 @@ export default function SettingsTab() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const updateFocus = useTvFocus();
   const webSettingsFocus = useTvFocus();
-  const privacyFocus = useTvFocus();
-  const termsFocus = useTvFocus();
 
   // El perfil activo se carga aparte: copia local al instante y, con red,
   // contraste con el backend (el avatar o el nombre pueden haberse cambiado
@@ -214,14 +211,6 @@ export default function SettingsTab() {
   // /home/account en el navegador.
   const handleOpenSettings = useCallback(() => {
     setSettingsOpen(true);
-  }, []);
-
-  // Privacidad y términos se leen en el navegador: son las mismas páginas que
-  // enlaza Google en el consentimiento OAuth y la ficha de la tienda.
-  const openLegal = useCallback((page: 'privacy' | 'terms') => {
-    Linking.openURL(`${API_URL}/${page}`).catch(() => {
-      /* sin navegador disponible: ignorar */
-    });
   }, []);
 
   // Vuelve a la bienvenida (salir del modo local): deja el modo por defecto
@@ -418,42 +407,6 @@ export default function SettingsTab() {
                 </ListGroup.Item>
               </ListGroup>
             ) : null}
-
-            {/* Legal y atribución: TMDB exige el aviso y el logo en la app,
-                y las tiendas exigen enlazar la política de privacidad. */}
-            <ListGroup>
-              <ListGroup.Item
-                onPress={() => openLegal('privacy')}
-                {...privacyFocus.focusProps}
-                style={tvFocusRing(privacyFocus.focused)}
-              >
-                <ListGroup.ItemPrefix>
-                  <GlassIcon name="doc-folder" size={24} />
-                </ListGroup.ItemPrefix>
-                <ListGroup.ItemContent>
-                  <ListGroup.ItemTitle>
-                    {t('Política de privacidad')}
-                  </ListGroup.ItemTitle>
-                </ListGroup.ItemContent>
-                <ListGroup.ItemSuffix />
-              </ListGroup.Item>
-              <Separator className="mx-4" />
-              <ListGroup.Item
-                onPress={() => openLegal('terms')}
-                {...termsFocus.focusProps}
-                style={tvFocusRing(termsFocus.focused)}
-              >
-                <ListGroup.ItemPrefix>
-                  <GlassIcon name="circle-arrow-right" size={24} />
-                </ListGroup.ItemPrefix>
-                <ListGroup.ItemContent>
-                  <ListGroup.ItemTitle>
-                    {t('Términos del servicio')}
-                  </ListGroup.ItemTitle>
-                </ListGroup.ItemContent>
-                <ListGroup.ItemSuffix />
-              </ListGroup.Item>
-            </ListGroup>
 
             {authed === true && !Platform.isTV ? (
               <FocusButton

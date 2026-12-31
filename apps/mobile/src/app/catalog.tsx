@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { LinearGradient as ExpoLinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Skeleton, Typography } from 'heroui-native';
+import { ScrollShadow, Skeleton, Typography } from 'heroui-native';
 import { ArrowLeft } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -169,29 +170,36 @@ export default function CatalogScreen() {
           description={query.isError ? 'Reintenta en un momento.' : undefined}
         />
       ) : (
-        <FlatList
-          // RN exige re-montar el FlatList al cambiar numColumns.
-          key={posterColumns}
-          data={items}
-          keyExtractor={(item) => `${item.type}:${item.id}`}
-          numColumns={posterColumns}
-          // Evita celdas en gris al volver de otra pantalla en Android.
-          removeClippedSubviews={false}
-          columnWrapperStyle={{ gap: 12 }}
-          contentContainerStyle={{
-            gap: 16,
-            paddingHorizontal: 16,
-            paddingBottom: 32,
-          }}
-          // La grilla puede traer hasta 100 títulos. El default de FlatList
-          // (windowSize 21) mantenía decenas de celdas montadas; en un 2 GB
-          // eso son muchos bitmaps vivos. 5 viewports + 2 filas iniciales.
-          initialNumToRender={posterColumns * 2}
-          maxToRenderPerBatch={posterColumns * 2}
-          updateCellsBatchingPeriod={50}
-          windowSize={5}
-          renderItem={renderItem}
-        />
+        <ScrollShadow
+          style={{ flex: 1 }}
+          size={36}
+          color={COLORS.background}
+          LinearGradientComponent={ExpoLinearGradient}
+        >
+          <FlatList
+            // RN exige re-montar el FlatList al cambiar numColumns.
+            key={posterColumns}
+            data={items}
+            keyExtractor={(item) => `${item.type}:${item.id}`}
+            numColumns={posterColumns}
+            // Evita celdas en gris al volver de otra pantalla en Android.
+            removeClippedSubviews={false}
+            columnWrapperStyle={{ gap: 12 }}
+            contentContainerStyle={{
+              gap: 16,
+              paddingHorizontal: 16,
+              paddingBottom: 32,
+            }}
+            // La grilla puede traer hasta 100 títulos. El default de FlatList
+            // (windowSize 21) mantenía decenas de celdas montadas; en un 2 GB
+            // eso son muchos bitmaps vivos. 5 viewports + 2 filas iniciales.
+            initialNumToRender={posterColumns * 2}
+            maxToRenderPerBatch={posterColumns * 2}
+            updateCellsBatchingPeriod={50}
+            windowSize={5}
+            renderItem={renderItem}
+          />
+        </ScrollShadow>
       )}
     </View>
   );

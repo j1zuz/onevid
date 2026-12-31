@@ -38,12 +38,9 @@ export function WebSettingsSheet({
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
-    // Cada apertura arranca oculta y desde cero: si el WebView conservaba
-    // `ready` de la sesión anterior, se veía la redirección a /login antes de
-    // que el script canjeara el Bearer por la cookie.
-    setReady(false);
+    // handleClose restablece el estado antes de la siguiente apertura, de modo
+    // que no se vea la redirección a /login antes del canje de la cookie.
     authReady.current = false;
-    setToken(null);
     void getAccessToken().then((value) => {
       if (!cancelled) setToken(value);
     });
