@@ -72,6 +72,9 @@ describe("buildDebridResolveUrl", () => {
     expect(parsed.pathname).toBe("/api/real-debrid/resolve");
     expect(parsed.searchParams.get("hash")).toBe(HEX);
     expect(parsed.searchParams.get("magnet")).toContain(`btih:${HEX}`);
+    // Sin esto el 302 no se cachea y cada lectura del reproductor repite la
+    // petición a la ruta.
+    expect(parsed.searchParams.get("redirect")).toBe("final");
   });
 
   test("deja pasar solo magnets", () => {
