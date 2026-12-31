@@ -94,6 +94,12 @@ export function debridResolvePath(provider: DebridProvider): string {
 /**
  * Reescribe un magnet a nuestro endpoint de resolución. Devuelve `null` si la
  * URL no es un magnet (el resto de fuentes se deja intacta).
+ *
+ * `redirect=final` es obligatorio en el reproductor: el `<video>` y MediaBunny
+ * leen por rangos, y sin ese modo la ruta contesta un 302 sin `Cache-Control`.
+ * El navegador no lo guarda y vuelve a pedir la ruta en cada lectura, hasta
+ * chocar con el límite de peticiones. Con `final` el 302 es cacheable y las
+ * lecturas van directas al CDN.
  */
 export function buildDebridResolveUrl(
   provider: DebridProvider,
@@ -105,5 +111,5 @@ export function buildDebridResolveUrl(
   const hash = magnetInfoHash(magnet) ?? "";
   return `${debridResolvePath(provider)}?hash=${encodeURIComponent(
     hash
-  )}&magnet=${encodeURIComponent(magnet)}`;
+  )}&magnet=${encodeURIComponent(magnet)}&redirect=final`;
 }
