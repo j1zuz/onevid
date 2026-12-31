@@ -31,6 +31,12 @@ export type UseMediaBunny = MediaBunnyState & {
    * fuera del camino progresivo (OPFS/nativo).
    */
   seekTo: (sec: number) => void;
+  /**
+   * Motivo que dio nuestra ruta de debrid cuando rechazó la fuente, o `null`
+   * si no hubo. Es texto legible y sin credenciales: el reproductor lo muestra
+   * en vez del mensaje genérico de "revisa tu cuenta".
+   */
+  debridError: string | null;
 };
 
 export type MediaBunnyState =
@@ -805,6 +811,25 @@ function isStaleDebridStatus(status: number): boolean {
 const refreshedDebridLinks = new Map<string, string>();
 const REFRESHED_LINKS_LIMIT = 32;
 
+/**
+ * Motivo que devolvió nuestra ruta de debrid al rechazar la fuente (502 con
+ * `{ error }`). MediaBunny solo conserva el código HTTP y su mensaje lleva la
+ * URL con el token, así que el texto legible se guarda acá y el hook lo
+ * expone como `debridError` para que el reproductor lo muestre tal cual.
+ */
+let lastDebridResolveError: string | null = null;
+
+async function rememberDebridResolveError(response: Response): Promise<void> {
+  try {
+    const data = (await response.clone().json()) as { error?: unknown };
+    if (typeof data.error === "string" && data.error.trim()) {
+      lastDebridResolveError = data.error.trim().slice(0, 200);
+    }
+  } catch {
+    /* cuerpo no JSON: se conserva el mensaje genérico */
+  }
+}
+
 function requestKey(input: RequestInfo | URL): string {
   if (typeof input === "string") {
     return input;
@@ -850,6 +875,12 @@ function urlSourceOptions(abortedRef: { current: boolean }) {
         : null;
       try {
         const response = await fetch(refreshed ?? input, init);
+        // La ruta de debrid dice en el cuerpo por qué rechazó la fuente
+        // ("Tu cuenta de TorBox no acepta más descargas…"). Sin esto el
+        // reproductor solo vería el 502 y un texto genérico.
+        if (endpoint && !response.ok) {
+          await rememberDebridResolveError(response);
+        }
         // Solo debrid: el resto de fuentes no tiene un endpoint que refrescar.
         if (
           !(
@@ -2802,6 +2833,7 @@ export function useMediaBunny(
     const abortedRef = { current: false };
     // Arranque: todavía no se sabe si reproducirá en vivo. "preparing" = sin %.
     setState({ status: "processing", progress: 0, mode: "preparing" });
+    lastDebridResolveError = null;
     setAudioTracks([]);
     setActiveAudioTrack(0);
     setLastAudioSwitchAt(null);
@@ -2980,5 +3012,6 @@ export function useMediaBunny(
     selectAudioTrack,
     lastAudioSwitchAt,
     seekTo,
+    debridError: lastDebridResolveError,
   };
 }
